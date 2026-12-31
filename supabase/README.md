@@ -317,6 +317,22 @@ later file after it, in order):
    feedback frontend (the form/admin tab show a friendly
    "not live yet" message until it has run).
 
+11. `features-batch-1.sql` — favourites (`toggle_favourite` /
+   `my_favourites`, locked table), book-for-family
+   (`bookings.booked_for_name`, optional
+   `p_booked_for_name` on `create_booking_multi`), studio
+   holidays (locked `studio_holidays`; partner set/remove,
+   public range read for approved studios, booking blocked
+   with `studio_holiday`), partner review replies
+   (`partner_my_reviews` / `reply_to_review`, reply shown to
+   customers), admin daily report + top studios
+   (`admin_daily_report(date)`, `admin_top_studios(days)`,
+   admin only). Booking read RPCs also return
+   `booked_for_name` (customer RPC adds `service_ids` for
+   Book again). Idempotent. Run BEFORE pushing the matching
+   frontend (features show friendly "not live yet" messages
+   until it has run).
+
 Deploy order: run migrations 3 and 4 first, then push the
 frontend. The mobile number itself is **not OTP-verified**
 (needs a paid SMS/WhatsApp provider — future); Google identity
