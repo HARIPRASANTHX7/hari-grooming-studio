@@ -46,7 +46,8 @@ let myBookings = [];         // bookings for own studios
 let adminData = null;        // {studios, pending, bookings, services, barbers} when admin
 let adminFilter = 'all';     // admin status chip
 let adminSearch = '';        // admin shop search text (kept across re-renders)
-let adminTab = 'shops';      // shops | bookings | blocked
+let adminTab = 'shops';      // shops | bookings | feedback | blocked
+let adminFeedbackFilter = 'all'; // all | new | seen | resolved
 let adminBookingFilter = 'today'; // today|upcoming|completed|cancelled|no_show|all
 let adminBookingSearch = ''; // admin booking search text
 let adminRefreshing = false; // auto-refresh guard
@@ -673,13 +674,22 @@ async function loadAdminData() {
     const blocked = await sb.rpc('admin_list_blocked_customers');
     if (!blocked.error) blockedCustomers = blocked.data || [];
   } catch (e) { /* migration not run yet — section stays empty */ }
+  let feedback = [];
+  let feedbackMissing = false;
+  try {
+    const fb = await sb.rpc('admin_feedback');
+    if (!fb.error) feedback = fb.data || [];
+    else if (isMissingBackend(fb.error)) feedbackMissing = true;
+  } catch (e) { feedbackMissing = true; }
   adminData = {
     studios: all,
     pending: all.filter(s => s.status === 'pending'),
     bookings: await attachBookingServices(bookings.data || []),
     services,
     barbers,
-    blockedCustomers
+    blockedCustomers,
+    feedback,
+    feedbackMissing
   };
 }
 
@@ -1592,7 +1602,7 @@ function bindAdminButtons(root) {
 }
 /* ----- Tabs ----- */
 function setAdminTab(tab) {
-  adminTab = ['shops', 'bookings', 'blocked'].includes(tab) ? tab : 'shops';
+  adminTab = ['shops', 'bookings', 'feedback', 'blocked'].includes(tab) ? tab : 'shops';
   document.querySelectorAll('[data-admin-tab]').forEach(btn => {
     const active = btn.dataset.adminTab === adminTab;
     btn.classList.toggle('is-active', active);
@@ -1600,13 +1610,14 @@ function setAdminTab(tab) {
   });
   $('adminPanelShops').hidden = adminTab !== 'shops';
   $('adminPanelBookings').hidden = adminTab !== 'bookings';
+  $('adminPanelFeedback').hidden = adminTab !== 'feedback';
   $('adminPanelBlocked').hidden = adminTab !== 'blocked';
 }
 function adminGo(tab, opts = {}) {
   if (opts.shopFilter) adminFilter = opts.shopFilter;
   if (opts.bookingFilter) adminBookingFilter = opts.bookingFilter;
   setAdminTab(tab);
-  if (adminData) { renderAdminStats(); renderAdminShopsTab(); renderAdminBookingsTab(); }
+  if (adminData) { renderAdminStats(); renderAdminShopsTab(); renderAdminBookingsTab(); renderAdminFeedbackTab(); }
   const tabs = document.querySelector('.admin-tabs');
   if (tabs) tabs.scrollIntoView({ behavior: reducedMotion() ? 'auto' : 'smooth', block: 'start' });
 }
@@ -1628,7 +1639,8 @@ function adminOverview() {
     upcoming: upcoming.length,
     completedToday: completedToday.length,
     revenueToday,
-    blocked: (adminData.blockedCustomers || []).length
+    blocked: (adminData.blockedCustomers || []).length,
+    newFeedback: (adminData.feedback || []).filter(f => f.status === 'new').length
   };
 }
 function renderAdminStats() {
@@ -1643,17 +1655,20 @@ function renderAdminStats() {
     card(o.todays, "🎟 Today's bookings", 'Tap to see today', 'bookings:today') +
     card(o.upcoming, '📅 Current / upcoming', 'Confirmed, today onwards', 'bookings:upcoming') +
     card(o.completedToday, '✓ Completed today', '', 'bookings:completed') +
+    card(o.newFeedback, '💬 New feedback', o.newFeedback ? 'Tap to read & reply' : 'All caught up', 'feedback:all', o.newFeedback ? 'is-alert' : '') +
     card(inr(o.revenueToday), "💵 Today's value", 'Pay at shop · confirmed + completed', 'bookings:today');
   $('adminStats').querySelectorAll('[data-admin-go]').forEach(btn =>
     btn.addEventListener('click', () => {
       const [tab, filter] = btn.dataset.adminGo.split(':');
       if (tab === 'shops') adminGo('shops', { shopFilter: filter });
+      else if (tab === 'feedback') adminGo('feedback');
       else adminGo('bookings', { bookingFilter: filter });
     }));
   const setBadge = (id, n) => { const el = $(id); el.hidden = !n; el.textContent = n; };
   setBadge('adminShopsBadge', o.pending);
   setBadge('adminBookingsBadge', o.todays);
   setBadge('adminBlockedBadge', o.blocked);
+  setBadge('adminFeedbackBadge', o.newFeedback);
 }
 /* ----- Shops tab ----- */
 function adminShopCard(s) {
@@ -1891,6 +1906,113 @@ function openAdminCancelModal(bookingId) {
     } finally { done(); }
   });
 }
+
+/* ----- Feedback tab (customer "Tell us anything") ----- */
+const ADMIN_FEEDBACK_FILTERS = [
+  ['all', 'All'], ['new', '🆕 New'], ['seen', '👀 Seen'], ['resolved', '✓ Resolved']
+];
+const FEEDBACK_CATEGORY_LABELS = {
+  booking_issue: 'Booking issue', studio_issue: 'Studio issue',
+  app_problem: 'App problem', suggestion: 'Suggestion', other: 'Other'
+};
+function renderAdminFeedbackChips() {
+  const wrap = $('adminFeedbackChips');
+  if (!adminData) { wrap.innerHTML = ''; return; }
+  const all = adminData.feedback || [];
+  wrap.innerHTML = ADMIN_FEEDBACK_FILTERS.map(([key, label]) => {
+    const count = key === 'all' ? all.length
+      : all.filter(f => f.status === key).length;
+    return `<button class="filter-chip${adminFeedbackFilter === key ? ' is-active' : ''}" data-admin-feedback-filter="${key}">${label}<span class="chip-count">${count}</span></button>`;
+  }).join('');
+  wrap.querySelectorAll('[data-admin-feedback-filter]').forEach(btn =>
+    btn.addEventListener('click', () => {
+      adminFeedbackFilter = btn.dataset.adminFeedbackFilter;
+      renderAdminFeedbackTab();
+    }));
+}
+function adminFeedbackCard(f) {
+  const phoneDigits = digits10(f.customer_mobile);
+  const statusLabel = f.status === 'resolved' ? '✓ Resolved'
+    : f.status === 'seen' ? '👀 Seen' : '🆕 New';
+  const statusCls = f.status === 'resolved' ? 'completed' : 'confirmed';
+  const when = f.created_at
+    ? new Date(f.created_at).toLocaleString('en-IN',
+        { day: 'numeric', month: 'short', hour: 'numeric', minute: '2-digit' })
+    : '';
+  return `<article class="booking-card feedback-admin-card" data-feedback-card="${esc(f.id)}">
+    <div class="booking-head">
+      <strong>${esc(FEEDBACK_CATEGORY_LABELS[f.category] || 'Other')}${f.app_rating ? ' · ' + esc(String(f.app_rating)) + '★ app' : ''}</strong>
+      <span class="status ${statusCls}">${statusLabel}</span>
+    </div>
+    <p class="feedback-message">${esc(f.message)}</p>
+    <p class="booking-meta">👤 ${esc(f.customer_name || 'Guest')}${f.customer_mobile ? ' · 📞 ' + esc(f.customer_mobile) : ' · no mobile given'}${f.customer_id ? '' : ' · guest'}
+      ${phoneDigits ? `<a class="admin-contact-btn" href="tel:+91${phoneDigits}">Call</a> <a class="admin-contact-btn" href="https://wa.me/91${phoneDigits}" target="_blank" rel="noopener">WhatsApp</a>` : ''}</p>
+    <p class="booking-meta">${f.booking_code ? '🎟 Booking ID ' + esc(f.booking_code) + ' · ' : ''}${esc(when)}</p>
+    ${f.admin_reply ? `<p class="booking-note">💬 Your reply: ${esc(f.admin_reply)}</p>` : ''}
+    <label class="feedback-reply-label">Reply to customer ${f.customer_id ? '(shows in their My Bookings)' : '(guest — reply is saved, call/WhatsApp to reach them)'}
+      <textarea data-feedback-reply maxlength="1000" rows="2" placeholder="Write a helpful reply…">${esc(f.admin_reply || '')}</textarea>
+    </label>
+    <small class="err" data-feedback-err></small>
+    <div class="booking-actions">
+      ${f.status === 'new' ? `<button class="btn btn-ghost btn-sm" data-feedback-status="seen" data-feedback-id="${esc(f.id)}">👀 Mark seen</button>` : ''}
+      <button class="btn btn-gold btn-sm" data-feedback-status="resolved" data-feedback-id="${esc(f.id)}">✓ Reply &amp; resolve</button>
+      ${f.status !== 'resolved' ? `<button class="btn btn-ghost btn-sm" data-feedback-status="resolved" data-feedback-noreply="1" data-feedback-id="${esc(f.id)}">Resolve without reply</button>` : ''}
+    </div>
+  </article>`;
+}
+function renderAdminFeedbackTab() {
+  if (!adminData) return;
+  renderAdminFeedbackChips();
+  const all = adminData.feedback || [];
+  if (adminData.feedbackMissing) {
+    $('adminFeedback').innerHTML = `<div class="empty"><div class="empty-ico">💬</div>
+      <h3>Feedback is not live yet</h3>
+      <p>Run the feedback upgrade (supabase/feedback.sql), then customer feedback will appear here.</p></div>`;
+    return;
+  }
+  const list = adminFeedbackFilter === 'all' ? all
+    : all.filter(f => f.status === adminFeedbackFilter);
+  $('adminFeedback').innerHTML = list.length
+    ? list.map(adminFeedbackCard).join('')
+    : `<div class="empty"><div class="empty-ico">💬</div>
+        <h3>${adminFeedbackFilter === 'new' ? 'No new feedback' : 'No feedback here yet'}</h3>
+        <p>When a customer taps "Tell us anything", their message will appear here.</p></div>`;
+  $('adminFeedback').querySelectorAll('[data-feedback-status]').forEach(btn =>
+    btn.addEventListener('click', () => setFeedbackStatus(btn)));
+}
+async function setFeedbackStatus(btn) {
+  const card = btn.closest('[data-feedback-card]');
+  const replyEl = card ? card.querySelector('[data-feedback-reply]') : null;
+  const err = card ? card.querySelector('[data-feedback-err]') : null;
+  const status = btn.dataset.feedbackStatus;
+  const reply = btn.dataset.feedbackNoreply ? null
+    : (replyEl ? replyEl.value.trim().slice(0, 1000) : '');
+  if (status === 'resolved' && !btn.dataset.feedbackNoreply && !reply) {
+    if (err) err.textContent = 'Write a reply first, or use "Resolve without reply".';
+    if (replyEl) replyEl.focus();
+    return;
+  }
+  if (reply && hasContactInfo(reply)) {
+    if (err) err.textContent = CONTACT_MSG;
+    return;
+  }
+  const done = busy(btn, 'Saving…');
+  try {
+    const { error } = await sb.rpc('admin_set_feedback_status', {
+      p_feedback_id: btn.dataset.feedbackId,
+      p_status: status,
+      p_admin_reply: reply || null
+    });
+    if (error) throw error;
+    toast(status === 'resolved' ? 'Feedback resolved ✓' : 'Marked as seen 👀');
+    await refreshAdmin();
+  } catch (e) {
+    const msg = String((e && e.message) || '');
+    if (err) err.textContent = msg.includes('contact_info_not_allowed') ? CONTACT_MSG
+      : isMissingBackend(e) ? MIGRATION_MSG
+      : 'Could not save — please try again.';
+  } finally { done(); }
+}
 /* ----- Blocked tab ----- */
 function renderAdminBlockedTab() {
   if (!adminData) return;
@@ -1935,6 +2057,8 @@ async function renderAdmin() {
     $('allStudios').innerHTML = '';
     $('adminBookings').innerHTML = '';
     $('adminBookingChips').innerHTML = '';
+    $('adminFeedback').innerHTML = '';
+    $('adminFeedbackChips').innerHTML = '';
     $('blockedCustomers').innerHTML = '';
     return;
   }
@@ -1943,6 +2067,7 @@ async function renderAdmin() {
     $('pendingList').innerHTML = skeletonPanels(2);
     $('allStudios').innerHTML = skeletonPanels(2);
     $('adminBookings').innerHTML = skeletonPanels(2);
+    $('adminFeedback').innerHTML = skeletonPanels(2);
     $('blockedCustomers').innerHTML = skeletonPanels(1);
     await loadAdminData();
     if (!adminData) return;
@@ -1951,6 +2076,7 @@ async function renderAdmin() {
   renderAdminStats();
   renderAdminShopsTab();
   renderAdminBookingsTab();
+  renderAdminFeedbackTab();
   renderAdminBlockedTab();
   watchReveal($('view-admin'));
   refreshChrome();
@@ -1981,6 +2107,12 @@ function startAdminPoll() {
         renderAdminStats();
         renderAdminShopsTab();
         renderAdminBookingsTab();
+        /* Never wipe a reply Hari is typing. */
+        if (!document.activeElement ||
+            !document.activeElement.closest ||
+            !document.activeElement.closest('#adminPanelFeedback')) {
+          renderAdminFeedbackTab();
+        }
         renderAdminBlockedTab();
         refreshChrome();
       }

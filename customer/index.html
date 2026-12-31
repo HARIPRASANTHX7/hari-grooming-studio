@@ -34,6 +34,7 @@
     <nav class="nav" aria-label="Main">
       <button class="nav-link is-active" data-nav="home">Studios</button>
       <button class="nav-link" data-nav="bookings">My Bookings <span class="nav-badge" id="bookingCount" hidden>0</span></button>
+      <button class="nav-link" type="button" data-feedback-open>💬 Feedback</button>
     </nav>
     <div class="auth-area" id="authArea">
       <button class="btn btn-gold btn-sm auth-login-btn" id="authLoginBtn" type="button">Login</button>
@@ -47,6 +48,7 @@
   <div class="mobile-nav" id="mobileNav" hidden>
     <button data-nav="home">Studios</button>
     <button data-nav="bookings">My Bookings</button>
+    <button type="button" data-feedback-open>💬 Tell us anything</button>
     <button id="mobileAuthBtn" type="button">Login with Google</button>
   </div>
 </header>
@@ -137,6 +139,7 @@
     <h2 class="page-title">My bookings</h2>
     <p class="page-sub" id="bookingsSub">Login with Google to see your bookings on any device.</p>
     <div id="accountCard"></div>
+    <div id="feedbackSection"></div>
     <div id="myBookings"></div>
   </div>
 </section>
@@ -157,9 +160,12 @@
       <h4>Explore</h4>
       <button data-nav="home">All studios</button>
       <button data-nav="bookings">My bookings</button>
+      <button type="button" data-feedback-open>💬 Tell us anything</button>
     </div>
     <div>
-      <h4>Contact</h4>
+      <h4>Tell us anything</h4>
+      <p class="fine">Problem, suggestion or question — we read every message.</p>
+      <button type="button" class="btn btn-gold feedback-footer-btn" data-feedback-open>💬 Give feedback</button>
       <p class="fine">All communication with studios happens inside the app — add a note while booking, and studio messages appear in My bookings.</p>
     </div>
   </div>
@@ -187,6 +193,24 @@
       <div class="sheet-total" id="sheetTotal"></div>
       <button class="btn btn-gold" id="sheetNext">Next →</button>
     </div>
+  </div>
+</div>
+
+<!-- ============ MUDIZO ASSISTANT (help chat) ============ -->
+<button class="assistant-fab" id="assistantFab" type="button" aria-label="Open Mudizo Assistant help chat" aria-expanded="false">💬<span>Help</span></button>
+<div class="assistant-sheet" id="assistantSheet" role="dialog" aria-modal="false" aria-label="Mudizo Assistant" hidden>
+  <div class="assistant-head">
+    <div>
+      <strong>💬 Mudizo Assistant</strong>
+      <p>Ask me anything — booking, payment, login…</p>
+    </div>
+    <button class="sheet-close" id="assistantClose" type="button" aria-label="Close assistant">✕</button>
+  </div>
+  <div class="assistant-messages" id="assistantMessages" aria-live="polite"></div>
+  <div class="assistant-quick" id="assistantQuick"></div>
+  <div class="assistant-input-row">
+    <input id="assistantInput" type="text" maxlength="300" placeholder="Type your question…" aria-label="Type your question">
+    <button class="btn btn-gold btn-sm" id="assistantSend" type="button">Send</button>
   </div>
 </div>
 

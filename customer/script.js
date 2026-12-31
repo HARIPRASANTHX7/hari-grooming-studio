@@ -409,6 +409,8 @@ async function logoutCustomer() {
   accountBookingsLoadedFor = null;
   myReviews = {};
   myReviewsLoadedFor = null;
+  myFeedback = [];
+  myFeedbackLoadedFor = null;
   renderAuthChrome();
   refreshBadges();
   if ($('view-bookings').classList.contains('is-active')) renderMyBookings();
@@ -2037,6 +2039,391 @@ function mergedBookings() {
     String((b.snapshot || {}).date || '').localeCompare(String((a.snapshot || {}).date || '')));
 }
 
+
+/* ---------- Customer feedback ("Tell us anything") ----------
+   Separate from studio reviews: problem / suggestion / question
+   for the Mudizo team. Logged-in customers see status + admin
+   reply here; guests can send with optional name/mobile.
+   Server rules live in submit_feedback() (feedback.sql). */
+const FEEDBACK_CATEGORIES = [
+  ['booking_issue', 'Booking issue'],
+  ['studio_issue', 'Studio issue'],
+  ['app_problem', 'App problem'],
+  ['suggestion', 'Suggestion'],
+  ['other', 'Other']
+];
+const feedbackCategoryLabel = (c) =>
+  (FEEDBACK_CATEGORIES.find(([k]) => k === c) || ['', 'Other'])[1];
+let myFeedback = [];
+let myFeedbackLoadedFor = null;
+let feedbackFormOpen = false;
+let feedbackPrefill = null;
+
+async function loadMyFeedback(force = false) {
+  if (!sb || !currentUser || demoMode) {
+    myFeedback = []; myFeedbackLoadedFor = null; return;
+  }
+  if (!force && myFeedbackLoadedFor === currentUser.id) return;
+  const { data, error } = await sb.rpc('my_feedback');
+  if (error) return; /* migration not run yet — section stays quiet */
+  myFeedback = data || [];
+  myFeedbackLoadedFor = currentUser.id;
+}
+
+function feedbackStatusLabel(status) {
+  return status === 'resolved' ? '✓ Resolved'
+    : status === 'seen' ? '👀 Seen by Mudizo team'
+    : '🆕 Sent — waiting for Mudizo team';
+}
+
+function renderFeedbackSection() {
+  const wrap = $('feedbackSection');
+  if (!wrap) return;
+  const guestFields = currentUser ? '' : `
+    <div class="feedback-grid">
+      <label>Your name (optional)
+        <input id="fbName" type="text" maxlength="60" autocomplete="name" placeholder="Your name">
+      </label>
+      <label>Mobile (optional — only if you want a reply)
+        <input id="fbMobile" type="tel" inputmode="numeric" maxlength="13" autocomplete="tel" placeholder="10-digit mobile">
+      </label>
+    </div>`;
+  const mine = currentUser && myFeedback.length ? `
+    <div class="my-feedback">
+      <h4>Your feedback</h4>
+      ${myFeedback.map(f => `
+        <article class="feedback-item">
+          <div class="booking-head">
+            <strong>${esc(feedbackCategoryLabel(f.category))}${f.app_rating ? ' · ' + esc(String(f.app_rating)) + '★' : ''}</strong>
+            <span class="status ${f.status === 'resolved' ? 'completed' : 'confirmed'}">${esc(feedbackStatusLabel(f.status))}</span>
+          </div>
+          <p>${esc(f.message)}</p>
+          ${f.booking_code ? `<p class="fine">Booking ID ${esc(f.booking_code)}</p>` : ''}
+          ${f.admin_reply ? `<p class="booking-note">💬 Mudizo team: ${esc(f.admin_reply)}</p>` : ''}
+          <p class="fine">${f.created_at ? esc(fmtReviewDate(f.created_at)) : ''}</p>
+        </article>`).join('')}
+    </div>` : '';
+  wrap.innerHTML = `<div class="account-card feedback-card" id="feedbackCard">
+    <div class="feedback-head">
+      <div>
+        <strong>💬 Tell us anything</strong>
+        <p>Problem, suggestion or question — we read every message.</p>
+      </div>
+      <button class="btn btn-gold btn-sm" id="feedbackToggle" type="button" aria-expanded="${feedbackFormOpen}">
+        ${feedbackFormOpen ? 'Close' : 'Give feedback'}</button>
+    </div>
+    ${feedbackFormOpen ? `
+    <div class="feedback-form" id="feedbackForm">
+      <label>What is it about?
+        <select id="fbCategory">
+          ${FEEDBACK_CATEGORIES.map(([k, label]) =>
+            `<option value="${k}">${label}</option>`).join('')}
+        </select>
+      </label>
+      <div>
+        <span class="feedback-label">How is the app? (optional)</span>
+        <div class="review-stars" role="radiogroup" aria-label="App rating">
+          ${[1, 2, 3, 4, 5].map(n =>
+            `<button type="button" class="review-star" data-fb-star="${n}" role="radio" aria-checked="false" aria-label="${n} star${n === 1 ? '' : 's'}">★</button>`).join('')}
+        </div>
+      </div>
+      <label>Your message
+        <textarea id="fbMessage" maxlength="1000" rows="4"
+          placeholder="Tell us what happened, or your idea…"></textarea>
+      </label>
+      <div class="feedback-grid">
+        <label>Booking ID (optional)
+          <input id="fbBookingCode" type="text" maxlength="32" placeholder="e.g. MDZ-XXXXXX">
+        </label>
+      </div>
+      ${guestFields}
+      <small class="err" id="fbErr"></small>
+      <button class="btn btn-gold btn-block" id="fbSubmit" type="button">Send feedback</button>
+      <p class="fine">${currentUser
+        ? 'We will reply here in My Bookings.'
+        : 'Login with Google to see our reply here. Guests can still send feedback.'}</p>
+    </div>` : ''}
+    ${mine}
+  </div>`;
+  $('feedbackToggle').addEventListener('click', () => {
+    feedbackFormOpen = !feedbackFormOpen;
+    renderFeedbackSection();
+    if (feedbackFormOpen) {
+      const msg = $('fbMessage');
+      if (msg) msg.focus({ preventScroll: true });
+    }
+  });
+  if (!feedbackFormOpen) return;
+  if (feedbackPrefill) {
+    if (feedbackPrefill.category && $('fbCategory')) $('fbCategory').value = feedbackPrefill.category;
+    if (feedbackPrefill.message && $('fbMessage') && !$('fbMessage').value)
+      $('fbMessage').value = feedbackPrefill.message.slice(0, 1000);
+    if (feedbackPrefill.bookingCode && $('fbBookingCode'))
+      $('fbBookingCode').value = feedbackPrefill.bookingCode;
+  }
+  const form = $('feedbackForm');
+  form.querySelectorAll('[data-fb-star]').forEach(star =>
+    star.addEventListener('click', () => {
+      const n = Number(star.dataset.fbStar);
+      form.dataset.rating = form.dataset.rating === String(n) ? '' : String(n);
+      form.querySelectorAll('[data-fb-star]').forEach(x => {
+        const on = Number(x.dataset.fbStar) <= Number(form.dataset.rating || 0);
+        x.classList.toggle('is-on', on);
+        x.setAttribute('aria-checked',
+          String(Number(x.dataset.fbStar) === Number(form.dataset.rating || 0)));
+      });
+    }));
+  $('fbSubmit').addEventListener('click', submitFeedback);
+}
+
+async function submitFeedback() {
+  const err = $('fbErr');
+  const btn = $('fbSubmit');
+  const message = $('fbMessage').value.trim().slice(0, 1000);
+  const mobile = $('fbMobile') ? $('fbMobile').value.trim() : '';
+  if (message.length < 5) {
+    err.textContent = 'Please write a little more (at least 5 characters).';
+    return;
+  }
+  if (hasContactInfo(message)) { err.textContent = CONTACT_MSG; return; }
+  if (mobile && !/^[6-9]\d{9}$/.test(mobile.replace(/[\s-]/g, '').replace(/^\+91/, ''))) {
+    err.textContent = 'Enter a valid 10-digit mobile number, or leave it empty.';
+    return;
+  }
+  if (!sb || demoMode) {
+    err.textContent = 'Feedback is not available right now — please try again shortly.';
+    return;
+  }
+  btn.disabled = true;
+  btn.textContent = 'Sending…';
+  try {
+    const { error } = await sb.rpc('submit_feedback', {
+      p_category: $('fbCategory').value,
+      p_message: message,
+      p_app_rating: Number($('feedbackForm').dataset.rating || 0) || null,
+      p_booking_code: $('fbBookingCode').value.trim().toUpperCase() || null,
+      p_name: $('fbName') ? $('fbName').value.trim() || null : null,
+      p_mobile: mobile || null
+    });
+    if (error) throw error;
+    feedbackFormOpen = false;
+    feedbackPrefill = null;
+    toast('Thank you! 💬 Your feedback has been sent.');
+    if (currentUser) await loadMyFeedback(true);
+    renderFeedbackSection();
+  } catch (e) {
+    const msg = String((e && e.message) || '');
+    err.textContent = msg.includes('contact_info_not_allowed') ? CONTACT_MSG
+      : msg.includes('feedback_rate_limited')
+        ? 'You have sent 5 feedback messages today. Please try again tomorrow.'
+      : msg.includes('invalid_mobile')
+        ? 'Enter a valid 10-digit mobile number, or leave it empty.'
+      : msg.includes('invalid_booking_code')
+        ? 'That Booking ID does not look right — check it or leave it empty.'
+      : /function|schema cache|does not exist/i.test(msg)
+        ? 'Feedback is not live yet — please try again shortly.'
+      : 'Feedback could not be sent — please try again.';
+    btn.disabled = false;
+    btn.textContent = 'Send feedback';
+  }
+}
+
+/* Footer / header / menu entry: jump to My Bookings with the
+   feedback form already open. */
+function openFeedback(prefill) {
+  feedbackFormOpen = true;
+  if (prefill) feedbackPrefill = prefill;
+  showView('bookings');
+  renderFeedbackSection();
+  const card = $('feedbackCard');
+  if (card) card.scrollIntoView({
+    behavior: reducedMotion() ? 'auto' : 'smooth', block: 'start'
+  });
+  const msg = $('fbMessage');
+  if (msg) setTimeout(() => msg.focus({ preventScroll: true }), 350);
+}
+function bindFeedbackButtons(root = document) {
+  root.querySelectorAll('[data-feedback-open]').forEach(el => {
+    if (el.dataset.fbBound) return;
+    el.dataset.fbBound = '1';
+    el.addEventListener('click', () => openFeedback());
+  });
+}
+
+
+/* ---------- Mudizo Assistant (free rule-based help chat) ----------
+   No external AI/API: keyword matching over a small knowledge
+   base (English + common Tanglish words). If it cannot solve
+   the problem, "Still need help" converts the chat into a
+   feedback message for the Mudizo team (admin Feedback tab). */
+const ASSISTANT_TOPICS = [
+  { id: 'book', label: 'How to book?',
+    keys: ['how to book', 'book panna', 'booking eppadi', 'eppadi book', 'book a slot', 'appointment'],
+    answer: 'Easy 😊 Pick a studio, choose your services (you can add more than one, like Cut + Trim), pick a barber and a free time slot, then confirm. Login with Google is needed only at the final confirm step.',
+    actions: [['browse', 'Browse studios']] },
+  { id: 'cancel', label: 'Cancel my booking',
+    keys: ['cancel', 'cancel panna', 'vendam', 'booking cancel'],
+    answer: 'Open My Bookings, tap "Cancel booking" on your upcoming booking, and confirm. The slot opens again immediately. Please cancel before your slot time so another customer can use it.',
+    actions: [['bookings', 'Open My Bookings']] },
+  { id: 'reschedule', label: 'Change my time',
+    keys: ['reschedule', 'change time', 'time change', 'vera time', 'postpone', 'maathanum', 'shift'],
+    answer: 'To change your time: cancel the current booking in My Bookings, then book the new slot you want. It takes less than a minute, and your old slot is freed instantly.',
+    actions: [['bookings', 'Open My Bookings'], ['browse', 'Book a new slot']] },
+  { id: 'pay', label: 'How to pay?',
+    keys: ['pay', 'payment', 'price', 'cost', 'evlo', 'upi', 'cash', 'refund', 'money back', 'advance'],
+    answer: 'No advance payment in the app right now 💵 You pay directly at the shop after your service — the exact amount is shown while booking ("Pay at shop"). If a shop asks for extra money beyond the booked amount, tell us through feedback.',
+    actions: [['feedback', 'Tell us a payment problem']] },
+  { id: 'login', label: 'Login / mobile problem',
+    keys: ['login', 'google', 'mobile number', 'otp', 'sign in', 'account', 'number change', 'mobile change'],
+    answer: 'Booking needs Google login (one tap, no password) plus your mobile number saved once — this stops fake bookings. Your mobile can be changed only once in 30 days, from My Bookings. No OTP is needed right now.',
+    actions: [['bookings', 'Open My Bookings']] },
+  { id: 'sold', label: 'Slot shows SOLD',
+    keys: ['sold', 'slot illa', 'no slot', 'full', 'slot kedakala', 'booked out', 'available illa'],
+    answer: 'SOLD means all barbers are busy at that time 🔴 Try the next free slot, another barber, or "Book for tomorrow". Long services (Cut + Trim + Massage) block more time, so some slots fill faster.',
+    actions: [['browse', 'See studios & slots']] },
+  { id: 'closed', label: 'Studio closed',
+    keys: ['closed', 'shop closed', 'kadai closed', 'weekly off', 'holiday', 'leave', 'open illa'],
+    answer: 'Studios have a weekly off day and fixed opening hours. If a studio is closed today, its card shows the next open slot — or pick another studio nearby that is open now.',
+    actions: [['browse', 'Find open studios']] },
+  { id: 'late', label: 'I will be late',
+    keys: ['late', 'delay', 'varen', 'reach', 'traffic', 'konjam late', 'wait panna'],
+    answer: 'Please reach 5 minutes before your slot ⏰ If you are running late, add a note next time while booking so the studio knows. If you cannot come, cancel in My Bookings — repeated no-shows block booking for 30 days.',
+    actions: [['bookings', 'Open My Bookings']] },
+  { id: 'noshow', label: 'Blocked / no-show',
+    keys: ['blocked', 'block', 'no-show', 'no show', 'varala', 'booking varala', 'cannot book', 'book panna mudiyala', 'mudiyala'],
+    answer: 'If 2 bookings are marked no-show, booking is blocked for 30 days to protect studio time. If you actually visited, or this is a mistake, send us feedback with your Booking ID — the Mudizo team will check and reply.',
+    actions: [['feedback', 'Send feedback with Booking ID'], ['bookings', 'Open My Bookings']] },
+  { id: 'review', label: 'Write a review',
+    keys: ['review', 'rating', 'stars', 'feedback studio', 'nalla irundhuchu'],
+    answer: 'After your visit, once the studio marks your booking Completed, a "Write a review" box appears in My Bookings ⭐ One review per studio, and it updates the studio rating for everyone.',
+    actions: [['bookings', 'Open My Bookings']] },
+  { id: 'partner', label: 'I own a studio',
+    keys: ['partner', 'own studio', 'my shop', 'shop add', 'studio add', 'join', 'owner', 'salon add'],
+    answer: 'Welcome! 💈 Studio owners register on the Mudizo Partner site with shop photos and location. The Mudizo team approves each studio before customers can book it.',
+    actions: [['partner', 'Open Partner site']] },
+  { id: 'where', label: 'Where is my booking?',
+    keys: ['where is my booking', 'booking enga', 'booking id', 'confirmation', 'booked aacha', 'booking details'],
+    answer: 'All your bookings are in My Bookings with date, time, studio and Booking ID 🎟 After booking, you also get a success screen with the same details.',
+    actions: [['bookings', 'Open My Bookings']] }
+];
+let assistantOpened = false;
+let assistantUserMessages = [];
+
+function assistantMatch(text) {
+  const t = ' ' + String(text || '').toLowerCase().trim() + ' ';
+  let best = null;
+  let bestScore = 0;
+  ASSISTANT_TOPICS.forEach(topic => {
+    let score = 0;
+    topic.keys.forEach(k => { if (t.includes(k)) score += k.length; });
+    if (score > bestScore) { bestScore = score; best = topic; }
+  });
+  return bestScore > 0 ? best : null;
+}
+function assistantAction(action) {
+  closeAssistant();
+  if (action === 'bookings') showView('bookings');
+  else if (action === 'browse') showView('home');
+  else if (action === 'feedback' || action === 'help') assistantEscalate();
+  else if (action === 'partner') window.location.href = '../partner/';
+}
+function assistantAddMessage(text, who, actions) {
+  const wrap = $('assistantMessages');
+  if (!wrap) return;
+  const div = document.createElement('div');
+  div.className = 'assistant-msg ' + who;
+  div.innerHTML = esc(text) + (actions && actions.length
+    ? '<div class="assistant-actions">' + actions.map(([a, label]) =>
+        `<button type="button" class="btn btn-gold btn-sm" data-assistant-action="${esc(a)}">${esc(label)}</button>`).join('') + '</div>'
+    : '');
+  wrap.appendChild(div);
+  div.querySelectorAll('[data-assistant-action]').forEach(btn =>
+    btn.addEventListener('click', () => assistantAction(btn.dataset.assistantAction)));
+  wrap.scrollTop = wrap.scrollHeight;
+}
+function assistantReply(text) {
+  const topic = assistantMatch(text);
+  if (topic) {
+    assistantAddMessage(topic.answer, 'bot', topic.actions);
+  } else {
+    assistantAddMessage(
+      'Sorry, I could not understand that fully 🙏 Try a short question like "cancel booking" or "how to pay" — or tap "Still need help" and the Mudizo team will reply to you.',
+      'bot', [['help', 'Still need help']]);
+  }
+  /* Always offer the human path after an answer. */
+  const wrap = $('assistantMessages');
+  const div = document.createElement('div');
+  div.className = 'assistant-msg bot assistant-more';
+  div.innerHTML = 'Did that solve it? <button type="button" class="assistant-link" data-assistant-action="help">Still need help</button>';
+  wrap.appendChild(div);
+  div.querySelector('[data-assistant-action]').addEventListener('click', () => assistantAction('help'));
+  wrap.scrollTop = wrap.scrollHeight;
+}
+function assistantAsk(text) {
+  const clean = String(text || '').trim().slice(0, 300);
+  if (!clean) return;
+  assistantUserMessages.push(clean);
+  assistantAddMessage(clean, 'user');
+  assistantReply(clean);
+}
+function assistantEscalate() {
+  closeAssistant();
+  const summary = assistantUserMessages.length
+    ? 'Assistant chat: ' + assistantUserMessages.join(' | ')
+    : '';
+  openFeedback({
+    category: 'other',
+    message: summary
+      ? summary + '\n\nMy problem: '
+      : 'My problem: '
+  });
+  toast('Tell us here — the Mudizo team will reply in My Bookings 💬');
+}
+function openAssistant() {
+  const sheet = $('assistantSheet');
+  sheet.hidden = false;
+  $('assistantFab').setAttribute('aria-expanded', 'true');
+  if (!assistantOpened) {
+    assistantOpened = true;
+    assistantAddMessage(
+      'Hello! 🙏 I am the Mudizo Assistant. Ask me about booking, cancelling, payment or login — or tap a topic below.', 'bot');
+    $('assistantQuick').innerHTML = ASSISTANT_TOPICS.slice(0, 8).map(t =>
+      `<button type="button" class="assistant-chip" data-assistant-topic="${esc(t.id)}">${esc(t.label)}</button>`).join('')
+      + '<button type="button" class="assistant-chip is-help" data-assistant-topic="__help">🆘 Still need help</button>';
+    $('assistantQuick').querySelectorAll('[data-assistant-topic]').forEach(btn =>
+      btn.addEventListener('click', () => {
+        if (btn.dataset.assistantTopic === '__help') { assistantEscalate(); return; }
+        const topic = ASSISTANT_TOPICS.find(t => t.id === btn.dataset.assistantTopic);
+        if (topic) assistantAsk(topic.label);
+      }));
+  }
+  const input = $('assistantInput');
+  if (input) setTimeout(() => input.focus({ preventScroll: true }), 60);
+}
+function closeAssistant() {
+  const sheet = $('assistantSheet');
+  if (sheet) sheet.hidden = true;
+  const fab = $('assistantFab');
+  if (fab) fab.setAttribute('aria-expanded', 'false');
+}
+function bindAssistant() {
+  const fab = $('assistantFab');
+  if (!fab) return;
+  fab.addEventListener('click', () =>
+    $('assistantSheet').hidden ? openAssistant() : closeAssistant());
+  $('assistantClose').addEventListener('click', closeAssistant);
+  const send = () => {
+    const input = $('assistantInput');
+    assistantAsk(input.value);
+    input.value = '';
+  };
+  $('assistantSend').addEventListener('click', send);
+  $('assistantInput').addEventListener('keydown', (e) => {
+    if (e.key === 'Enter') { e.preventDefault(); send(); }
+    if (e.key === 'Escape') closeAssistant();
+  });
+}
+
 /* ---------- Review after complete ----------
    One review per customer per studio, completed booking only —
    enforced again in the submit_review RPC / RLS. myReviews maps
@@ -2158,7 +2545,8 @@ function refreshBookingsFresh() {
   bookingsRefreshing = true;
   Promise.all([
     currentUser ? loadAccountBookings(true) : Promise.resolve(),
-    currentUser ? loadMyReviews(true) : Promise.resolve()
+    currentUser ? loadMyReviews(true) : Promise.resolve(),
+    currentUser ? loadMyFeedback(true) : Promise.resolve()
   ]).catch(() => {}).finally(() => {
     bookingsRefreshing = false;
     if ($('view-bookings').classList.contains('is-active')) renderMyBookings();
@@ -2205,6 +2593,10 @@ function bookingCardHtml(e) {
 
 function renderMyBookings() {
   renderAccountCard();
+  renderFeedbackSection();
+  if (currentUser && myFeedbackLoadedFor !== currentUser.id) {
+    loadMyFeedback().then(() => renderFeedbackSection());
+  }
   if (currentUser && accountBookingsLoadedFor !== currentUser.id) {
     loadAccountBookings().then(() => {
       if ($('view-bookings').classList.contains('is-active')) renderMyBookings();
@@ -2481,6 +2873,8 @@ function init() {
   inited = true;
   $('year').textContent = new Date().getFullYear();
   bindNav();
+  bindFeedbackButtons();
+  bindAssistant();
   watchHeaderShadow();
   if (sb) {
     showStudioSkeletons();   /* shimmer placeholders, replaced by live studios */

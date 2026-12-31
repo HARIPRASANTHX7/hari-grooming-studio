@@ -780,3 +780,10 @@ input,select,textarea{min-width:0;max-width:100%}
   .brand{gap:8px}
   .container{padding-left:16px;padding-right:16px}
 }
+
+/* Admin feedback tab */
+.feedback-admin-card{max-width:100%}
+.feedback-message{overflow-wrap:anywhere;margin:6px 0}
+.feedback-reply-label{display:flex;flex-direction:column;gap:6px;font-weight:600;font-size:.9rem;margin-top:10px;min-width:0}
+.feedback-reply-label textarea{font:inherit;color:var(--ink);background:var(--surface);border:1.5px solid var(--line);border-radius:var(--radius-sm);padding:12px 14px;width:100%;max-width:100%;resize:vertical}
+.feedback-reply-label textarea:focus{outline:2px solid var(--gold);outline-offset:1px;border-color:transparent}

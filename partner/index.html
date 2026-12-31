@@ -187,7 +187,7 @@
     <div class="admin-title-row">
       <div>
         <h2 class="page-title">Admin</h2>
-        <p class="page-sub" style="margin-bottom:0">Shops, bookings and blocked customers — each in its own tab.</p>
+        <p class="page-sub" style="margin-bottom:0">Shops, bookings, feedback and blocked customers — each in its own tab.</p>
       </div>
       <button class="btn btn-ghost" id="adminRefreshBtn" type="button">↻ Refresh</button>
     </div>
@@ -196,6 +196,7 @@
     <div class="admin-tabs" role="tablist" aria-label="Admin sections">
       <button class="admin-tab is-active" role="tab" aria-selected="true" data-admin-tab="shops" id="adminTabShops">🏪 Shops <span class="admin-tab-badge" id="adminShopsBadge" hidden>0</span></button>
       <button class="admin-tab" role="tab" aria-selected="false" data-admin-tab="bookings" id="adminTabBookings">🎟 Bookings <span class="admin-tab-badge" id="adminBookingsBadge" hidden>0</span></button>
+      <button class="admin-tab" role="tab" aria-selected="false" data-admin-tab="feedback" id="adminTabFeedback">💬 Feedback <span class="admin-tab-badge" id="adminFeedbackBadge" hidden>0</span></button>
       <button class="admin-tab" role="tab" aria-selected="false" data-admin-tab="blocked" id="adminTabBlocked">⛔ Blocked <span class="admin-tab-badge" id="adminBlockedBadge" hidden>0</span></button>
     </div>
 
@@ -219,6 +220,15 @@
       </div>
       <div id="adminBookings"></div>
       <p class="fine" id="adminBookingsNote"></p>
+    </div>
+
+    <div class="admin-panel" id="adminPanelFeedback" role="tabpanel" aria-labelledby="adminTabFeedback" hidden>
+      <h3 class="admin-head">💬 Customer feedback</h3>
+      <p class="fine" style="margin-bottom:12px">Problem, suggestion or question from customers. Reply here — logged-in customers see your reply in My Bookings.</p>
+      <div class="admin-toolbar">
+        <div class="filter-chips" id="adminFeedbackChips" role="group" aria-label="Filter feedback by status"></div>
+      </div>
+      <div id="adminFeedback"></div>
     </div>
 
     <div class="admin-panel" id="adminPanelBlocked" role="tabpanel" aria-labelledby="adminTabBlocked" hidden>
