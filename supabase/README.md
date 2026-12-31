@@ -298,6 +298,11 @@ later file after it, in order):
    matching frontend (frontend falls back to old queries with
    numbers stripped in the browser if missing, but privacy is
    only enforced once this migration has run).
+9. `mudizo-rebrand.sql` — Mudizo rebrand: new booking codes
+   start `MDZ-` instead of `HGS-` (old codes keep working,
+   lookup is by exact code), demo flagship studio renamed to
+   "Race Course Grooming Co.", demo text updated to Mudizo.
+   Idempotent. Run BEFORE pushing the Mudizo frontend.
 
 Deploy order: run migrations 3 and 4 first, then push the
 frontend. The mobile number itself is **not OTP-verified**
