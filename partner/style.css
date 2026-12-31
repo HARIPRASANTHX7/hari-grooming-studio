@@ -360,3 +360,92 @@ form.panel label{display:block;margin-bottom:16px}
 .add-row{display:grid;grid-template-columns:1fr 110px 90px auto;gap:10px;align-items:center}
 .add-row input{padding:11px 12px}
 @media(max-width:640px){.add-row{grid-template-columns:1fr 1fr}.add-row .btn{grid-column:1/-1}}
+
+/* ============ Animation polish (light, transform/opacity only) ============
+   No layout shift: everything below moves with transform/opacity/shadow.
+   Entrance animations use fill-mode:backwards (not both) so hover
+   transforms still work after the entrance finishes. */
+@keyframes riseIn{from{opacity:0;transform:translateY(14px)}to{opacity:1;transform:none}}
+@keyframes cardIn{from{opacity:0;transform:translateY(12px) scale(.985)}to{opacity:1;transform:none}}
+@keyframes fadeIn{from{opacity:0}to{opacity:1}}
+@keyframes toastIn{from{opacity:0;transform:translate(-50%,10px)}to{opacity:1;transform:translate(-50%,0)}}
+@keyframes floaty{from{transform:translateY(0)}to{transform:translateY(-5px)}}
+
+/* Header + hero settle in gently on load, one after another */
+.header{animation:fadeIn .35s ease backwards}
+.hero .container>*{animation:riseIn .45s cubic-bezier(.22,.9,.3,1) backwards}
+.hero .container>*:nth-child(2){animation-delay:.07s}
+.hero .container>*:nth-child(3){animation-delay:.14s}
+.hero .container>*:nth-child(4){animation-delay:.21s}
+.mobile-nav{animation:viewIn .22s ease backwards}
+
+/* Logo + nav micro-feedback */
+.brand-logo{transition:transform .25s cubic-bezier(.22,.9,.3,1)}
+.brand:hover .brand-logo{transform:scale(1.07) rotate(-4deg)}
+.nav-link{transition:background .18s,color .18s,transform .18s}
+.nav-link:hover{transform:translateY(-1px)}
+.nav-link:active{transform:scale(.96)}
+
+/* Buttons / chips: lift on hover, press down on tap */
+.btn:not(:disabled):hover{transform:translateY(-1px)}
+.btn:not(:disabled):active{transform:scale(.97)}
+.chip:hover{transform:translateY(-1px)}
+.chip:active{transform:scale(.95)}
+
+/* Search + form focus: soft gold ring, no size change */
+.searchbar{transition:box-shadow .2s ease}
+.searchbar:focus-within{box-shadow:0 0 0 3px rgba(201,162,39,.45)}
+.search-ico{transition:transform .2s ease,color .2s ease}
+.searchbar:focus-within .search-ico{transform:scale(1.15);color:var(--gold-text)}
+input,select{transition:border-color .18s ease,box-shadow .18s ease}
+input:focus,select:focus{box-shadow:0 0 0 3px rgba(201,162,39,.28)}
+
+/* Studio cards: quick staggered entrance, photo zooms a touch on hover */
+.studio-grid>.studio-card{animation:cardIn .32s cubic-bezier(.22,.9,.3,1) backwards}
+.studio-grid>.studio-card:nth-child(2){animation-delay:.03s}
+.studio-grid>.studio-card:nth-child(3){animation-delay:.06s}
+.studio-grid>.studio-card:nth-child(4){animation-delay:.09s}
+.studio-grid>.studio-card:nth-child(5){animation-delay:.12s}
+.studio-grid>.studio-card:nth-child(6){animation-delay:.15s}
+.studio-grid>.studio-card:nth-child(n+7){animation-delay:.18s}
+.studio-photo{overflow:hidden}
+.studio-photo img{transition:transform .4s cubic-bezier(.22,.9,.3,1)}
+.studio-card:hover .studio-photo img{transform:scale(1.05)}
+.studio-name{transition:color .15s ease}
+
+/* Lists elsewhere ease in too (bookings, admin, applications) */
+.booking-card,.app-card{animation:riseIn .3s ease backwards}
+.admin-stats>.admin-stat{animation:cardIn .32s cubic-bezier(.22,.9,.3,1) backwards}
+.admin-stats>.admin-stat:nth-child(2){animation-delay:.05s}
+.admin-stats>.admin-stat:nth-child(3){animation-delay:.1s}
+.admin-stats>.admin-stat:nth-child(n+4){animation-delay:.15s}
+.detail-hero img{animation:cardIn .5s ease backwards}
+
+/* Booking sheet choices: press feedback + tick pops when selected */
+.option{transition:border-color .15s,background .15s,transform .15s}
+.option:active{transform:scale(.985)}
+.option.is-selected .check-mark{animation:pop .25s cubic-bezier(.2,1.4,.4,1) backwards}
+.date-btn:hover,.slot:not(.is-taken):hover{transform:translateY(-1px)}
+.date-btn:active,.slot:not(.is-taken):active{transform:scale(.95)}
+.sheet-close{transition:border-color .15s,transform .25s ease}
+.sheet-close:hover{transform:rotate(90deg)}
+
+/* Empty state icon bobs gently; toast keeps its centring while rising */
+.empty-ico{display:inline-block;animation:floaty 1.6s ease-in-out infinite alternate}
+.toast{animation:toastIn .28s cubic-bezier(.22,.9,.3,1) backwards}
+
+/* Reduced motion: entrances must not leave anything hidden or delayed */
+@media(prefers-reduced-motion:reduce){
+  .header,.hero .container>*,.mobile-nav,.studio-grid>.studio-card,
+  .booking-card,.app-card,.admin-stats>.admin-stat,.detail-hero img,
+  .option.is-selected .check-mark,.empty-ico,.toast{animation:none !important}
+  .brand:hover .brand-logo,.nav-link:hover,.btn:not(:disabled):hover,
+  .chip:hover,.date-btn:hover,.slot:not(.is-taken):hover,
+  .studio-card:hover .studio-photo img,.sheet-close:hover{transform:none}
+}
+
+/* Partner-only touches, same light style */
+.auth-tab:active{transform:scale(.98)}
+.auth-tab{transition:background .18s,color .18s,transform .15s}
+.switch:active{transform:scale(.94)}
+.switch{transition:background .2s,transform .15s}
