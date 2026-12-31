@@ -668,7 +668,7 @@ details.edit-panel[open]>summary::after{content:'▴'}
 .admin-tab{flex:1;min-height:52px;border-radius:14px;border:1.5px solid var(--line);background:var(--surface);font-weight:800;font-size:.98rem;color:var(--muted);display:inline-flex;align-items:center;justify-content:center;gap:8px;transition:background .18s,color .18s,border-color .18s,transform .15s;box-shadow:0 4px 14px rgba(28,24,12,.05)}
 .admin-tab:hover{border-color:var(--gold);color:var(--ink)}
 .admin-tab:active{transform:scale(.98)}
-.admin-tab.is-active{background:var(--dark);color:var(--on-dark);border-color:var(--dark)}
+.admin-tabs button.is-active{background:var(--dark);color:var(--on-dark);border-color:var(--dark)}
 .admin-tab-badge{background:var(--gold);color:var(--gold-ink);font-size:.72rem;font-weight:800;border-radius:99px;padding:2px 8px;min-width:24px;text-align:center}
 .admin-panel{animation:viewIn .25s ease both}
 .admin-panel .admin-head:first-child{margin-top:10px}
@@ -827,3 +827,32 @@ input,select,textarea{min-width:0;max-width:100%}
 .customers-panel input[type="search"]{width:100%;max-width:100%;box-sizing:border-box}
 .customer-row{min-width:0}
 .customer-row>div{min-width:0;overflow-wrap:anywhere}
+
+/* ===== Polish round: animation increase (transform/opacity only) ===== */
+.header{transition:box-shadow .25s ease}
+.header.is-shrunk{box-shadow:0 6px 24px rgba(20,16,4,.16)}
+.brand-logo{transition:transform .25s cubic-bezier(.22,.9,.3,1)}
+.header.is-shrunk .brand-logo{transform:scale(.86)}
+.studio-card,.booking-card,.app-card,.panel,.admin-stat{transition:transform .25s cubic-bezier(.22,.9,.3,1),box-shadow .25s ease}
+@media(hover:hover){.studio-card:hover,.booking-card:hover,.app-card:hover,.admin-stat:hover{transform:translateY(-3px)}}
+.studio-card:active,.booking-card:active{transform:scale(.99)}
+.admin-tabs button,.chip{transition:transform .15s ease,background .15s ease,border-color .15s ease,color .15s ease}
+.admin-tabs button:active,.chip:active{transform:scale(.96)}
+.admin-tabs button.is-active{animation:slotPop .25s cubic-bezier(.2,1.4,.4,1)}
+@keyframes slotPop{0%{transform:scale(.94)}60%{transform:scale(1.04)}100%{transform:scale(1)}}
+.nav-link{position:relative}
+.nav-link::after{content:'';position:absolute;left:14px;right:14px;bottom:4px;height:3px;border-radius:99px;background:var(--gold);transform:scaleX(0);transition:transform .25s cubic-bezier(.22,.9,.3,1)}
+.nav-link.is-active::after{transform:scaleX(1)}
+.has-ripple{position:relative;overflow:hidden}
+.ripple-ink{position:absolute;border-radius:50%;background:rgba(255,255,255,.45);transform:scale(0);pointer-events:none;animation:rippleOut .55s ease-out forwards}
+@keyframes rippleOut{to{transform:scale(1);opacity:0}}
+.btn{transition:transform .15s ease,box-shadow .2s ease,background .2s ease}
+.btn:active{transform:scale(.97)}
+.admin-shop-photo{transition:transform .4s cubic-bezier(.22,.9,.3,1)}
+@media(hover:hover){.admin-shop-card:hover .admin-shop-photo{transform:scale(1.04)}}
+:focus-visible{outline:3px solid var(--gold);outline-offset:2px;border-radius:6px}
+.chip,.admin-tabs button{min-height:44px}
+@media(prefers-reduced-motion:reduce){
+  .header,.brand-logo,.studio-card,.booking-card,.app-card,.panel,.admin-stat,.admin-tabs button,.chip,.nav-link::after,.btn,.admin-shop-photo{transition:none !important;animation:none !important}
+  .ripple-ink{animation:none !important;display:none}
+}

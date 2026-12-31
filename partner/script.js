@@ -756,7 +756,7 @@ function resetRegRows() {
 function renderRegPhotoPreview() {
   $('pPhotoPreview').innerHTML = regPhotos.map((p, i) => `
   <div class="photo-thumb">
-  <img src="${esc(p.url)}" alt="Shop photo ${i + 1}">
+  <img src="${esc(p.url)}" alt="Shop photo ${i + 1}" loading="lazy" decoding="async">
   ${i === 0? '<span class="cover-badge">Cover</span>' : ''}
   <button class="photo-remove" type="button" data-reg-photo-remove="${i}" aria-label="Remove photo ${i + 1}">✕</button>
   </div>`).join('');
@@ -1107,7 +1107,7 @@ function renderPhotoManager(studio) {
   const gallery = studioGallery(studio);
   wrap.innerHTML = gallery.length? gallery.map((url, i) => `
   <div class="photo-thumb">
-  <img src="${esc(safeImg(url, DEFAULT_PHOTO))}" alt="Shop photo ${i + 1}">
+  <img src="${esc(safeImg(url, DEFAULT_PHOTO))}" alt="Shop photo ${i + 1}" loading="lazy" decoding="async">
   ${i === 0? '<span class="cover-badge">Cover</span>'
   : `<button class="photo-cover-btn" type="button" data-photo-cover="${i}" data-studio="${studio.id}">Make cover</button>`}
   <button class="photo-remove" type="button" data-photo-remove="${i}" data-studio="${studio.id}" aria-label="Remove photo ${i + 1}">✕</button>
@@ -1738,7 +1738,7 @@ function adminShopCard(s) {
   const phoneDigits = digits10(s.phone);
   const waDigits = digits10(s.whatsapp || s.phone);
   return `<article class="admin-shop-card status-${esc(s.status)}">
-  <img class="admin-shop-photo" src="${esc(safeImg(s.image_url, DEFAULT_PHOTO))}" alt="${esc(s.name)}">
+  <img class="admin-shop-photo" src="${esc(safeImg(s.image_url, DEFAULT_PHOTO))}" alt="${esc(s.name)}" loading="lazy" decoding="async">
   <div class="admin-shop-main">
   <div class="booking-head" style="margin-bottom:2px">
   <strong class="admin-shop-name">${esc(s.name)}</strong>
@@ -5354,6 +5354,63 @@ async function init() {
 }
 
 document.addEventListener('DOMContentLoaded', init);
+
+
+/* ---------- Polish: header shrink, ripple, stat count-up ---------- */
+(function polishMotion() {
+  try {
+  const header = document.querySelector('.header');
+  let ticking = false;
+  const onScroll = () => {
+    if (ticking) return; ticking = true;
+    requestAnimationFrame(() => {
+      if (header) header.classList.toggle('is-shrunk', window.scrollY > 24);
+      ticking = false;
+    });
+  };
+  window.addEventListener('scroll', onScroll, { passive: true });
+  onScroll();
+  if (reducedMotion()) return;
+  document.addEventListener('pointerdown', (e) => {
+    const btn = e.target.closest && e.target.closest('.btn, .chip, .admin-tabs button');
+    if (!btn || btn.disabled) return;
+    const r = btn.getBoundingClientRect();
+    const ink = document.createElement('span');
+    ink.className = 'ripple-ink';
+    const d = Math.max(r.width, r.height) * 1.1;
+    ink.style.width = ink.style.height = d + 'px';
+    ink.style.left = (e.clientX - r.left - d / 2) + 'px';
+    ink.style.top = (e.clientY - r.top - d / 2) + 'px';
+    btn.classList.add('has-ripple');
+    btn.appendChild(ink);
+    setTimeout(() => ink.remove(), 550);
+  }, { passive: true });
+  /* Count-up dashboard numbers once they appear (transform-free,
+     text only, ~600ms). Handles plain numbers and ₹ amounts. */
+  const seen = new WeakSet();
+  const animate = (el) => {
+    const raw = el.textContent.trim();
+    const m = raw.match(/^(₹)?([\d,]+)(.*)$/);
+    if (!m) return;
+    const target = Number(m[2].replace(/,/g, ''));
+    if (!Number.isFinite(target) || target <= 0) return;
+    const prefix = m[1] || '', suffix = m[3] || '';
+    const t0 = performance.now(), dur = 600;
+    const step = (now) => {
+      const k = Math.min(1, (now - t0) / dur);
+      const eased = 1 - Math.pow(1 - k, 3);
+      el.textContent = prefix + Math.round(target * eased).toLocaleString('en-IN') + suffix;
+      if (k < 1) requestAnimationFrame(step);
+    };
+    requestAnimationFrame(step);
+  };
+  const scan = () => document.querySelectorAll('.admin-stat strong').forEach(el => {
+    if (seen.has(el)) return; seen.add(el); animate(el);
+  });
+  new MutationObserver(() => scan()).observe(document.body, { childList: true, subtree: true });
+  scan();
+  } catch (e) { /* polish only */ }
+})();
 
 /* ---------- PWA: installable app + offline shell ---------- */
 (function initPwa() {

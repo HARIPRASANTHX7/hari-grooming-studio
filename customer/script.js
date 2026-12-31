@@ -38,7 +38,7 @@
   <circle class="snip-pivot" cx="50" cy="55" r="4"/>
   </svg>
   </div>
-  <img class="splash-logo" src="logo.svg" alt="" width="54" height="54">
+  <img class="splash-logo" src="logo.svg" alt="" width="88" height="88">
   <p class="splash-name">MUDI<span>ZO</span></p>
   <div class="splash-rule"></div>
   <p class="splash-tag">Book your chair, no waiting.</p>
@@ -205,7 +205,7 @@ const DEMO_STUDIOS = [
   offer: '20% OFF facial', openHour: 10, closeHour: 21, hoursLabel: '10 AM – 9 PM · All days',
   tags: ['Facial', 'Hair spa', 'IT corridor'],
   photo: IMG('1605497788044-5a32c7078486'),
-  gallery: [IMG('1605497788044-5a32c7078486', 700), IMG('1599351431202-1e0f0137899a', 700), IMG('1622286342621-4bd786c2447c', 700)],
+  gallery: [IMG('1622286342621-4bd786c2447c', 700), IMG('1599351431202-1e0f0137899a', 700), IMG('1521490878406-4d6cb6e4ec13', 700)],
   about: 'Modern unisex-style grooming near the IT corridor — hair spa, facials and styling for busy professionals.',
   services: [svc('classic', 230), svc('premium', 420), svc('beard', 140), svc('facial', 499), svc('colour', 799), svc('massage', 350)],
   barbers: [
@@ -221,7 +221,7 @@ const DEMO_STUDIOS = [
   id: 'classic-cuts', name: 'Classic Cuts', area: 'Vadavalli', city: 'Coimbatore',
   address: '3, Maruthamalai Road, Vadavalli, Coimbatore 641041',
   rating: 4.5, reviews: 289, distanceKm: 5.4,
-  offer: 'Kids cut ₹149', openHour: 9, closeHour: 20, hoursLabel: '9 AM – 8 PM · Sun 10 AM – 2 PM',
+  offer: 'Kids cut ₹149', openHour: 9, closeHour: 20, hoursLabel: '9 AM – 8 PM · All days',
   tags: ['Family friendly', 'Kids haircut', 'Classic cuts'],
   photo: IMG('1596728325488-58c87691e9af'),
   gallery: [IMG('1585747860715-2ba37e788b70', 700), IMG('1503951914875-452162b0f3f1', 700), IMG('1605497788044-5a32c7078486', 700)],
@@ -471,6 +471,15 @@ function friendlyVerifyError(error) {
   return 'Something went wrong — please try again.';
 }
 
+/* If the DB weekly_off is empty but the hours label says e.g.
+  "Tue closed", honour the label so the UI never offers that day
+  (data-polish migration also fixes the stored value). */
+function weeklyOffFromLabel(label) {
+  const m = String(label || '').match(/\b(sun|mon|tue|tues|wed|thu|thur|thurs|fri|sat)(?:day)?\s+closed\b/i);
+  if (!m) return null;
+  const map = { sun: 'sunday', mon: 'monday', tue: 'tuesday', tues: 'tuesday', wed: 'wednesday', thu: 'thursday', thur: 'thursday', thurs: 'thursday', fri: 'friday', sat: 'saturday' };
+  return map[m[1].toLowerCase()] || null;
+}
 const hourOf = (t, fb) => { const h = parseInt(String(t || '').split(':')[0], 10); return Number.isFinite(h)? h : fb; };
 function mapStudio(row, services, barbers, reviews) {
   return {
@@ -490,9 +499,10 @@ function mapStudio(row, services, barbers, reviews) {
   pincode: row.pincode? String(row.pincode).slice(0, 10) : '',
   mapsUrl: validMapsUrl(row.maps_url),
   latitude: validCoord(row.latitude, 90), longitude: validCoord(row.longitude, 180),
-  weeklyOff: validWeeklyOff(row.weekly_off),
-  gallery: (Array.isArray(row.gallery_urls)? row.gallery_urls : [])
- .map(u => safeImg(u, null)).filter(Boolean).slice(0, 8),
+  weeklyOff: validWeeklyOff(row.weekly_off) || weeklyOffFromLabel(row.hours_label),
+  gallery: [...new Set((Array.isArray(row.gallery_urls)? row.gallery_urls : [])
+ .map(u => safeImg(u, null)).filter(Boolean))]
+ .filter(u => u !== safeImg(row.image_url, null)).slice(0, 8),
   about: row.about || '',
   services: services.map(x => ({
   id: x.slug || x.id, dbId: x.id, name: x.name, desc: x.description || '',
@@ -916,7 +926,7 @@ function openStudio(id) {
   const gallery = galleryOf(s);
   $('studioDetail').innerHTML = `
   <div class="detail-hero">
-  <img src="${esc(s.photo)}" alt="${esc(s.name)}">
+  <img src="${esc(s.photo)}" alt="${esc(s.name)}" decoding="async">
   <div class="shade"></div>
   <div class="detail-hero-text">
   <h2>${esc(s.name)} <span class="verified-badge">✓ Verified</span></h2>
@@ -947,7 +957,7 @@ function openStudio(id) {
   <h3>Barbers</h3>
   ${s.barbers.length? s.barbers.map(b => `
   <div class="barber-row">
-  <div class="barber-main"><img src="${esc(b.img)}" alt="${esc(b.name)}"><div><strong>${esc(b.name)}</strong><p>${esc(b.role)}${b.exp? ' · ' + esc(b.exp) : ''}</p></div></div>
+  <div class="barber-main"><img src="${esc(b.img)}" alt="${esc(b.name)}" loading="lazy" decoding="async"><div><strong>${esc(b.name)}</strong><p>${esc(b.role)}${b.exp? ' · ' + esc(b.exp) : ''}</p></div></div>
   <span class="stars" aria-label="Rated ${b.rating}">${stars(b.rating)}</span>
   </div>`).join('')
   : '<p class="about">Barber details coming soon.</p>'}
@@ -1586,7 +1596,7 @@ function stepHtml(s) {
   /* Step 5 — Done, still inside the same sheet */
   const b = lastBooking;
   return `
-  <div class="success-ico">✓</div>
+  <div class="success-wrap"><div class="confetti" aria-hidden="true"><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i></div><div class="success-ico">✓</div></div>
   <h3 class="done-title">You're booked!</h3>
   <p class="done-sub">Show this booking ID at the studio.</p>
   <div class="summary">
@@ -3569,6 +3579,39 @@ function init() {
 }
 
 document.addEventListener('DOMContentLoaded', init);
+
+
+/* ---------- Polish: header shrink + button ripple ---------- */
+(function polishMotion() {
+  try {
+  const header = document.querySelector('.header');
+  let ticking = false;
+  const onScroll = () => {
+    if (ticking) return; ticking = true;
+    requestAnimationFrame(() => {
+      if (header) header.classList.toggle('is-shrunk', window.scrollY > 24);
+      ticking = false;
+    });
+  };
+  window.addEventListener('scroll', onScroll, { passive: true });
+  onScroll();
+  if (reducedMotion()) return;
+  document.addEventListener('pointerdown', (e) => {
+    const btn = e.target.closest && e.target.closest('.btn, .chip, .slot, .offer-card');
+    if (!btn || btn.disabled) return;
+    const r = btn.getBoundingClientRect();
+    const ink = document.createElement('span');
+    ink.className = 'ripple-ink';
+    const d = Math.max(r.width, r.height) * 1.1;
+    ink.style.width = ink.style.height = d + 'px';
+    ink.style.left = (e.clientX - r.left - d / 2) + 'px';
+    ink.style.top = (e.clientY - r.top - d / 2) + 'px';
+    btn.classList.add('has-ripple');
+    btn.appendChild(ink);
+    setTimeout(() => ink.remove(), 550);
+  }, { passive: true });
+  } catch (e) { /* polish only */ }
+})();
 
 /* ---------- PWA: installable app + offline shell ---------- */
 (function initPwa() {

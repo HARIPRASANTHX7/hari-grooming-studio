@@ -910,3 +910,82 @@ img,svg,video{max-width:100%}
 .waitlist-open-note{color:#17663a;font-weight:600;font-size:.92rem}
 .status.waiting{background:#f1ede2;color:#7a6a3a}
 .status.expired,.status.cancelled{background:#f3e2e0;color:#8a3a34}
+
+/* ===== Polish round: animation increase (transform/opacity only) ===== */
+/* Header gently compacts on scroll (no layout jump: logo scales) */
+.header{transition:box-shadow .25s ease}
+.header.is-shrunk{box-shadow:0 6px 24px rgba(20,16,4,.16)}
+.brand-logo{transition:transform .25s cubic-bezier(.22,.9,.3,1)}
+.header.is-shrunk .brand-logo{transform:scale(.86)}
+/* Cards: lift on hover, settle on tap */
+.studio-card{transition:transform .25s cubic-bezier(.22,.9,.3,1),box-shadow .25s ease}
+@media(hover:hover){.studio-card:hover{transform:translateY(-4px)}}
+.studio-card:active{transform:scale(.99)}
+.studio-photo img{transition:transform .5s cubic-bezier(.22,.9,.3,1)}
+@media(hover:hover){.studio-card:hover .studio-photo img{transform:scale(1.05)}}
+.booking-card,.app-card,.panel{transition:transform .25s cubic-bezier(.22,.9,.3,1),box-shadow .25s ease}
+@media(hover:hover){.booking-card:hover,.app-card:hover{transform:translateY(-2px)}}
+/* Gallery: photos ease in, snap stays */
+.gallery-strip img{animation:fadeIn .5s ease backwards}
+.gallery-strip img:nth-child(2){animation-delay:.07s}
+.gallery-strip img:nth-child(3){animation-delay:.14s}
+.gallery-strip img:nth-child(n+4){animation-delay:.2s}
+.detail-hero img{transition:transform .6s cubic-bezier(.22,.9,.3,1)}
+@media(hover:hover){.detail-hero:hover img{transform:scale(1.02)}}
+/* Booking steps + slots */
+.slot{transition:transform .15s ease,background .15s ease,border-color .15s ease}
+.slot:active{transform:scale(.94)}
+.slot.is-selected{animation:slotPop .28s cubic-bezier(.2,1.4,.4,1)}
+@keyframes slotPop{0%{transform:scale(.92)}60%{transform:scale(1.06)}100%{transform:scale(1)}}
+.today-slot{transition:transform .15s ease}
+.today-slot.is-free:active{transform:scale(.94)}
+.date-btn,.option,.combo-chip,.suggest-chip,.family-chip,.assistant-chip{transition:transform .15s ease,border-color .15s ease,background .15s ease}
+.date-btn:active,.option:active,.combo-chip:active,.suggest-chip:active,.family-chip:active,.assistant-chip:active{transform:scale(.97)}
+.option.is-selected{animation:slotPop .25s cubic-bezier(.2,1.4,.4,1)}
+/* Success: tick ring + confetti-lite (CSS only, subtle) */
+.success-wrap{position:relative;width:78px;margin:6px auto 16px}
+.success-wrap .success-ico{margin:0}
+.success-ico{position:relative;z-index:2}
+.success-wrap::after{content:'';position:absolute;inset:-6px;border-radius:50%;border:3px solid var(--green);opacity:0;animation:successRing .7s ease-out .15s both}
+@keyframes successRing{0%{transform:scale(.7);opacity:.7}100%{transform:scale(1.35);opacity:0}}
+.confetti{position:absolute;inset:0;pointer-events:none;z-index:1}
+.confetti i{position:absolute;left:50%;top:50%;width:7px;height:11px;border-radius:2px;opacity:0;animation:confettiFly .9s cubic-bezier(.17,.67,.35,1) .1s both}
+.confetti i:nth-child(1){background:var(--gold);--tx:-64px;--ty:-58px;--rot:-140deg}
+.confetti i:nth-child(2){background:#0f766e;--tx:58px;--ty:-64px;--rot:160deg}
+.confetti i:nth-child(3){background:var(--green);--tx:-78px;--ty:6px;--rot:-90deg}
+.confetti i:nth-child(4){background:#d9a441;--tx:76px;--ty:10px;--rot:110deg}
+.confetti i:nth-child(5){background:#0f766e;--tx:-40px;--ty:-84px;--rot:200deg}
+.confetti i:nth-child(6){background:var(--gold);--tx:36px;--ty:-88px;--rot:-200deg}
+.confetti i:nth-child(7){background:#c2410c;--tx:-88px;--ty:-30px;--rot:80deg}
+.confetti i:nth-child(8){background:var(--green);--tx:88px;--ty:-34px;--rot:-80deg}
+.confetti i:nth-child(9){background:#d9a441;--tx:-54px;--ty:44px;--rot:150deg}
+.confetti i:nth-child(10){background:#0f766e;--tx:54px;--ty:48px;--rot:-150deg}
+.confetti i:nth-child(11){background:var(--gold);--tx:-14px;--ty:-96px;--rot:260deg}
+.confetti i:nth-child(12){background:#c2410c;--tx:16px;--ty:62px;--rot:-260deg}
+@keyframes confettiFly{0%{transform:translate(-50%,-50%) rotate(0);opacity:1}70%{opacity:1}100%{transform:translate(calc(-50% + var(--tx)),calc(-50% + var(--ty))) rotate(var(--rot));opacity:0}}
+/* Splash: round logo reveal */
+.splash-logo{border-radius:50%;box-shadow:0 10px 34px rgba(0,0,0,.5);animation:splashLogoIn .6s cubic-bezier(.2,1.3,.4,1) .2s backwards}
+@keyframes splashLogoIn{from{transform:scale(.6) rotate(-6deg);opacity:0}to{transform:scale(1) rotate(0);opacity:1}}
+/* Button ripple ink (JS adds span; clipped, no layout shift) */
+.has-ripple{position:relative;overflow:hidden}
+.ripple-ink{position:absolute;border-radius:50%;background:rgba(255,255,255,.45);transform:scale(0);pointer-events:none;animation:rippleOut .55s ease-out forwards}
+@keyframes rippleOut{to{transform:scale(1);opacity:0}}
+.btn{transition:transform .15s ease,box-shadow .2s ease,background .2s ease}
+.btn:active{transform:scale(.97)}
+/* Nav / tabs: active underline grows */
+.nav-link{position:relative}
+.nav-link::after{content:'';position:absolute;left:14px;right:14px;bottom:4px;height:3px;border-radius:99px;background:var(--gold);transform:scaleX(0);transition:transform .25s cubic-bezier(.22,.9,.3,1)}
+.nav-link.is-active::after{transform:scaleX(1)}
+/* Offers + favourite heart pop */
+.offer-card{transition:transform .2s ease}
+.offer-card:active{transform:scale(.97)}
+.fav-btn{transition:transform .2s cubic-bezier(.2,1.4,.4,1),background .2s ease}
+.fav-btn:active{transform:scale(1.18)}
+/* Focus visibility + tap targets */
+:focus-visible{outline:3px solid var(--gold);outline-offset:2px;border-radius:6px}
+.chip,.slot,.today-slot,.date-btn{min-height:44px}
+@media(prefers-reduced-motion:reduce){
+  .header,.brand-logo,.studio-card,.studio-photo img,.booking-card,.app-card,.panel,.gallery-strip img,.detail-hero img,.slot,.today-slot,.date-btn,.option,.combo-chip,.suggest-chip,.family-chip,.assistant-chip,.offer-card,.fav-btn,.btn,.nav-link::after{transition:none !important;animation:none !important}
+  .success-wrap::after,.confetti i,.splash-logo,.ripple-ink{animation:none !important;display:none}
+  .splash-logo{display:block}
+}
