@@ -731,3 +731,52 @@ details.edit-panel[open]>summary::after{content:'▴'}
 .booking-note{margin-top:9px;background:var(--gold-soft);color:var(--gold-text);font-weight:600;font-size:.9rem;border-radius:10px;padding:9px 12px;overflow-wrap:anywhere}
 .outcome-msg-label{display:block;font-weight:600;font-size:.88rem;margin-bottom:10px}
 .outcome-msg-label input{margin-top:5px;width:100%}
+
+/* ============ No sideways scroll — app-fixed layout ============
+   Same lock as the customer site: grid/flex children may
+   shrink (min-width:0) so strips/cards can never force the
+   page wider than the phone, intentional scrollers stay
+   inside their container, and overflow-x:clip (which keeps
+   position:sticky working) prevents any sideways drag. */
+html,body{max-width:100%;overflow-x:clip;overscroll-behavior-x:none}
+@supports not (overflow:clip){html,body{overflow-x:hidden}}
+body{position:relative}
+img,svg,video{max-width:100%}
+.container{width:100%}
+.detail-grid>*,.dash-grid>*,.footer-grid>*,.form-grid>*,
+.steps>*,.studio-grid>*,.admin-stats>*,.app-grid>*,
+.add-row>*,.dyn-row>*{min-width:0}
+.panel,.booking-card,.app-card,.studio-card,.admin-stat,
+.admin-shop-card,.admin-ticket{max-width:100%}
+.studio-grid{grid-template-columns:repeat(auto-fill,minmax(min(258px,100%),1fr))}
+.steps{grid-template-columns:repeat(auto-fit,minmax(min(230px,100%),1fr))}
+.admin-stats{grid-template-columns:repeat(auto-fit,minmax(min(158px,100%),1fr))}
+.app-grid{grid-template-columns:repeat(auto-fit,minmax(min(195px,100%),1fr))}
+.detail-gallery,.date-strip,.chips,.filter-chips{
+  max-width:100%;overscroll-behavior-x:contain}
+.service-row>div:first-child,.barber-main,.info-row>*,
+.booking-head>*,.studio-top>*,.saved-customer>*,
+.mini-list li>*,.price-edit-row>*,.admin-studio-row>*{min-width:0}
+.admin-studio-row .grow{min-width:min(200px,100%)}
+.panel p,.panel h3,.info-row,.booking-meta,.detail-rows p,
+.footer-about{overflow-wrap:anywhere}
+.header-in{max-width:100%}
+.brand{flex:1 1 auto;min-width:0;overflow:hidden}
+.brand-logo{flex:none}
+.brand-text{white-space:nowrap;overflow:hidden;text-overflow:ellipsis;min-width:0}
+.nav{flex:none}
+.toast{max-width:calc(100vw - 24px)}
+.sheet{width:min(100%,560px)}
+.modal-card{width:min(100%,640px)}
+.modal-card.wide{width:min(100%,760px)}
+.modal-actions .btn,.outcome-btns .btn{min-width:min(140px,100%)}
+.admin-tabs{max-width:100%}
+.admin-tab{min-width:0}
+.mobile-book-bar{max-width:calc(100vw - 24px)}
+input,select,textarea{min-width:0;max-width:100%}
+@media(max-width:420px){
+  .brand-text{font-size:.82rem;letter-spacing:.5px}
+  .brand-logo{width:32px;height:32px}
+  .brand{gap:8px}
+  .container{padding-left:16px;padding-right:16px}
+}

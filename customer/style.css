@@ -789,3 +789,49 @@ body{overflow-x:hidden}
 /* In-app notes/messages (privacy round) */
 .booking-note{margin-top:9px;background:var(--gold-soft);color:var(--gold-text);font-weight:600;font-size:.9rem;border-radius:10px;padding:9px 12px;overflow-wrap:anywhere}
 .sheet-form textarea{width:100%;margin-top:5px}
+
+/* ============ No sideways scroll — app-fixed layout ============
+   Root causes measured in headless Chromium (390px phone):
+   (1) Studio detail laid out 784px wide: the gallery strip
+       (3 photos x 230px + gaps + panel padding = 764px) forced
+       its grid column wide because grid items default to
+       min-width:auto, so the whole page could be dragged
+       sideways and the fixed Book bar / footer looked offset.
+   (2) Home header was 419px wide: brand (flex-shrink:0,
+       nowrap) + Login + hamburger did not fit 390px.
+   Fixes below shrink those properly; overflow-x:clip is the
+   belt-and-braces lock (clip, unlike hidden, keeps
+   position:sticky working). */
+html,body{max-width:100%;overflow-x:clip;overscroll-behavior-x:none}
+@supports not (overflow:clip){html,body{overflow-x:hidden}}
+body{position:relative}
+img,svg,video{max-width:100%}
+.container{width:100%}
+.detail-grid>*,.footer-grid>*,.form-grid>*,.steps>*,
+.studio-grid>*,.admin-stats>*,.app-grid>*,.slot-grid>*{min-width:0}
+.panel,.booking-card,.app-card,.studio-card,.admin-stat{max-width:100%}
+.steps{grid-template-columns:repeat(auto-fit,minmax(min(230px,100%),1fr))}
+.admin-stats{grid-template-columns:repeat(auto-fit,minmax(min(155px,100%),1fr))}
+.app-grid{grid-template-columns:repeat(auto-fit,minmax(min(195px,100%),1fr))}
+.gallery-strip,.today-slot-strip,.date-strip,.chips{
+  max-width:100%;overscroll-behavior-x:contain}
+.service-row>div:first-child,.barber-main,.info-row>*,
+.booking-head>*,.studio-top>*,.saved-customer>*,
+.account-head>*,.summary div>*{min-width:0}
+.panel p,.panel h3,.info-row,.review p,.booking-meta,
+.detail-hero-text,.footer-about{overflow-wrap:anywhere}
+.header-in{max-width:100%}
+.brand{flex:1 1 auto;min-width:0;overflow:hidden}
+.brand-logo{flex:none}
+.brand-text{min-width:0}
+.nav{flex:none}
+.toast{max-width:calc(100vw - 24px)}
+.sheet{width:min(100%,520px)}
+.mobile-book-bar{max-width:calc(100vw - 24px)}
+@media(max-width:420px){
+  .brand-text{font-size:.82rem;letter-spacing:.5px}
+  .brand-logo{width:32px;height:32px}
+  .brand{gap:8px}
+  .auth-login-btn{padding:9px 13px}
+  .container{padding-left:16px;padding-right:16px}
+}
