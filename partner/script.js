@@ -1,8 +1,9 @@
 'use strict';
 /* =========================================================
    HARI GROOMING STUDIO — PARTNER site (live Supabase backend)
-   Studio owners + Hari admin only. Login = email OTP via
-   Supabase Auth (mobile OTP later — SMS costs money).
+   Studio owners + Hari admin only. Login = email magic link via
+   Supabase Auth (free plan sends a link, not a code; mobile OTP
+   later — SMS costs money).
    Dashboard/admin read & write the real database; RLS in
    supabase/schema.sql decides who can see/change what.
    Admin tab appears only when profiles.role = 'admin'.
@@ -12,12 +13,14 @@ const IMG = (id, w = 900) => `https://images.unsplash.com/photo-${id}?q=80&w=${w
 const DEFAULT_PHOTO = IMG('1585747860715-2ba37e788b70');
 
 const sb = (window.HGP_SUPABASE && window.supabase)
-  ? window.supabase.createClient(window.HGP_SUPABASE.url, window.HGP_SUPABASE.publishableKey)
+  ? window.supabase.createClient(window.HGP_SUPABASE.url, window.HGP_SUPABASE.publishableKey, {
+      auth: { detectSessionInUrl: true }   /* pick up the magic-link session from the redirect URL */
+    })
   : null;
 
 let currentUser = null;      // Supabase auth user
 let currentProfile = null;   // profiles row (role: customer|partner|admin)
-let otpEmail = '';
+let loginEmailAddress = '';
 let myStudios = [];          // studios owned by currentUser
 let myServices = {};         // studio_id -> services[]
 let myBookings = [];         // bookings for own studios
@@ -90,7 +93,10 @@ function refreshChrome() {
   $('pendingCount').textContent = pending;
 }
 
-/* ---------- Auth: email OTP (two steps, in place) ---------- */
+/* ---------- Auth: email magic link (two steps, in place) ----------
+   Supabase Free plan cannot edit email templates and the default
+   email contains only a sign-in LINK (no 6-digit code), so login
+   is: enter email -> click the link in the email -> back here. */
 function showAuth(which) {
   $('tabLogin').classList.toggle('is-active', which === 'login');
   $('tabRegister').classList.toggle('is-active', which === 'register');
@@ -100,66 +106,57 @@ function showAuth(which) {
   $('partnerForm').hidden = which !== 'register';
   $('partnerSuccess').hidden = true;
 }
-function showOtpStep(step) {
-  $('otpStepEmail').hidden = step !== 'email';
-  $('otpStepCode').hidden = step !== 'code';
+function showLoginStep(step) {
+  $('loginStepEmail').hidden = step !== 'email';
+  $('loginStepCheck').hidden = step !== 'check';
   const panel = $('loginForm');
   panel.classList.remove('enter-next', 'enter-prev');
   void panel.offsetWidth;   /* restart the slide animation in place */
-  panel.classList.add(step === 'code' ? 'enter-next' : 'enter-prev');
+  panel.classList.add(step === 'check' ? 'enter-next' : 'enter-prev');
 }
 
-async function sendOtp(email) {
+async function sendLoginLink(email) {
   const { error } = await sb.auth.signInWithOtp({
     email,
-    options: { shouldCreateUser: true }
+    options: {
+      shouldCreateUser: true,
+      emailRedirectTo: window.location.origin + window.location.pathname
+    }
   });
   if (error) throw error;
+}
+
+function friendlyAuthError(e, action) {
+  const msg = (e && e.message) || '';
+  if (/rate|limit|too many/i.test(msg)) {
+    return 'Too many login links requested — please wait a few minutes and try again.';
+  }
+  if (/invalid.*email|email.*invalid/i.test(msg)) {
+    return 'That email address does not look valid — please check it.';
+  }
+  return `Could not ${action} the login link. Please try again.`;
 }
 
 async function submitLogin(ev) {
   ev.preventDefault();
   if (!sb) { toast('Backend not connected — check config'); return; }
-  if (!$('otpStepCode').hidden) return verifyOtp();
+  if (!$('loginStepCheck').hidden) return;   /* step 2 has nothing to submit */
   const email = $('loginEmail').value.trim().toLowerCase();
   if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) {
     $('loginErr').textContent = 'Enter a valid email address';
     return;
   }
   $('loginErr').textContent = '';
-  const done = busy($('sendCodeBtn'), 'Sending code…');
+  const done = busy($('sendLinkBtn'), 'Sending link…');
   try {
-    await sendOtp(email);
-    otpEmail = email;
-    $('otpSentTo').textContent = `Code sent to ${email}. Check your inbox (and spam folder).`;
-    $('loginCode').value = '';
-    $('codeErr').textContent = '';
-    showOtpStep('code');
-    $('loginCode').focus();
+    await sendLoginLink(email);
+    loginEmailAddress = email;
+    $('loginSentTo').textContent =
+      `We sent a login link to ${email}. Click it to sign in.`;
+    $('checkErr').textContent = '';
+    showLoginStep('check');
   } catch (e) {
-    $('loginErr').textContent = /rate|limit/i.test(e.message || '')
-      ? 'Too many codes requested — please wait a few minutes and try again.'
-      : 'Could not send the code. Please try again.';
-  } finally { done(); }
-}
-
-async function verifyOtp() {
-  const code = $('loginCode').value.trim();
-  if (!/^\d{6}$/.test(code)) {
-    $('codeErr').textContent = 'Enter the 6-digit code from your email';
-    return;
-  }
-  $('codeErr').textContent = '';
-  const done = busy($('verifyCodeBtn'), 'Verifying…');
-  try {
-    const { data, error } = await sb.auth.verifyOtp({ email: otpEmail, token: code, type: 'email' });
-    if (error) throw error;
-    currentUser = data.user;
-    await afterLogin();
-    toast('Welcome! You are logged in.');
-    showView(isAdmin() ? 'admin' : 'dashboard');
-  } catch (e) {
-    $('codeErr').textContent = 'That code did not work — check it or resend a new one.';
+    $('loginErr').textContent = friendlyAuthError(e, 'send');
   } finally { done(); }
 }
 
@@ -177,7 +174,7 @@ async function logout() {
   currentUser = null;
   currentProfile = null;
   myStudios = []; myServices = {}; myBookings = []; adminData = null;
-  showOtpStep('email');
+  showLoginStep('email');
   toast('Logged out');
   showView('landing');
 }
@@ -537,15 +534,16 @@ async function init() {
   $('successRegisterAnother').addEventListener('click', () => showAuth('register'));
   $('logoutBtn').addEventListener('click', logout);
   $('logoutBtnMobile').addEventListener('click', logout);
-  $('changeEmail').addEventListener('click', () => showOtpStep('email'));
-  $('resendCode').addEventListener('click', async (ev) => {
-    if (!otpEmail) return;
+  $('changeEmail').addEventListener('click', () => showLoginStep('email'));
+  $('resendLink').addEventListener('click', async (ev) => {
+    if (!loginEmailAddress) return;
+    $('checkErr').textContent = '';
     const done = busy(ev.target, 'Sending…');
     try {
-      await sendOtp(otpEmail);
-      toast('New code sent to ' + otpEmail);
+      await sendLoginLink(loginEmailAddress);
+      toast('New login link sent to ' + loginEmailAddress);
     } catch (e) {
-      toast('Please wait a minute before requesting another code.');
+      $('checkErr').textContent = friendlyAuthError(e, 'resend');
     } finally { done(); }
   });
 
@@ -553,11 +551,32 @@ async function init() {
     toast('Backend not connected — check shared/config.js');
     return;
   }
-  /* Restore session (email OTP login persists on this device). */
+  /* Magic-link return: supabase-js reads the session from the URL
+     hash (detectSessionInUrl). An expired/used link comes back
+     with an error in the hash instead — explain it simply. */
+  const hashParams = new URLSearchParams(window.location.hash.replace(/^#/, ''));
+  const cameFromMagicLink = hashParams.has('access_token') || hashParams.has('error');
+  const cleanAuthUrl = () => {
+    if (window.location.hash) {
+      history.replaceState(null, '', window.location.pathname + window.location.search);
+    }
+  };
+  if (hashParams.has('error')) {
+    $('loginErr').textContent =
+      'That login link has expired or was already used. Enter your email to get a fresh link.';
+    cleanAuthUrl();
+  }
+
+  /* Restore session (magic-link login persists on this device),
+     including the session supabase-js just parsed from the URL. */
   const { data } = await sb.auth.getSession();
   if (data && data.session) {
     currentUser = data.session.user;
     await afterLogin();
+    if (cameFromMagicLink) {
+      cleanAuthUrl();
+      toast('Welcome! You are logged in.');
+    }
     showView(isAdmin() ? 'admin' : 'dashboard');
   }
   sb.auth.onAuthStateChange(async (event, session) => {
@@ -567,6 +586,10 @@ async function init() {
     } else if (session && (!currentUser || currentUser.id !== session.user.id)) {
       currentUser = session.user;
       await afterLogin();
+      if (event === 'SIGNED_IN') {
+        cleanAuthUrl();
+        showView(isAdmin() ? 'admin' : 'dashboard');
+      }
     }
   });
 }

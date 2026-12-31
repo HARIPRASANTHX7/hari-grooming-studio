@@ -50,20 +50,20 @@
     </div>
 
     <form class="panel auth-panel" id="loginForm" novalidate>
-      <div id="otpStepEmail">
+      <div id="loginStepEmail">
         <h3>Login with your email</h3>
-        <p class="page-sub" style="margin-bottom:16px">We will email you a 6-digit code. No password needed.</p>
+        <p class="page-sub" style="margin-bottom:16px">We will email you a login link. No password needed — just click the link in your email.</p>
         <label>Email address *<input id="loginEmail" type="email" placeholder="you@example.com" autocomplete="email"><small class="err" id="loginErr"></small></label>
-        <button class="btn btn-gold btn-block btn-lg" type="submit" id="sendCodeBtn">Email me a code →</button>
-        <p class="fine" style="margin-top:12px">Mobile OTP login comes later (SMS charges apply per message); email login is free.</p>
+        <button class="btn btn-gold btn-block btn-lg" type="submit" id="sendLinkBtn">Send login link →</button>
+        <p class="fine" style="margin-top:12px">Login link by email is free. Mobile OTP login comes later (SMS charges apply per message).</p>
       </div>
-      <div id="otpStepCode" hidden>
-        <h3>Enter the 6-digit code</h3>
-        <p class="page-sub" style="margin-bottom:16px" id="otpSentTo"></p>
-        <label>Code *<input id="loginCode" type="text" inputmode="numeric" maxlength="6" placeholder="123456" autocomplete="one-time-code"><small class="err" id="codeErr"></small></label>
-        <button class="btn btn-gold btn-block btn-lg" type="submit" id="verifyCodeBtn">Verify &amp; open dashboard →</button>
+      <div id="loginStepCheck" hidden>
+        <h3>Check your email 📩</h3>
+        <p class="page-sub" style="margin-bottom:16px" id="loginSentTo"></p>
+        <p class="fine" style="margin-top:0">Open the email on this device and click the login link — you will come straight back here, logged in. If you do not see it in a minute, check your spam folder.</p>
+        <small class="err" id="checkErr"></small>
         <div class="btn-row" style="margin-top:12px">
-          <button class="btn btn-ghost btn-sm" type="button" id="resendCode">Resend code</button>
+          <button class="btn btn-ghost btn-sm" type="button" id="resendLink">Resend link</button>
           <button class="btn btn-ghost btn-sm" type="button" id="changeEmail">Use a different email</button>
         </div>
       </div>

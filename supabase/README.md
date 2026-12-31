@@ -20,9 +20,10 @@ code or GitHub. They stay only in the Supabase dashboard.
   cancels via `get_my_booking` / `cancel_my_booking` (code + mobile
   must both match). If the backend is unreachable, the site falls
   back to embedded demo studios with a small "demo mode" note.
-- **Partner site** login is **email OTP** (Supabase Auth): enter
-  email → 6-digit code by email → dashboard. Session persists on
-  the device; logout works. Registering a studio needs login and
+- **Partner site** login is an **email magic link** (Supabase
+  Auth): enter email → "Send login link" → click the link in the
+  email → back on the partner site, logged in → dashboard.
+  Session persists on the device; logout works. Registering a studio needs login and
   inserts it as `pending` with the owner attached, plus a starting
   "Classic Haircut" service and the owner as first barber, so it is
   bookable as soon as it is approved.
@@ -37,8 +38,8 @@ code or GitHub. They stay only in the Supabase dashboard.
 ## Make Hari admin (one time)
 
 1. Open the partner site and login once with Hari's email
-   (`hariprasanthx7@gmail.com`) using the email code. This creates
-   his auth user + profile row.
+   (`hariprasanthx7@gmail.com`) using the email login link. This
+   creates his auth user + profile row.
 2. In the Supabase dashboard → **SQL Editor**, run:
 
    ```sql
@@ -50,24 +51,37 @@ code or GitHub. They stay only in the Supabase dashboard.
 3. Logout and login again on the partner site — the **Admin** tab
    now appears, with the pending studios waiting for approval.
 
-## Email OTP notes
+## Email magic-link notes
 
-- **One-time template check:** the partner login asks for a
-  6-digit code, so the email must contain the code. In Supabase →
-  Authentication → Email Templates → **Magic Link**, make sure the
-  body includes `{{ .Token }}` (e.g. "Your code is {{ .Token }}").
-  If the template only has a link, partners get a link instead of
-  a code and cannot type it into the site.
-
+- **Why a link, not a code:** Supabase's **Free plan does not
+  allow editing email templates**, and the default email contains
+  only a magic sign-in **link** — there is no 6-digit code in it.
+  So the partner login asks for an email, sends the link
+  (`signInWithOtp` with `emailRedirectTo` = the partner page),
+  and shows a "Check your email" step. Clicking the link returns
+  to the partner site, where supabase-js reads the session from
+  the URL (`detectSessionInUrl`) and opens the dashboard/admin.
+- **Redirect URLs are configured** in Supabase → Authentication →
+  URL Configuration: the site URL and redirect allow-list include
+  the partner page
+  (`https://hariprasanthx7.github.io/hari-grooming-studio/partner/`),
+  which is where `emailRedirectTo` sends users back. If the site
+  moves to a custom domain later, add that partner URL there too,
+  or login links will land on the wrong page.
 - Supabase's built-in email sender is free but **rate-limited**
   (only a few emails per hour on the free plan, and messages can
-  land in spam). Fine for launch/testing; before heavy use, connect
-  a custom SMTP sender (e.g. Resend/Brevo) in
-  Supabase → Authentication → Emails.
-- Codes expire quickly; partners can tap "Resend code" (also
-  rate-limited — wait a minute between requests).
-- **Mobile OTP later:** phone auth needs an SMS provider and every
-  message costs money, so it waits until there is revenue.
+  land in spam). Fine for launch/testing; the site shows a
+  friendly "wait a few minutes" message when the limit hits.
+- Links expire and work once; partners can tap "Resend link"
+  (also rate-limited — wait a minute between requests). An
+  expired/used link returns to the login form with an explanation.
+- **Later upgrade:** connecting a custom SMTP sender
+  (e.g. Resend/Brevo) in Supabase → Authentication → Emails
+  removes the tight rate limit and allows branded templates —
+  including a 6-digit code (`{{ .Token }}`) if code login is
+  wanted then. **Mobile OTP later:** phone auth needs an SMS
+  provider and every message costs money, so it waits until
+  there is revenue.
 
 ## Phase 3 (not built yet)
 
