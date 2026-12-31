@@ -347,6 +347,16 @@ later file after it, in order):
     return `is_walk_in`. Idempotent. Run BEFORE pushing the
     matching frontend.
 
+13. `data-polish.sql` — safe demo-data fixes from the
+   2027-01-01 audit: Gentleman's Den weekly_off='tuesday'
+   (label said Tue closed but it was bookable), Classic Cuts
+   hours label made consistent with real open/close, pincode
+   backfilled from address, area-centroid lat/lng for seeded
+   demo studios (Near-me), starting_price = cheapest active
+   service, rating_base consistency. Idempotent; does not
+   delete/rename/hide any shop. Run BEFORE pushing the polish
+   frontend.
+
 Deploy order: run migrations 3 and 4 first, then push the
 frontend. The mobile number itself is **not OTP-verified**
 (needs a paid SMS/WhatsApp provider — future); Google identity
