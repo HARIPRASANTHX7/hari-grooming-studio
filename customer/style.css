@@ -633,7 +633,6 @@ body{overflow-x:hidden}
 .slot-tag{font-size:.62rem;font-weight:800;letter-spacing:1.2px}
 .slot.is-sold{background:var(--red-soft);border-color:#e5b6b2;color:var(--red);text-decoration:line-through;cursor:not-allowed}
 .slot.is-sold .slot-tag{text-decoration:none}
-.slot.is-past{background:#f1ede2;border-color:var(--line);color:#a39a86;text-decoration:line-through;cursor:not-allowed}
 .dot.taken{background:var(--red)}
 .sold-out-note{grid-column:1/-1;font-weight:700;color:var(--red);padding:6px 10px}
 
@@ -652,7 +651,6 @@ body{overflow-x:hidden}
 .today-slot.is-free:active{transform:scale(.96)}
 .today-slot.is-sold{background:var(--red-soft);border-color:#e5b6b2;color:var(--red);text-decoration:line-through}
 .today-slot.is-sold small{text-decoration:none}
-.today-slot.is-past,.today-slot.is-closed{background:#f1ede2;color:#a39a86;text-decoration:line-through}
 
 /* Pay at shop — amount impossible to miss */
 .pay-at-shop{margin-top:14px;background:var(--gold-soft);border:1.5px solid var(--gold);border-radius:14px;padding:14px 16px;display:flex;flex-wrap:wrap;align-items:center;gap:6px 14px}
@@ -742,3 +740,20 @@ body{overflow-x:hidden}
 .review-done{margin-top:12px;background:var(--green-soft);border-radius:10px;padding:10px 12px;color:var(--green);font-weight:700}
 .review-done p{color:var(--muted);font-weight:500;font-size:.92rem;margin-top:3px;overflow-wrap:anywhere}
 .review-date{color:var(--muted);font-size:.8rem;font-weight:600}
+
+/* ============ Future-only slots (real-time IST) ============
+   Past times are never rendered. Remaining future slots are
+   grouped Morning / Afternoon / Evening in a compact grid, so
+   the picker stays short — at 8 PM only the evening tail shows. */
+.slot-groups{transition:opacity .18s ease}
+.slot-groups.is-updating{opacity:.35}
+.slot-group{margin-bottom:12px}
+.slot-group:last-child{margin-bottom:2px}
+.slot-group-title{font-size:.78rem;font-weight:800;letter-spacing:1.4px;text-transform:uppercase;color:var(--muted);margin:0 0 7px}
+.slot-group .slot-grid{grid-template-columns:repeat(auto-fill,minmax(78px,1fr));gap:7px}
+.no-slots-action{text-align:center;margin:4px 0 10px}
+.no-slots-action .btn{min-height:44px}
+@media(max-width:560px){
+  .slot-group .slot-grid{grid-template-columns:repeat(auto-fill,minmax(72px,1fr))}
+  .slot{font-size:.88rem;padding:7px 3px}
+}

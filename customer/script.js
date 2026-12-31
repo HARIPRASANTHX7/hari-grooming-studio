@@ -557,7 +557,44 @@ function validCoord(v, max) {
   const n = Number(v);
   return (v != null && v !== '' && Number.isFinite(n) && Math.abs(n) <= max) ? n : null;
 }
+/* ---------- Real time = Asia/Kolkata (IST) ----------
+   Studios, slots and the server all run on IST, so "today" and
+   "past slot" are always judged in IST — even if the customer's
+   phone is set to another timezone. */
+function istParts(now = new Date()) {
+  try {
+    const parts = new Intl.DateTimeFormat('en-GB', {
+      timeZone: 'Asia/Kolkata', year: 'numeric', month: '2-digit',
+      day: '2-digit', hour: '2-digit', minute: '2-digit',
+      second: '2-digit', hourCycle: 'h23'
+    }).formatToParts(now);
+    const v = {};
+    parts.forEach(x => { v[x.type] = x.value; });
+    return { date: `${v.year}-${v.month}-${v.day}`,
+             hour: Number(v.hour) % 24, minute: Number(v.minute),
+             second: Number(v.second) };
+  } catch (e) {
+    /* Fallback: IST is a fixed UTC+5:30 offset (no DST). */
+    const d = new Date(now.getTime() + 330 * 60000);
+    const pad = (x) => String(x).padStart(2, '0');
+    return { date: `${d.getUTCFullYear()}-${pad(d.getUTCMonth() + 1)}-${pad(d.getUTCDate())}`,
+             hour: d.getUTCHours(), minute: d.getUTCMinutes(),
+             second: d.getUTCSeconds() };
+  }
+}
+const istToday = () => istParts().date;
+const istNowSeconds = () => { const p = istParts(); return p.hour * 3600 + p.minute * 60 + p.second; };
+function addDaysStr(ds, n) {
+  const [y, m, d] = String(ds).split('-').map(Number);
+  const dt = new Date(Date.UTC(y, m - 1, d + n));
+  const pad = (x) => String(x).padStart(2, '0');
+  return `${dt.getUTCFullYear()}-${pad(dt.getUTCMonth() + 1)}-${pad(dt.getUTCDate())}`;
+}
 const WEEKDAYS = ['sunday', 'monday', 'tuesday', 'wednesday', 'thursday', 'friday', 'saturday'];
+const weekdayOfDateStr = (ds) => {
+  const [y, m, d] = String(ds).split('-').map(Number);
+  return WEEKDAYS[new Date(Date.UTC(y, m - 1, d)).getUTCDay()];
+};
 function validWeeklyOff(v) {
   const d = String(v || '').trim().toLowerCase();
   return WEEKDAYS.includes(d) ? d : null;
@@ -566,7 +603,7 @@ const weeklyOffOf = (s) => validWeeklyOff(s && s.weeklyOff);
 const dayName = (d) => d.charAt(0).toUpperCase() + d.slice(1);
 const isClosedDay = (s, ds) => {
   const off = weeklyOffOf(s);
-  return !!off && WEEKDAYS[new Date(ds + 'T00:00:00').getDay()] === off;
+  return !!off && weekdayOfDateStr(ds) === off;
 };
 const closedDayMessage = (s) => `Studio closed on ${dayName(weeklyOffOf(s))}s — pick another day.`;
 function directionsUrl(s) {
@@ -605,17 +642,24 @@ const startPrice = (studio) => studio.services.length
   : (studio.startingPrice != null ? studio.startingPrice : null);
 const priceLabel = (studio) => { const p = startPrice(studio); return p == null ? '—' : inr(p); };
 const bookable = (studio) => studio.services.length > 0;
-const isOpenNow = (studio) => { if (studio.closedManually) return false; if (weeklyOffOf(studio) === WEEKDAYS[new Date().getDay()]) return false; const h = new Date().getHours(); return h >= studio.openHour && h < studio.closeHour; };
+const isOpenNow = (studio) => {
+  if (studio.closedManually) return false;
+  if (weeklyOffOf(studio) === weekdayOfDateStr(istToday())) return false;
+  const mins = istNowSeconds() / 60;
+  return mins >= studio.openHour * 60 && mins < studio.closeHour * 60;
+};
 const stars = (r) => '★★★★★'.slice(0, Math.round(r)) + '☆☆☆☆☆'.slice(0, 5 - Math.round(r));
 const reducedMotion = () => window.matchMedia('(prefers-reduced-motion: reduce)').matches;
 function fmtTime(t) {
   if (!t) return '';
   const [h, m] = t.split(':').map(Number);
-  const d = new Date(); d.setHours(h, m);
-  return d.toLocaleTimeString('en-IN', { hour: 'numeric', minute: '2-digit', hour12: true });
+  const hr = h % 12 === 0 ? 12 : h % 12;
+  return `${hr}:${String(m || 0).padStart(2, '0')} ${h < 12 ? 'AM' : 'PM'}`;
 }
 function fmtDate(ds) {
-  return new Date(ds + 'T00:00:00').toLocaleDateString('en-IN', { weekday: 'short', day: 'numeric', month: 'short', year: 'numeric' });
+  const [y, m, d] = String(ds).split('-').map(Number);
+  return new Date(Date.UTC(y, m - 1, d)).toLocaleDateString('en-IN',
+    { weekday: 'short', day: 'numeric', month: 'short', year: 'numeric', timeZone: 'UTC' });
 }
 function fmtReviewDate(iso) {
   const d = new Date(iso);
@@ -910,16 +954,10 @@ let returnFocus = null;
 const STEP_LABELS = { 1: 'Choose a service', 2: 'Choose your barber', 3: 'Pick date & time', 4: 'Verify & confirm', 5: 'Done' };
 
 function nextDays(n) {
-  const days = [];
-  for (let i = 0; i < n; i++) {
-    const d = new Date();
-    d.setDate(d.getDate() + i);
-    /* Local date, not toISOString() (UTC) — in IST the UTC date is
-       still "yesterday" between midnight and 5:30 AM. */
-    const pad = (x) => String(x).padStart(2, '0');
-    days.push(`${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}`);
-  }
-  return days;
+  /* IST calendar days: at 1 AM IST the device/UTC date may still
+     be "yesterday" — booking always starts from the IST today. */
+  const today = istToday();
+  return Array.from({ length: n }, (_, i) => addDaysStr(today, i));
 }
 /* Deterministic demo "already booked" slots (demo mode only). */
 function demoBooked(studioId, date, time, barberId) {
@@ -974,8 +1012,26 @@ function slotTaken(studioId, date, time, barberId, durationMin = 30) {
   return studio.barbers.every(b => busy.has(b.dbId));
 }
 function isPastSlot(date, time) {
-  return new Date(`${date}T${time}:00`) <= new Date();
+  if (!date || !time) return true;
+  const today = istToday();
+  if (date < today) return true;
+  if (date > today) return false;
+  /* Exactly at the slot time it is already gone (8:00 PM slot
+     hides at 8:00 PM IST, still shows at 7:59 PM). */
+  return toMins(time) * 60 <= istNowSeconds();
 }
+/* Slots a customer may still pick: future IST time only, and the
+   service must finish by closing time. Past times are never
+   shown at all (Hari: ippo 8 PM-na, previous slots show pannaadha). */
+function futureSlotTimes(studio, date, durationMin = 30) {
+  const dur = Number(durationMin) || 30;
+  return studioSlotTimes(studio).filter(t =>
+    !isPastSlot(date, t) && toMins(t) + dur <= studio.closeHour * 60);
+}
+const slotGroupOf = (t) => {
+  const h = Number(String(t).split(':')[0]);
+  return h < 12 ? 'Morning' : h < 17 ? 'Afternoon' : 'Evening';
+};
 
 /* ---------- Today's availability (visible without opening booking) ----------
    Booked times come from booked_slots / slot_availability RPCs, which
@@ -1022,18 +1078,18 @@ function refreshAvailabilityUi() {
 }
 function todayAvailability(s) {
   const today = todayStr();
-  const times = studioSlotTimes(s);
   const shortest = s.services.length
     ? Math.min(...s.services.map(x => x.duration || 30)) : 30;
+  const closed = isClosedDay(s, today) || s.closedManually;
+  /* Future IST slots only — past times never reach the card/strip. */
+  const times = closed ? [] : futureSlotTimes(s, today, shortest);
   const states = times.map(t => ({
     time: t,
-    state: isClosedDay(s, today) ? 'closed'
-      : isPastSlot(today, t) ? 'past'
-      : slotTaken(s.id, today, t, 'any', shortest) ? 'sold' : 'free'
+    state: slotTaken(s.id, today, t, 'any', shortest) ? 'sold' : 'free'
   }));
   const free = states.filter(x => x.state === 'free');
   return { today, states, free, next: free.length ? free[0].time : null,
-           closed: isClosedDay(s, today) || s.closedManually };
+           closed, hasFuture: times.length > 0 };
 }
 function availabilityLineHtml(s) {
   if (!bookable(s)) return '<p class="avail-line avail-muted">Call to book</p>';
@@ -1041,6 +1097,7 @@ function availabilityLineHtml(s) {
     return '<p class="avail-line avail-muted">Checking today\'s slots…</p>';
   const a = todayAvailability(s);
   if (a.closed) return '<p class="avail-line avail-sold">Closed today</p>';
+  if (!a.hasFuture) return '<p class="avail-line avail-sold">Innaikku slots mudinjiduchu</p>';
   if (!a.free.length) return '<p class="avail-line avail-sold">🔴 Sold out today</p>';
   return `<p class="avail-line avail-free">🟢 Today: ${a.free.length} slot${a.free.length === 1 ? '' : 's'} available · next ${fmtTime(a.next)}</p>`;
 }
@@ -1050,18 +1107,26 @@ function todaySlotsHtml(s) {
   if (!todayAvailLoaded && !demoMode)
     return '<h3>Today\'s slots</h3><p class="about">Checking today\'s slots…</p>';
   const a = todayAvailability(s);
-  const head = a.closed
-    ? '<p class="avail-line avail-sold">Closed today — pick another day in booking.</p>'
-    : a.free.length
-      ? `<p class="avail-line avail-free">🟢 ${a.free.length} slot${a.free.length === 1 ? '' : 's'} available today · next ${fmtTime(a.next)}</p>`
-      : '<p class="avail-line avail-sold">🔴 Sold out today — try tomorrow in booking.</p>';
+  const tomorrowBtn = `<button class="btn btn-gold btn-sm" data-tomorrow-book="${esc(s.id)}">Naalaikku book pannunga →</button>`;
+  if (a.closed)
+    return `<h3>Today's slots</h3>
+      <p class="avail-line avail-sold">Closed today — pick another day in booking.</p>
+      <p style="margin-top:10px">${tomorrowBtn}</p>`;
+  if (!a.hasFuture)
+    return `<h3>Today's slots</h3>
+      <p class="avail-line avail-sold">Innaikku slots mudinjiduchu — naalaikku book pannunga.</p>
+      <p style="margin-top:10px">${tomorrowBtn}</p>`;
+  const head = a.free.length
+    ? `<p class="avail-line avail-free">🟢 ${a.free.length} slot${a.free.length === 1 ? '' : 's'} available today · next ${fmtTime(a.next)}</p>`
+    : '<p class="avail-line avail-sold">🔴 Sold out today — try tomorrow in booking.</p>';
   const chips = a.states.map(x => x.state === 'free'
     ? `<button class="today-slot is-free" data-today-slot="${x.time}" aria-label="Book today at ${fmtTime(x.time)}">${fmtTime(x.time)}</button>`
-    : `<span class="today-slot is-${x.state}" aria-label="${fmtTime(x.time)} ${x.state === 'sold' ? 'sold' : x.state}">${fmtTime(x.time)}<small>${x.state === 'sold' ? 'SOLD' : x.state === 'past' ? 'Past' : 'Closed'}</small></span>`
+    : `<span class="today-slot is-sold" aria-label="${fmtTime(x.time)} sold">${fmtTime(x.time)}<small>SOLD</small></span>`
   ).join('');
   return `<h3>Today's slots</h3>${head}
     <div class="today-slot-strip">${chips}</div>
-    <p class="fine">Tap a green time to book it. SOLD = all barbers busy at that time.</p>`;
+    <p class="fine">Tap a green time to book it. SOLD = all barbers busy at that time.</p>
+    ${a.free.length ? '' : `<p style="margin-top:8px">${tomorrowBtn}</p>`}`;
 }
 function wireTodaySlots(s) {
   const panel = $('todaySlotsPanel');
@@ -1069,6 +1134,9 @@ function wireTodaySlots(s) {
   panel.querySelectorAll('[data-today-slot]').forEach(btn =>
     btn.addEventListener('click', () =>
       startBooking(s.id, null, { date: todayStr(), time: btn.dataset.todaySlot })));
+  panel.querySelectorAll('[data-tomorrow-book]').forEach(btn =>
+    btn.addEventListener('click', () =>
+      startBooking(s.id, null, { date: nextDays(2)[1] })));
 }
 const payAtShopHtml = (price) => `
   <div class="pay-at-shop">
@@ -1094,13 +1162,17 @@ function startBooking(studioId, serviceId = null, opts = {}) {
   booking.serviceId = (serviceId && s.services.some(x => x.id === serviceId))
     ? serviceId : s.services[0].id;
   booking.barberId = 'any';
-  /* Start on the first day that actually has a free slot, so opening
-     the sheet late at night doesn't land on a dead "no slots" day. */
+  const svc = s.services.find(x => x.id === booking.serviceId);
+  const dur = svc ? (svc.duration || 30) : 30;
+  /* Start on the first day that actually has a free FUTURE slot, so
+     opening the sheet at 8 PM doesn't land on a dead today. */
   booking.date = (opts.date && nextDays(7).includes(opts.date)) ? opts.date
     : nextDays(7).find(ds => !isClosedDay(s, ds) &&
-      studioSlotTimes(s).some(t => !slotTaken(s.id, ds, t, 'any') && !isPastSlot(ds, t))) || nextDays(7)[0];
-  booking.time = (opts.time && !isPastSlot(booking.date, opts.time) &&
-    !slotTaken(s.id, booking.date, opts.time, 'any')) ? opts.time : null;
+      futureSlotTimes(s, ds, dur).some(t => !slotTaken(s.id, ds, t, 'any', dur)))
+      || nextDays(7)[0];
+  booking.time = (opts.time &&
+    futureSlotTimes(s, booking.date, dur).includes(opts.time) &&
+    !slotTaken(s.id, booking.date, opts.time, 'any', dur)) ? opts.time : null;
   editingCustomer = false;
   lastBooking = null;
   /* Time tapped on the detail page → straight to verify (service can
@@ -1188,7 +1260,7 @@ function renderSheet(direction = 'next') {
   const next = $('sheetNext');
   next.textContent = sheetStep === 4
     ? (!currentUser ? 'Login to confirm' : 'Confirm booking ✓') : 'Next →';
-  next.disabled = (sheetStep === 3 && (!booking.time || isClosedDay(s, booking.date))) ||
+  next.disabled = (sheetStep === 3 && (!booking.time || isPastSlot(booking.date, booking.time) || isClosedDay(s, booking.date))) ||
     (sheetStep === 4 && (!!blockedUntil() || (currentUser && !emailVerified())));
 }
 
@@ -1213,16 +1285,17 @@ function stepHtml(s) {
   if (sheetStep === 3) {
     return `
       <div class="date-strip" id="bookingDates">${nextDays(7).map((ds, i) => {
-        const d = new Date(ds + 'T00:00:00');
+        const [yy, mm, dd] = ds.split('-').map(Number);
+        const d = new Date(Date.UTC(yy, mm - 1, dd));
         const closed = isClosedDay(s, ds);
         return `<button class="date-btn ${booking.date === ds ? 'is-selected' : ''} ${closed ? 'is-closed' : ''}" data-date="${ds}"${closed ? ` aria-label="${fmtDate(ds)} — studio closed"` : ''}>
-          <small>${i === 0 ? 'Today' : d.toLocaleDateString('en-IN', { weekday: 'short' })}</small>
-          <strong>${d.getDate()}</strong><span>${d.toLocaleDateString('en-IN', { month: 'short' })}</span>
+          <small>${i === 0 ? 'Today' : d.toLocaleDateString('en-IN', { weekday: 'short', timeZone: 'UTC' })}</small>
+          <strong>${dd}</strong><span>${d.toLocaleDateString('en-IN', { month: 'short', timeZone: 'UTC' })}</span>
         </button>`;
       }).join('')}</div>
       <p class="sheet-subhead">Available slots</p>
       <div class="slot-legend"><span><i class="dot free"></i>Available</span><span><i class="dot sel"></i>Selected</span><span><i class="dot taken"></i>Sold</span></div>
-      <div class="slot-grid" id="bookingSlots">${slotsHtml(s)}</div>`;
+      <div class="slot-groups" id="bookingSlots">${slotsHtml(s)}</div>`;
   }
   if (sheetStep === 4) {
     const svcSel = selectedService();
@@ -1304,28 +1377,100 @@ function stepHtml(s) {
     </div>`;
 }
 
+/* Next day (within the 7-day window) that is not weekly-off. */
+function nextBookableDate(s, afterDate) {
+  return nextDays(7).find(ds => ds > afterDate && !isClosedDay(s, ds)) || null;
+}
+function nextDayBtnHtml(s) {
+  const nd = nextBookableDate(s, booking.date);
+  if (!nd) return '';
+  const label = nd === nextDays(2)[1]
+    ? 'Naalaikku book pannunga →'
+    : `Book ${fmtDate(nd)} →`;
+  return `<p class="no-slots-action"><button class="btn btn-gold btn-sm" data-next-day="${nd}">${label}</button></p>`;
+}
 function slotsHtml(s) {
   if (isClosedDay(s, booking.date))
-    return `<p class="no-slots closed-day-msg">${esc(closedDayMessage(s))}</p>`;
+    return `<p class="no-slots closed-day-msg">${esc(closedDayMessage(s))}</p>${nextDayBtnHtml(s)}`;
   if (!demoMode && s.dbId && bookedCache[bookedKey(s, booking.date)] === 'loading') {
     return `<p class="no-slots">Loading available slots…</p>`;
   }
-  const times = studioSlotTimes(s);
   const svcSel = selectedService();
   const dur = svcSel ? (svcSel.duration || 30) : 30;
-  const stateOf = (t) => isPastSlot(booking.date, t) ? 'past'
-    : slotTaken(s.id, booking.date, t, booking.barberId, dur) ? 'sold' : 'free';
+  /* FUTURE slots only (IST): past times and slots that would run
+     past closing are not shown at all — the list stays short. */
+  const times = futureSlotTimes(s, booking.date, dur);
+  if (!times.length) {
+    const msg = booking.date === istToday()
+      ? 'Innaikku slots mudinjiduchu — naalaikku book pannunga.'
+      : 'No slots left on this date — please pick another day.';
+    return `<p class="no-slots sold-out-note">${msg}</p>${nextDayBtnHtml(s)}`;
+  }
+  const stateOf = (t) =>
+    slotTaken(s.id, booking.date, t, booking.barberId, dur) ? 'sold' : 'free';
   const anyFree = times.some(t => stateOf(t) === 'free');
-  /* Sold times stay visible (BookMyShow style) even when the whole
-     day is full — hiding them made the day look empty, not sold out. */
+  /* Future SOLD times stay visible (BookMyShow style); past times
+     are gone, so a sold-out evening reads short and clear. */
   const note = anyFree ? ''
-    : '<p class="no-slots sold-out-note">🔴 Sold out on this date — please pick another day.</p>';
-  return note + times.map(t => {
-    const state = stateOf(t);
-    if (state === 'free')
-      return `<button class="slot ${booking.time === t ? 'is-selected' : ''}" data-time="${t}">${fmtTime(t)}</button>`;
-    return `<button class="slot is-taken is-${state}" data-time="${t}" disabled aria-label="${fmtTime(t)} ${state === 'sold' ? 'sold' : 'past'}">${fmtTime(t)}<small class="slot-tag">${state === 'sold' ? 'SOLD' : 'Past'}</small></button>`;
-  }).join('');
+    : `<p class="no-slots sold-out-note">🔴 Sold out on this date — please pick another day.</p>${nextDayBtnHtml(s)}`;
+  const chip = (t) => stateOf(t) === 'free'
+    ? `<button class="slot ${booking.time === t ? 'is-selected' : ''}" data-time="${t}">${fmtTime(t)}</button>`
+    : `<button class="slot is-taken is-sold" data-time="${t}" disabled aria-label="${fmtTime(t)} sold">${fmtTime(t)}<small class="slot-tag">SOLD</small></button>`;
+  const groups = ['Morning', 'Afternoon', 'Evening']
+    .map(g => ({ g, list: times.filter(t => slotGroupOf(t) === g) }))
+    .filter(x => x.list.length);
+  return note + groups.map(x => `
+    <div class="slot-group">
+      <p class="slot-group-title">${x.g}</p>
+      <div class="slot-grid">${x.list.map(chip).join('')}</div>
+    </div>`).join('');
+}
+
+/* Wire slot chips + "naalaikku" switch inside the sheet. */
+function wireSlotArea(s) {
+  const grid = $('bookingSlots');
+  if (!grid) return;
+  grid.querySelectorAll('[data-time]:not(:disabled)').forEach(btn =>
+    btn.addEventListener('click', () => {
+      if (isPastSlot(booking.date, btn.dataset.time)) {
+        refreshSlotGrid(s);
+        toast('Andha time kadandhuduchu — vera slot choose pannunga.');
+        return;
+      }
+      booking.time = btn.dataset.time;
+      grid.querySelectorAll('[data-time]').forEach(b => b.classList.toggle('is-selected', b === btn));
+      $('sheetNext').disabled = false;
+      autoAdvance(4);
+    }));
+  grid.querySelectorAll('[data-next-day]').forEach(btn =>
+    btn.addEventListener('click', () => pickBookingDate(s, btn.dataset.nextDay)));
+}
+function refreshSlotGrid(s) {
+  const grid = $('bookingSlots');
+  if (!grid || !sheetOpen || sheetStep !== 3) return;
+  grid.innerHTML = slotsHtml(s);
+  grid.classList.remove('is-updating');
+  wireSlotArea(s);
+  $('sheetNext').disabled = !booking.time || isClosedDay(s, booking.date);
+}
+function pickBookingDate(s, ds) {
+  if (!ds) return;
+  cancelAdvance();   /* a slot picked just before must not auto-advance now */
+  booking.date = ds;
+  booking.time = null;
+  $('sheetNext').disabled = true;
+  const body = $('sheetBody');
+  body.querySelectorAll('[data-date]').forEach(b =>
+    b.classList.toggle('is-selected', b.dataset.date === ds));
+  /* Slots refresh in place with a fade — nothing else moves. */
+  const grid = $('bookingSlots');
+  if (grid) grid.classList.add('is-updating');
+  clearTimeout(slotTimer);
+  slotTimer = setTimeout(async () => {
+    if (!sheetOpen || sheetStep !== 3) return;
+    if (!isClosedDay(s, booking.date)) await fetchBookedSlots(s, booking.date);
+    refreshSlotGrid(s);
+  }, reducedMotion() ? 0 : 140);
 }
 
 function wireStep(s) {
@@ -1334,6 +1479,10 @@ function wireStep(s) {
     body.querySelectorAll('[data-service]').forEach(btn =>
       btn.addEventListener('click', () => {
         booking.serviceId = btn.dataset.service;
+        const svc = s.services.find(x => x.id === booking.serviceId);
+        if (booking.time && booking.date &&
+            !futureSlotTimes(s, booking.date, svc ? (svc.duration || 30) : 30)
+              .includes(booking.time)) booking.time = null;
         body.querySelectorAll('[data-service]').forEach(b => b.classList.toggle('is-selected', b === btn));
         autoAdvance(2);
       }));
@@ -1350,51 +1499,12 @@ function wireStep(s) {
   if (sheetStep === 3) {
     /* Load live booked slots for this date, then refresh grid in place. */
     if (!demoMode && s.dbId && !isClosedDay(s, booking.date) && !Array.isArray(bookedCache[bookedKey(s, booking.date)])) {
-      fetchBookedSlots(s, booking.date).then(() => {
-        if (!sheetOpen || sheetStep !== 3) return;
-        const grid = $('bookingSlots');
-        if (grid) {
-          grid.innerHTML = slotsHtml(s);
-          grid.querySelectorAll('[data-time]:not(:disabled)').forEach(btn =>
-            btn.addEventListener('click', () => {
-              booking.time = btn.dataset.time;
-              grid.querySelectorAll('[data-time]').forEach(b => b.classList.toggle('is-selected', b === btn));
-              $('sheetNext').disabled = false;
-              autoAdvance(4);
-            }));
-        }
-      });
+      fetchBookedSlots(s, booking.date).then(() => refreshSlotGrid(s));
     }
-    const wireSlots = () => {
-      body.querySelectorAll('[data-time]:not(:disabled)').forEach(btn =>
-        btn.addEventListener('click', () => {
-          booking.time = btn.dataset.time;
-          body.querySelectorAll('[data-time]').forEach(b => b.classList.toggle('is-selected', b === btn));
-          $('sheetNext').disabled = false;
-          autoAdvance(4);
-        }));
-    };
-    wireSlots();
+    wireSlotArea(s);
     body.querySelectorAll('[data-date]').forEach(btn =>
       btn.addEventListener('click', () => {
-        if (booking.date === btn.dataset.date) return;
-        cancelAdvance();   /* a slot picked just before must not auto-advance now */
-        booking.date = btn.dataset.date;
-        booking.time = null;
-        $('sheetNext').disabled = true;
-        body.querySelectorAll('[data-date]').forEach(b => b.classList.toggle('is-selected', b === btn));
-        /* Slots refresh in place with a fade — nothing else moves. */
-        const grid = $('bookingSlots');
-        grid.classList.add('is-updating');
-        clearTimeout(slotTimer);
-        slotTimer = setTimeout(async () => {
-          if (!sheetOpen || sheetStep !== 3) return;
-          if (!isClosedDay(s, booking.date)) await fetchBookedSlots(s, booking.date);
-          if (!sheetOpen || sheetStep !== 3) return;
-          grid.innerHTML = slotsHtml(s);
-          grid.classList.remove('is-updating');
-          wireSlots();
-        }, reducedMotion() ? 0 : 140);
+        if (booking.date !== btn.dataset.date) pickBookingDate(s, btn.dataset.date);
       }));
   }
   if (sheetStep === 4) {
@@ -1411,6 +1521,12 @@ function sheetNextAction() {
   cancelAdvance();
   if (sheetStep < 4) {
     if (sheetStep === 3 && isClosedDay(findStudio(booking.studioId), booking.date)) { toast(closedDayMessage(findStudio(booking.studioId))); return; }
+    if (sheetStep === 3 && booking.time && isPastSlot(booking.date, booking.time)) {
+      booking.time = null;
+      refreshSlotGrid(findStudio(booking.studioId));
+      toast('Andha time kadandhuduchu — vera slot choose pannunga.');
+      return;
+    }
     if (sheetStep === 3 && !booking.time) { toast('Please pick a time slot'); return; }
     goStep(sheetStep + 1, 'next');
     return;
@@ -1422,6 +1538,12 @@ async function confirmBooking() {
   const s = findStudio(booking.studioId);
   if (!s) return;
   if (isClosedDay(s, booking.date)) { toast(closedDayMessage(s)); booking.time = null; goStep(3, 'prev'); return; }
+  if (!booking.time || isPastSlot(booking.date, booking.time)) {
+    booking.time = null;
+    toast('Andha time kadandhuduchu — vera slot choose pannunga.');
+    goStep(3, 'prev');
+    return;
+  }
   if (!sb || demoMode || !s.dbId) {
     toast('Live booking unavailable right now — please try again shortly.');
     return;
@@ -2027,6 +2149,54 @@ async function initAuth() {
   });
 }
 
+/* ---------- Real-time slot clock (IST) ----------
+   Every 15s: a slot whose time just passed disappears from the
+   picker/strip/cards, a selected slot that expired is cleared,
+   and at IST midnight "today" rolls over. Refresh only happens
+   at slot boundaries (:00/:30) so nothing flickers in between. */
+let lastIstDate = istToday();
+let lastSlotBoundary = '';
+function realTimeTick() {
+  const today = istToday();
+  if (today !== lastIstDate) {
+    lastIstDate = today;
+    lastSlotBoundary = '';
+    todayAvailLoaded = false;
+    fetchTodayAvailability();
+    refreshBadges();
+    if (sheetOpen && booking.date && booking.date < today) {
+      booking.date = today;
+      booking.time = null;
+      cancelAdvance();
+      toast('Pudhu naal — innaikku slots kaatturen.');
+      if (sheetStep >= 3 && sheetStep <= 4) renderSheet('next');
+    } else if (sheetOpen && sheetStep === 3) {
+      refreshSlotGrid(findStudio(booking.studioId));
+    }
+    return;
+  }
+  if (sheetOpen && booking.date && booking.time &&
+      isPastSlot(booking.date, booking.time)) {
+    booking.time = null;
+    cancelAdvance();
+    toast('Andha time kadandhuduchu — vera slot choose pannunga.');
+    if (sheetStep === 4) goStep(3, 'prev');
+    else if (sheetStep === 3) refreshSlotGrid(findStudio(booking.studioId));
+  }
+  const p = istParts();
+  const boundary = `${today}-${p.hour}-${p.minute < 30 ? 0 : 30}`;
+  if (boundary !== lastSlotBoundary) {
+    const first = lastSlotBoundary === '';
+    lastSlotBoundary = boundary;
+    if (!first) {
+      refreshAvailabilityUi();
+      refreshBadges();
+      if (sheetOpen && sheetStep === 3 && booking.date === today)
+        refreshSlotGrid(findStudio(booking.studioId));
+    }
+  }
+}
+
 let inited = false;
 function init() {
   if (inited) return;
@@ -2088,9 +2258,12 @@ function init() {
      tab-ku thirumba vandha udane + view open-la irukkum bodhu
      45s-ku oru vaati status refresh (throttled inside). */
   document.addEventListener('visibilitychange', () => {
-    if (!document.hidden && $('view-bookings').classList.contains('is-active'))
+    if (document.hidden) return;
+    realTimeTick();
+    if ($('view-bookings').classList.contains('is-active'))
       refreshBookingsFresh();
   });
+  setInterval(realTimeTick, 15000);
   setInterval(() => {
     if (!document.hidden && $('view-bookings').classList.contains('is-active'))
       refreshBookingsFresh();
