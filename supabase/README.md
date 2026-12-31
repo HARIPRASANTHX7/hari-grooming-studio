@@ -256,6 +256,16 @@ later file after it, in order):
    never customer name/mobile. Run this BEFORE pushing the
    frontend that shows Sold slots (frontend falls back to the
    per-studio RPC if it is missing, so order is not fatal).
+6. `reviews-rating.sql` — review after Complete: customers
+   review a studio from My Bookings once the partner marks the
+   booking completed (1–5 stars + optional text, one review
+   per customer per studio, via `submit_review()` RPC; direct
+   review inserts revoked). Studio `rating`/`review_count`
+   recompute automatically; seeded demo numbers are snapshotted
+   once into `rating_base`/`rating_base_count` as a weighted
+   base (real partner studios start 0/0 = 100% real reviews).
+   Run BEFORE pushing the review frontend (frontend falls back
+   to RLS-guarded direct insert if the RPC is missing).
 
 Deploy order: run migrations 3 and 4 first, then push the
 frontend. The mobile number itself is **not OTP-verified**

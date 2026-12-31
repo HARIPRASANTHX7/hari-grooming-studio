@@ -406,6 +406,8 @@ async function logoutCustomer() {
   currentProfile = null;
   accountBookings = [];
   accountBookingsLoadedFor = null;
+  myReviews = {};
+  myReviewsLoadedFor = null;
   renderAuthChrome();
   refreshBadges();
   if ($('view-bookings').classList.contains('is-active')) renderMyBookings();
@@ -486,7 +488,7 @@ function mapStudio(row, services, barbers, reviews) {
       exp: b.experience_label || '', rating: Number(b.rating) || 0,
       img: safeImg(b.image_url, FACE(11))
     })),
-    reviewsList: reviews.map(r => ({ name: r.customer_name, rating: r.rating, text: r.review_text || '' }))
+    reviewsList: reviews.map(r => ({ name: r.customer_name, rating: r.rating, text: r.review_text || '', date: r.created_at || null }))
   };
 }
 
@@ -503,6 +505,7 @@ async function loadStudios() {
       sb.from('services').select('id, studio_id, slug, name, description, price, duration_min, is_active').eq('is_active', true),
       sb.from('barbers').select('id, studio_id, slug, name, role, experience_label, rating, image_url, is_active').eq('is_active', true),
       sb.from('reviews').select('id, studio_id, customer_name, rating, review_text, created_at')
+        .order('created_at', { ascending: false }).limit(500)
     ]);
     const err = studios.error || services.error || barbers.error || reviews.error;
     if (err) throw err;
@@ -614,6 +617,11 @@ function fmtTime(t) {
 function fmtDate(ds) {
   return new Date(ds + 'T00:00:00').toLocaleDateString('en-IN', { weekday: 'short', day: 'numeric', month: 'short', year: 'numeric' });
 }
+function fmtReviewDate(iso) {
+  const d = new Date(iso);
+  return Number.isNaN(d.getTime()) ? ''
+    : d.toLocaleDateString('en-IN', { day: 'numeric', month: 'short', year: 'numeric' });
+}
 let toastTimer;
 function toast(msg) {
   const el = $('toast');
@@ -672,7 +680,9 @@ function refreshBadges() {
   [...accountBookings, ...getMyBookings()].forEach(b => {
     if (codes.has(b.code)) return;
     codes.add(b.code);
-    if ((b.snapshot || {}).status === 'confirmed') active++;
+    const snap = b.snapshot || {};
+    if (snap.status === 'confirmed' && snap.date && snap.time &&
+        !isPastSlot(snap.date, snap.time)) active++;
   });
   $('bookingCount').hidden = active === 0;
   $('bookingCount').textContent = active;
@@ -843,7 +853,7 @@ function openStudio(id) {
             : '<p class="about">Barber details coming soon.</p>'}
           <h3>Reviews</h3>
           ${s.reviewsList.length ? s.reviewsList.map(r => `
-            <div class="review"><strong>${esc(r.name)}</strong> <span class="stars">${stars(r.rating)}</span><p>${esc(r.text)}</p></div>`).join('')
+            <div class="review"><strong>${esc(r.name)}</strong> <span class="stars">${stars(r.rating)}</span>${r.date ? ` <span class="review-date">${esc(fmtReviewDate(r.date))}</span>` : ''}${r.text ? `<p>${esc(r.text)}</p>` : ''}</div>`).join('')
             : '<p class="about">No reviews yet — be the first to visit.</p>'}
         </div>
       </div>
@@ -1585,9 +1595,10 @@ function renderAccountCard() {
   });
 }
 
-async function loadAccountBookings() {
+let accountBookingsAt = 0;
+async function loadAccountBookings(force = false) {
   if (!sb || !currentUser || demoMode) { accountBookings = []; return; }
-  if (accountBookingsLoadedFor === currentUser.id) return;
+  if (!force && accountBookingsLoadedFor === currentUser.id) return;
   const { data, error } = await sb.from('bookings')
     .select('*, studios(name, area, slug), services(name, slug), barbers(name, slug)')
     .eq('customer_id', currentUser.id)
@@ -1603,6 +1614,7 @@ async function loadAccountBookings() {
     snapshot: {
       id: row.booking_code,
       studioId: row.studios ? (row.studios.slug || row.studio_id) : row.studio_id,
+      studioDbId: row.studio_id,
       studioName: row.studios ? row.studios.name : 'Studio',
       area: row.studios ? row.studios.area : '',
       serviceName: row.services ? row.services.name : 'Service',
@@ -1618,6 +1630,7 @@ async function loadAccountBookings() {
     }
   }));
   accountBookingsLoadedFor = currentUser.id;
+  accountBookingsAt = Date.now();
   refreshBadges();
 }
 
@@ -1633,10 +1646,186 @@ function mergedBookings() {
     String((b.snapshot || {}).date || '').localeCompare(String((a.snapshot || {}).date || '')));
 }
 
+/* ---------- Review after complete ----------
+   One review per customer per studio, completed booking only —
+   enforced again in the submit_review RPC / RLS. myReviews maps
+   studio db id -> the customer's own review (locked display). */
+let myReviews = {};
+let myReviewsLoadedFor = null;
+async function loadMyReviews(force = false) {
+  if (!sb || !currentUser || demoMode) { myReviews = {}; myReviewsLoadedFor = null; return; }
+  if (!force && myReviewsLoadedFor === currentUser.id) return;
+  const { data, error } = await sb.from('reviews')
+    .select('id, studio_id, rating, review_text, created_at')
+    .eq('customer_id', currentUser.id);
+  if (error) return;
+  myReviews = {};
+  (data || []).forEach(r => { myReviews[r.studio_id] = r; });
+  myReviewsLoadedFor = currentUser.id;
+}
+const studioDbIdOf = (b) => b.studioDbId ||
+  ((findStudio(b.studioId) || {}).dbId || null);
+
+function reviewBoxHtml(e, b) {
+  const dbId = studioDbIdOf(b);
+  if (!dbId) return '';
+  const mine = myReviews[dbId];
+  if (mine) {
+    return `<div class="review-done">⭐ Unga review: ${esc(String(mine.rating))}★ ${stars(mine.rating)}
+      ${mine.review_text ? `<p>${esc(mine.review_text)}</p>` : ''}
+    </div>`;
+  }
+  if (!e.account) {
+    return `<p class="fine">⭐ Review poda, Google login panni book panna booking-la dhaan mudiyum.</p>`;
+  }
+  if (!currentUser) return '';
+  return `<div class="review-box" data-review-box="${esc(e.code)}">
+    <strong>⭐ Review kudunga</strong>
+    <div class="review-stars" role="radiogroup" aria-label="Star rating">
+      ${[1, 2, 3, 4, 5].map(n =>
+        `<button type="button" class="review-star" data-review-star="${n}" role="radio" aria-checked="false" aria-label="${n} star${n === 1 ? '' : 's'}">★</button>`).join('')}
+    </div>
+    <textarea class="review-text" data-review-text maxlength="500" rows="2"
+      placeholder="Epdi irundhadhu? (optional)"></textarea>
+    <small class="err" data-review-err></small>
+    <div class="review-actions">
+      <button type="button" class="btn btn-gold btn-sm" data-review-submit="${esc(e.code)}">Submit review</button>
+    </div>
+  </div>`;
+}
+
+async function submitReview(code, box) {
+  const entry = mergedBookings().find(x => x.code === code);
+  if (!entry) return;
+  const b = entry.snapshot || {};
+  const dbId = studioDbIdOf(b);
+  const err = box.querySelector('[data-review-err]');
+  const btn = box.querySelector('[data-review-submit]');
+  const rating = Number(box.dataset.rating || 0);
+  if (!rating) { err.textContent = 'Mudhala star select pannunga ⭐'; return; }
+  const text = box.querySelector('[data-review-text]').value.trim().slice(0, 500);
+  btn.disabled = true;
+  btn.textContent = 'Submitting…';
+  try {
+    let review = null, studioRating = null, studioCount = null;
+    const { data, error } = await sb.rpc('submit_review', {
+      p_studio_id: dbId, p_rating: rating, p_text: text || null
+    });
+    if (error) {
+      const msg = String(error.message || '');
+      /* Migration not run yet: direct insert is still guarded by
+         RLS (completed booking + one per customer), so fall back. */
+      if (/function|schema cache|does not exist/i.test(msg)) {
+        const ins = await sb.from('reviews').insert({
+          studio_id: dbId, customer_id: currentUser.id,
+          customer_name: profileName() || 'Customer',
+          rating, review_text: text || null
+        }).select('id, studio_id, rating, review_text, created_at').single();
+        if (ins.error) throw ins.error;
+        review = ins.data;
+      } else {
+        throw error;
+      }
+    } else {
+      const row = Array.isArray(data) ? data[0] : data;
+      review = row && row.review;
+      studioRating = row && row.studio_rating;
+      studioCount = row && row.studio_review_count;
+    }
+    if (review) myReviews[dbId] = review;
+    /* Reflect the new rating + review on the studio immediately. */
+    const studio = findStudio(b.studioId);
+    if (studio) {
+      if (studioRating != null) studio.rating = Number(studioRating);
+      if (studioCount != null) studio.reviews = Number(studioCount);
+      else studio.reviews = (studio.reviews || 0) + 1;
+      studio.reviewsList.unshift({
+        name: profileName() || 'Customer', rating, text,
+        date: (review && review.created_at) || new Date().toISOString()
+      });
+    }
+    toast('Thanks! ⭐ Unga review submit aayiduchu.');
+    renderMyBookings();
+  } catch (e2) {
+    const msg = String((e2 && e2.message) || '');
+    err.textContent = msg.includes('already_reviewed') || msg.includes('duplicate') || msg.includes('unique')
+      ? 'Indha studio-ku neenga already review kuduthuteenga.'
+      : msg.includes('review_not_allowed')
+        ? 'Completed booking irundha dhaan review poda mudiyum.'
+        : msg.includes('login_required')
+          ? 'Review poda Google login pannunga.'
+          : 'Review submit aagala — please try again.';
+    btn.disabled = false;
+    btn.textContent = 'Submit review';
+    if (err.textContent.includes('already')) loadMyReviews(true).then(() => renderMyBookings());
+  }
+}
+
+/* Fresh status every time My Bookings is opened (partner may
+   have just marked Complete), on tab refocus, and on a gentle
+   45s poll while the view is open — throttled so re-renders
+   never loop. */
+let bookingsRefreshAt = 0;
+let bookingsRefreshing = false;
+function refreshBookingsFresh() {
+  if (!sb || demoMode || bookingsRefreshing) return;
+  if (Date.now() - bookingsRefreshAt < 8000) return;
+  bookingsRefreshAt = Date.now();
+  bookingsRefreshing = true;
+  Promise.all([
+    currentUser ? loadAccountBookings(true) : Promise.resolve(),
+    currentUser ? loadMyReviews(true) : Promise.resolve()
+  ]).catch(() => {}).finally(() => {
+    bookingsRefreshing = false;
+    if ($('view-bookings').classList.contains('is-active')) renderMyBookings();
+    refreshBadges();
+  });
+  refreshMyBookings(getMyBookings());
+}
+
+function bookingCardHtml(e) {
+  const b = e.snapshot || {};
+  const status = safeStatus(b.status);
+  const past = !!(b.date && b.time && isPastSlot(b.date, b.time));
+  const upcoming = status === 'confirmed' && !past;
+  const byStudio = status === 'cancelled' && b.cancelledBy === 'partner';
+  const reason = status === 'cancelled' ? cancelReasonLabel(b.cancelReason) : '';
+  const statusLabel = byStudio ? 'Cancelled by studio'
+    : status === 'no_show' ? 'No-show'
+    : status === 'completed' ? '✓ Completed'
+    : (status === 'confirmed' && past) ? 'Visit time over' : status;
+  return `
+    <article class="booking-card ${status}">
+      <div class="booking-head">
+        <strong>${esc(b.studioName || 'Studio')} · ${esc(b.area || '')}</strong>
+        <span class="status ${status}">${esc(statusLabel)}</span>
+      </div>
+      <p class="booking-meta">${esc(b.serviceName || '')} with ${esc(b.barberName || 'Any barber')}<br>
+      ${b.date ? fmtDate(b.date) : ''} · ${fmtTime(b.time)} · Booking ID ${esc(e.code)}</p>
+      ${upcoming ? `<p class="pay-line">💵 Pay at shop: <strong>${inr(b.price || 0)}</strong> <span>· pay directly at the studio</span></p>`
+        : status === 'completed' ? `<p class="pay-line done">✓ Completed · amount ${inr(b.price || 0)} (paid at shop)</p>`
+        : (status === 'confirmed' && past) ? '<p class="past-note">⏰ Visit time mudinjiduchu — studio Complete mark pannadhum ingaye ✓ Completed nu maarum.</p>' : ''}
+      ${reason ? `<p class="cancel-reason">${byStudio ? 'Studio said: ' : 'Reason: '}${esc(reason)}</p>` : ''}
+      ${status === 'no_show' ? '<p class="cancel-reason">Marked as no-show by the studio. Repeated no-shows block booking for 30 days.</p>' : ''}
+      ${status === 'completed' ? reviewBoxHtml(e, b) : ''}
+      ${upcoming ? `<div class="booking-actions">
+        <button class="btn btn-danger btn-sm" data-cancel="${esc(e.code)}">Cancel booking</button>
+        ${b.studioId ? `<button class="btn btn-ghost btn-sm" data-rebook="${esc(b.studioId)}">Book again</button>` : ''}
+      </div>` : (b.studioId ? `<div class="booking-actions">
+        <button class="btn btn-ghost btn-sm" data-rebook="${esc(b.studioId)}">Book again</button>
+      </div>` : '')}
+    </article>`;
+}
+
 function renderMyBookings() {
   renderAccountCard();
   if (currentUser && accountBookingsLoadedFor !== currentUser.id) {
     loadAccountBookings().then(() => {
+      if ($('view-bookings').classList.contains('is-active')) renderMyBookings();
+    });
+  }
+  if (currentUser && myReviewsLoadedFor !== currentUser.id) {
+    loadMyReviews().then(() => {
       if ($('view-bookings').classList.contains('is-active')) renderMyBookings();
     });
   }
@@ -1648,42 +1837,55 @@ function renderMyBookings() {
       <button class="btn btn-gold" data-nav="home">Browse studios</button></div>`;
     bindNav($('myBookings'));
     watchReveal($('myBookings'));
+    refreshBookingsFresh();
     return;
   }
-  $('myBookings').innerHTML = entries.map(e => {
+  /* Upcoming first (soonest first); completed / no-show /
+     cancelled / visit-time-over go to the Past section, so a
+     partner Complete mark visibly moves the booking there. */
+  const key = (e) => `${(e.snapshot || {}).date || ''} ${(e.snapshot || {}).time || ''}`;
+  const isUpcoming = (e) => {
     const b = e.snapshot || {};
-    const status = safeStatus(b.status);
-    const byStudio = status === 'cancelled' && b.cancelledBy === 'partner';
-    const reason = status === 'cancelled' ? cancelReasonLabel(b.cancelReason) : '';
-    const statusLabel = byStudio ? 'Cancelled by studio'
-      : status === 'no_show' ? 'No-show'
-      : status === 'completed' ? '✓ Completed' : status;
-    return `
-    <article class="booking-card ${status}">
-      <div class="booking-head">
-        <strong>${esc(b.studioName || 'Studio')} · ${esc(b.area || '')}</strong>
-        <span class="status ${status}">${esc(statusLabel)}</span>
-      </div>
-      <p class="booking-meta">${esc(b.serviceName || '')} with ${esc(b.barberName || 'Any barber')}<br>
-      ${b.date ? fmtDate(b.date) : ''} · ${fmtTime(b.time)} · Booking ID ${esc(e.code)}</p>
-      ${status === 'confirmed' ? `<p class="pay-line">💵 Pay at shop: <strong>${inr(b.price || 0)}</strong> <span>· pay directly at the studio</span></p>`
-        : status === 'completed' ? `<p class="pay-line done">✓ Completed · amount ${inr(b.price || 0)} (paid at shop)</p>` : ''}
-      ${reason ? `<p class="cancel-reason">${byStudio ? 'Studio said: ' : 'Reason: '}${esc(reason)}</p>` : ''}
-      ${status === 'no_show' ? '<p class="cancel-reason">Marked as no-show by the studio. Repeated no-shows block booking for 30 days.</p>' : ''}
-      ${status === 'confirmed' ? `<div class="booking-actions">
-        <button class="btn btn-danger btn-sm" data-cancel="${esc(e.code)}">Cancel booking</button>
-        ${b.studioId ? `<button class="btn btn-ghost btn-sm" data-rebook="${esc(b.studioId)}">Book again</button>` : ''}
-      </div>` : ((status === 'cancelled' || status === 'completed' || status === 'no_show') && b.studioId ? `<div class="booking-actions">
-        <button class="btn btn-ghost btn-sm" data-rebook="${esc(b.studioId)}">Book again</button>
-      </div>` : '')}
-    </article>`;
-  }).join('');
+    return safeStatus(b.status) === 'confirmed' &&
+      !(b.date && b.time && isPastSlot(b.date, b.time));
+  };
+  const upcoming = entries.filter(isUpcoming)
+    .sort((a, b) => key(a).localeCompare(key(b)));
+  const past = entries.filter(e => !isUpcoming(e))
+    .sort((a, b) => key(b).localeCompare(key(a)));
+  $('myBookings').innerHTML =
+    (upcoming.length
+      ? `<h3 class="bookings-section-title">Upcoming bookings</h3>` +
+        upcoming.map(bookingCardHtml).join('')
+      : '') +
+    (past.length
+      ? `<h3 class="bookings-section-title">Completed &amp; past</h3>` +
+        past.map(bookingCardHtml).join('')
+      : '');
   $('myBookings').querySelectorAll('[data-cancel]').forEach(btn =>
     btn.addEventListener('click', () => cancelBooking(btn.dataset.cancel, btn)));
   $('myBookings').querySelectorAll('[data-rebook]').forEach(btn =>
     btn.addEventListener('click', () => startBooking(btn.dataset.rebook)));
+  /* Star picker: tap fills 1..n, value kept on the box. */
+  $('myBookings').querySelectorAll('[data-review-box]').forEach(box => {
+    box.querySelectorAll('[data-review-star]').forEach(star =>
+      star.addEventListener('click', () => {
+        const n = Number(star.dataset.reviewStar);
+        box.dataset.rating = String(n);
+        box.querySelectorAll('[data-review-star]').forEach(x => {
+          const on = Number(x.dataset.reviewStar) <= n;
+          x.classList.toggle('is-on', on);
+          x.setAttribute('aria-checked', String(Number(x.dataset.reviewStar) === n));
+        });
+        const err = box.querySelector('[data-review-err]');
+        if (err) err.textContent = '';
+      }));
+    const submit = box.querySelector('[data-review-submit]');
+    if (submit) submit.addEventListener('click', () =>
+      submitReview(submit.dataset.reviewSubmit, box));
+  });
   watchReveal($('myBookings'));
-  refreshMyBookings(getMyBookings());
+  refreshBookingsFresh();
 }
 
 /* Refresh legacy device bookings' status (code+mobile lookup
@@ -1882,6 +2084,17 @@ function init() {
   $('sheetBack').addEventListener('click', () => { cancelAdvance(); if (sheetStep > 1) goStep(sheetStep - 1, 'prev'); });
   $('sheetNext').addEventListener('click', sheetNextAction);
   $('sheetBackdrop').addEventListener('click', (e) => { if (e.target === $('sheetBackdrop')) closeSheet(); });
+  /* Partner Complete mark customer-ku seekiram theriyanum:
+     tab-ku thirumba vandha udane + view open-la irukkum bodhu
+     45s-ku oru vaati status refresh (throttled inside). */
+  document.addEventListener('visibilitychange', () => {
+    if (!document.hidden && $('view-bookings').classList.contains('is-active'))
+      refreshBookingsFresh();
+  });
+  setInterval(() => {
+    if (!document.hidden && $('view-bookings').classList.contains('is-active'))
+      refreshBookingsFresh();
+  }, 45000);
   document.addEventListener('keydown', (e) => {
     if (!sheetOpen) return;
     if (e.key === 'Escape') closeSheet();

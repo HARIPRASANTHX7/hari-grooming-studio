@@ -663,3 +663,82 @@ body{overflow-x:hidden}
 .pay-line strong{color:var(--ink);font-size:1.05rem}
 .pay-line span{font-weight:600;color:var(--muted);font-size:.86rem}
 .pay-line.done{background:var(--green-soft);color:var(--green)}
+
+/* ============ Compact booking sheet + completed/review ============
+   Hari: "Book page mattum perusa irukku" — the sheet was 92dvh with
+   big paddings/options. Now: max ~85dvh on mobile, tighter head/
+   options/slots/summary, footer (Back · amount · Next) always
+   visible, content scrolls inside the sheet only. Tap targets
+   stay >=44px and the left-shift fix above is untouched. */
+.sheet{max-width:520px;max-height:min(88dvh,720px)}
+.sheet-head,.sheet-progress,.sheet-step-label,.sheet-foot{flex:none}
+.sheet-head{padding:14px 18px 0;gap:12px}
+.sheet-head h2{font-size:1.35rem;letter-spacing:1px}
+.sheet-head p{font-size:.85rem}
+.sheet-progress{padding:10px 18px 0}
+.sheet-progress span{height:4px}
+.sheet-step-label{padding:7px 18px 0;font-size:.76rem}
+.sheet-body{padding:12px 18px 6px;min-height:min(250px,38dvh)}
+.sheet-foot{padding:10px 18px calc(12px + env(safe-area-inset-bottom));gap:10px}
+.sheet-total{font-size:.8rem}
+.sheet-total strong{font-size:1.02rem}
+#sheetNext{min-width:min(44vw,190px)}
+.option-list{gap:8px}
+.option{padding:11px 13px;border-radius:12px;gap:10px;min-height:52px}
+.option strong{font-size:.96rem}
+.option p{font-size:.82rem}
+.option .check-mark{width:22px;height:22px}
+.date-strip{gap:7px}
+.date-btn{min-width:60px;min-height:58px;padding:8px 6px;border-radius:12px}
+.date-btn strong{font-size:1.08rem}
+.date-btn span{font-size:.76rem}
+.sheet-subhead{margin:14px 0 8px;font-size:.95rem}
+.slot-legend{gap:12px;font-size:.8rem;margin-bottom:8px}
+.slot-grid{grid-template-columns:repeat(auto-fill,minmax(82px,1fr));gap:7px}
+.slot{padding:8px 4px;min-height:44px;border-radius:10px;font-size:.92rem}
+.no-slots{padding:14px 8px}
+.verify-card,.saved-customer{padding:12px 14px;margin-bottom:12px;border-radius:12px}
+.verify-card p{font-size:.88rem;margin:4px 0 10px}
+.sheet-form label{margin-bottom:12px}
+.sheet-form label input{margin-top:5px;padding:11px 12px}
+.summary{padding:12px 14px;border-radius:12px}
+.summary div{padding:3px 0;font-size:.93rem}
+.summary .total{margin-top:6px;padding-top:8px;font-size:1rem}
+.pay-at-shop{margin-top:10px;padding:11px 14px;border-radius:12px}
+.pay-at-shop strong{font-size:1.32rem}
+.pay-at-shop small{font-size:.8rem}
+.success-ico{width:60px;height:60px;font-size:1.9rem;margin:2px auto 10px}
+.done-title{font-size:1.65rem}
+.done-sub{margin:2px 0 12px;font-size:.93rem}
+.sheet .btn-row{margin-top:14px;gap:10px}
+@media(max-width:640px){
+  .sheet{max-height:85dvh}
+  .sheet-body{min-height:min(230px,36dvh)}
+}
+@media(max-width:560px){
+  .sheet-head,.sheet-progress,.sheet-step-label,.sheet-body,.sheet-foot{padding-left:14px;padding-right:14px}
+  .slot-grid{grid-template-columns:repeat(auto-fill,minmax(78px,1fr))}
+  #sheetBack{min-width:78px}
+}
+
+/* My Bookings sections: upcoming first, then completed/past */
+.bookings-section-title{font-family:'Bebas Neue',sans-serif;font-size:1.35rem;letter-spacing:1.1px;margin:22px 0 12px}
+.bookings-section-title:first-child{margin-top:4px}
+.booking-card.completed{border-color:#bcdcc9}
+.past-note{margin-top:9px;background:var(--gold-soft);color:var(--gold-text);font-weight:600;font-size:.9rem;border-radius:10px;padding:9px 12px}
+
+/* Review after complete (My Bookings) */
+.review-box{margin-top:12px;border-top:1px solid var(--line);padding-top:12px}
+.review-box strong{font-size:.98rem}
+.review-stars{display:flex;gap:4px;margin:8px 0}
+.review-star{width:44px;height:44px;border-radius:10px;font-size:1.45rem;line-height:1;color:#d8cfb8;border:1.5px solid var(--line);background:var(--surface);transition:color .12s,border-color .12s,transform .12s}
+.review-star:hover{border-color:var(--gold)}
+.review-star:active{transform:scale(.94)}
+.review-star.is-on{color:var(--gold);border-color:var(--gold);background:var(--gold-soft)}
+.review-text{width:100%;font:inherit;color:var(--ink);background:var(--surface);border:1.5px solid var(--line);border-radius:var(--radius-sm);padding:11px 12px;resize:vertical;min-height:64px}
+.review-text:focus{outline:2px solid var(--gold);outline-offset:1px;border-color:transparent;box-shadow:0 0 0 3px rgba(201,162,39,.28)}
+@media(max-width:640px){.review-text{font-size:16px}}
+.review-actions{display:flex;gap:10px;align-items:center;margin-top:10px;flex-wrap:wrap}
+.review-done{margin-top:12px;background:var(--green-soft);border-radius:10px;padding:10px 12px;color:var(--green);font-weight:700}
+.review-done p{color:var(--muted);font-weight:500;font-size:.92rem;margin-top:3px;overflow-wrap:anywhere}
+.review-date{color:var(--muted);font-size:.8rem;font-weight:600}
