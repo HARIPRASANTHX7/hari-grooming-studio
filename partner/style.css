@@ -815,3 +815,15 @@ input,select,textarea{min-width:0;max-width:100%}
   #posterSheet{position:absolute;inset:0;margin:auto;width:90vw}
   .poster-actions{display:none}
 }
+
+/* Walk-in entry + customer list */
+.walkin-badge{display:inline-block;background:#e8f0e9;color:#17663a;font-weight:800;font-size:.72rem;border-radius:99px;padding:2px 8px;vertical-align:1px}
+.repeat-badge{display:inline-block;background:var(--gold-soft);color:var(--gold-text);font-weight:800;font-size:.72rem;border-radius:99px;padding:2px 8px;vertical-align:1px;margin-left:4px}
+.walkin-form{display:flex;flex-direction:column;gap:12px;margin-top:10px;max-width:100%}
+.walkin-form label{display:flex;flex-direction:column;gap:6px;font-weight:600;font-size:.92rem;min-width:0}
+.walkin-label{font-weight:600;font-size:.92rem;margin:0 0 6px}
+.walkin-services{flex-wrap:wrap;max-width:100%}
+.walkin-total{color:var(--muted);font-size:.92rem;margin:0}
+.customers-panel input[type="search"]{width:100%;max-width:100%;box-sizing:border-box}
+.customer-row{min-width:0}
+.customer-row>div{min-width:0;overflow-wrap:anywhere}

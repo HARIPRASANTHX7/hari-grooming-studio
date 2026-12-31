@@ -58,6 +58,8 @@ let partnerDayFilter = {}; // studio_id -> today|tomorrow|upcoming|past
 let myHolidays = []; // studio_holidays rows for own studios
 let myReviews = []; // reviews for own studios (reply)
 let partnerBarberFilter = {}; // studio_id -> barber name|'all'
+let myCustomers = {}; // studio_id -> partner_customer_list rows
+let customerSearch = {}; // studio_id -> search text
 let knownBookingIds = null; // for new-booking alert (null = first load)
 let newBookingBadge = 0;
 let adminReportDate = null; // IST date string
@@ -587,7 +589,7 @@ function clearSessionState() {
   currentUser = null;
   currentProfile = null;
   myStudios = []; myServices = {}; myBarbers = {}; myBookings = []; adminData = null; dataLoaded = false;
-  myHolidays = []; myReviews = []; knownBookingIds = null; newBookingBadge = 0;
+  myHolidays = []; myReviews = []; myCustomers = {}; knownBookingIds = null; newBookingBadge = 0;
   adminReport = null; adminTopStudios = null;
 }
 
@@ -649,6 +651,12 @@ async function loadMyData() {
   ]);
   myHolidays = (!hol.error && hol.data)? hol.data : [];
   myReviews = (!rev.error && rev.data)? rev.data : [];
+  myCustomers = {};
+  await Promise.all(studios.map(async (st) => {
+  const res = await sb.rpc('partner_customer_list',
+  { p_studio_id: st.id });
+  myCustomers[st.id] = (!res.error && res.data)? res.data : null;
+  }));
   detectNewBookings();
   dataLoaded = true;
 }
@@ -937,7 +945,7 @@ function bookingCard(b, opts = {}) {
   </div>
   ${bookingServicesDetailHtml(b)}
   <p class="booking-meta">${fmtDate(b.booking_date)} · with ${esc(barber)} · Total ${inr(b.price)} · ${esc(b.booking_code)}
-  <br>Booked by ${esc(b.customer_name)}${b.booked_for_name? ` · For <strong>${esc(b.booked_for_name)}</strong>` : ''}${b.customer_is_new? ' <span class="new-customer-badge">New customer</span>' : ''}</p>
+  <br>${b.is_walk_in? 'Walk-in' : 'Booked by'} ${esc(b.customer_name)}${b.is_walk_in? ' <span class="walkin-badge">Walk-in</span>' : ''}${b.booked_for_name? ` · For <strong>${esc(b.booked_for_name)}</strong>` : ''}${b.customer_is_new && !b.is_walk_in? ' <span class="new-customer-badge">New customer</span>' : ''}</p>
   ${b.customer_note? `<p class="booking-note">Customer note: ${esc(b.customer_note)}</p>` : ''}
   ${b.partner_message? `<p class="booking-note">Your message: ${esc(b.partner_message)}</p>` : ''}
   ${reason? `<p class="booking-meta cancel-reason">${esc(reason)}</p>` : ''}
@@ -946,11 +954,11 @@ function bookingCard(b, opts = {}) {
   </div>` : ''}
   ${opts.outcome? `<div class="outcome-box">
   <span class="outcome-q">Is the service done?</span>
-  <label class="outcome-msg-label">Message to customer (optional, shown in the app)
-  <input type="text" maxlength="200" data-outcome-message="${b.id}" placeholder="e.g. Thanks for visiting!"></label>
+  ${b.is_walk_in? '' : `<label class="outcome-msg-label">Message to customer (optional, shown in the app)
+  <input type="text" maxlength="200" data-outcome-message="${b.id}" placeholder="e.g. Thanks for visiting!"></label>`}
   <div class="outcome-btns">
   <button class="btn btn-gold outcome-complete" data-outcome="completed" data-booking="${b.id}">✓ Complete</button>
-  <button class="btn btn-danger" data-outcome="no_show" data-booking="${b.id}">No-show / fake</button>
+  ${b.is_walk_in? '' : `<button class="btn btn-danger" data-outcome="no_show" data-booking="${b.id}">No-show / fake</button>`}
   </div>
   </div>` : ''}
   </article>`;
@@ -1192,7 +1200,7 @@ async function saveStudioDetails(studioId, btn) {
 function partnerCancelsToday(studioId) {
   const todayIst = istDateStr(new Date());
   return myBookings.filter(b =>
-  b.studio_id === studioId && b.cancelled_by === 'partner'
+  b.studio_id === studioId && b.cancelled_by === 'partner' && !b.is_walk_in
   && b.cancelled_at && istDateStr(b.cancelled_at) === todayIst).length;
 }
 function openCancelModal(bookingId) {
@@ -1205,9 +1213,11 @@ function openCancelModal(bookingId) {
   <p>${esc(bookingServiceNames(b))} · ${fmtDate(b.booking_date)} ${esc(bookingTimeRange(b))} · ${esc(b.customer_name)}</p></div>
   <button class="sheet-close" data-close-modal aria-label="Close">✕</button>
   </div>
-  <div class="warn-box">You can cancel <strong>max 3 bookings per day</strong> per studio.
+  ${b.is_walk_in
+  ? '<div class="warn-box">This is a walk-in entry. Cancelling frees the slot for online booking. It does not count towards your daily cancel limit.</div>'
+  : `<div class="warn-box">You can cancel <strong>max 3 bookings per day</strong> per studio.
   Today you have used <strong>${used} of 3</strong> (approx., based on bookings loaded here).
-  Customer will see this booking as cancelled.</div>
+  Customer will see this booking as cancelled.</div>`}
   <label>Reason *
   <select id="cancelReason">
   <option value="shop_closed">Shop closed</option>
@@ -1320,9 +1330,9 @@ function partnerBookingsHtml(studio) {
   barberCounts[n] = (barberCounts[n] || 0) + 1;
   });
   return `
-  ${awaiting.length? `<h3 class="admin-head">⏰ To be completed (${awaiting.length})</h3>
+  ${awaiting.length? `<h3 class="admin-head">To be completed (${awaiting.length})</h3>
   <p style="color:var(--muted);font-size:.9rem;margin-bottom:12px">Bookings whose time has come — press <strong>✓ Complete</strong> after the service. If the customer did not come, mark No-show. 2 no-shows block the customer for 30 days.</p>
-  ${awaiting.map(b => bookingCard(b, { outcome: true })).join('')}` : ''}
+  ${awaiting.map(b => bookingCard(b, { outcome: true, cancellable: !!b.is_walk_in })).join('')}` : ''}
   <h3 class="admin-head">Bookings</h3>
   <div class="filter-chips partner-day-tabs" role="tablist" aria-label="Bookings by day">
   ${tabs.map(([key, label]) => `<button type="button" role="tab"
@@ -1399,6 +1409,8 @@ function renderDashboard() {
   </div>
 
   ${earningsPanelHtml(studio)}
+  ${walkInPanelHtml(studio)}
+  ${customerListPanelHtml(studio)}
   ${holidayPanelHtml(studio)}
   ${reviewsPanelHtml(studio)}
   <div class="panel poster-panel">
@@ -1835,7 +1847,7 @@ function adminBookingCard(b) {
   </div>
   <p class="booking-meta">${esc(bookingServiceNames(b))} · ${esc(bookingTimeRange(b))}</p>
   ${bookingServicesDetailHtml(b)}
-  <p class="booking-meta">${esc(b.customer_name)}${b.booked_for_name? ` · For <strong>${esc(b.booked_for_name)}</strong>` : ''} · ${esc(b.customer_mobile)}${b.customer_is_new? ' <span class="new-customer-badge">New customer</span>' : ''}
+  <p class="booking-meta">${esc(b.customer_name)}${b.is_walk_in? ' <span class="walkin-badge">Walk-in</span>' : ''}${b.booked_for_name? ` · For <strong>${esc(b.booked_for_name)}</strong>` : ''} · ${esc(b.customer_mobile || 'no mobile (walk-in)')}${b.customer_is_new && !b.is_walk_in? ' <span class="new-customer-badge">New customer</span>' : ''}
   ${phoneDigits? `<a class="admin-contact-btn" href="tel:+91${phoneDigits}">Call</a> <a class="admin-contact-btn" href="https://wa.me/91${phoneDigits}" target="_blank" rel="noopener">WhatsApp</a>` : ''}</p>
   <p class="booking-meta">Barber: ${esc(b.barbers? b.barbers.name : 'Any barber')} · ${esc(b.booking_code)} · <strong class="admin-ticket-amount">${inr(b.price)}</strong> <span>(pay at shop)</span></p>
   ${b.customer_note? `<p class="booking-note">Customer note: ${esc(b.customer_note)}</p>` : ''}
@@ -2428,7 +2440,7 @@ function detectNewBookings() {
   const ids = new Set(myBookings.map(b => b.id));
   if (knownBookingIds === null) { knownBookingIds = ids; return; }
   const fresh = myBookings.filter(b =>
- !knownBookingIds.has(b.id) && b.status === 'confirmed');
+ !knownBookingIds.has(b.id) && b.status === 'confirmed' && !b.is_walk_in);
   knownBookingIds = ids;
   if (fresh.length) {
   newBookingBadge += fresh.length;
@@ -2617,6 +2629,124 @@ function openPoster(studioId) {
   setTimeout(() => URL.revokeObjectURL(a.href), 4000);
   });
 }
+
+/* ----- Walk-in entry + customer list (features batch 2) ----- */
+function walkInPanelHtml(studio) {
+  const services = myServices[studio.id] || [];
+  const barbers = myBarbers[studio.id] || [];
+  const nowIst = new Date().toLocaleTimeString('en-GB',
+  { timeZone: 'Asia/Kolkata', hour12: false }).slice(0, 5);
+  return `<div class="panel walkin-panel">
+  <h3>Add walk-in customer</h3>
+  <p style="color:var(--muted);font-size:.9rem">Customer came directly to the shop? Add them here — the slot blocks for online booking, same as a normal booking. No mobile number needed.</p>
+  ${services.length ? `
+  <div class="walkin-form">
+  <label>Customer name (optional)
+  <input type="text" maxlength="60" placeholder="e.g. Ramesh" data-walkin-name="${studio.id}"></label>
+  <div>
+  <p class="walkin-label">Services</p>
+  <div class="filter-chips walkin-services" role="group" aria-label="Walk-in services">
+  ${services.map(s => `<button type="button" class="filter-chip" data-walkin-service="${s.id}" data-studio="${studio.id}" aria-pressed="false">${esc(s.name)}<span class="chip-count">${inr(s.price)} · ${s.duration_min}m</span></button>`).join('')}
+  </div>
+  </div>
+  <div class="add-row">
+  <label>Barber
+  <select data-walkin-barber="${studio.id}">
+  <option value="">Any barber (first free)</option>
+  ${barbers.map(b => `<option value="${b.id}">${esc(b.name)}</option>`).join('')}
+  </select></label>
+  <label>Start time (today)
+  <input type="time" value="${nowIst}" data-walkin-time="${studio.id}"></label>
+  </div>
+  <p class="walkin-total" data-walkin-total="${studio.id}">Select services to see total.</p>
+  <button class="btn btn-gold" data-add-walkin="${studio.id}" type="button">Add walk-in</button>
+  </div>`
+  : '<p style="color:var(--muted)">Add at least one service below first, then walk-ins can be added here.</p>'}
+  </div>`;
+}
+function walkInSelected(studioId) {
+  return [...document.querySelectorAll(
+  `[data-walkin-service][data-studio="${studioId}"].is-active`)]
+  .map(btn => btn.dataset.walkinService);
+}
+function refreshWalkInTotal(studioId) {
+  const el = document.querySelector(`[data-walkin-total="${studioId}"]`);
+  if (!el) return;
+  const services = myServices[studioId] || [];
+  const picked = walkInSelected(studioId)
+  .map(id => services.find(s => s.id === id)).filter(Boolean);
+  el.textContent = picked.length
+  ? `${picked.map(s => s.name).join(' + ')} · ${picked.reduce((n, s) => n + Number(s.duration_min || 0), 0)} mins · Total ${inr(picked.reduce((n, s) => n + Number(s.price || 0), 0))} (pay at shop)`
+  : 'Select services to see total.';
+}
+async function addWalkIn(studioId, btn) {
+  const serviceIds = walkInSelected(studioId);
+  if (!serviceIds.length) {
+  toast('Select at least one service for the walk-in.');
+  return;
+  }
+  const nameEl = document.querySelector(`[data-walkin-name="${studioId}"]`);
+  const barberEl = document.querySelector(`[data-walkin-barber="${studioId}"]`);
+  const timeEl = document.querySelector(`[data-walkin-time="${studioId}"]`);
+  const name = nameEl ? nameEl.value.trim().slice(0, 60) : '';
+  if (name && hasContactInfo(name)) { toast(CONTACT_MSG); return; }
+  const done = busy(btn, 'Adding…');
+  try {
+  const { data, error } = await sb.rpc('partner_add_walk_in', {
+  p_studio_id: studioId,
+  p_service_ids: serviceIds,
+  p_barber_id: barberEl && barberEl.value ? barberEl.value : null,
+  p_slot: timeEl && timeEl.value ? timeEl.value : null,
+  p_name: name || null
+  });
+  if (error) throw error;
+  const row = Array.isArray(data) ? data[0] : data;
+  toast(`Walk-in added${row && row.slot_time ? ' at ' + fmtTime(row.slot_time) : ''} — slot blocked for online booking.`);
+  await loadMyData();
+  renderDashboard();
+  } catch (e) {
+  const msg = String((e && e.message) || '');
+  if (isMissingBackend(e)) toast(MIGRATION_MSG);
+  else if (msg.includes('slot_full'))
+  toast('That barber is busy at this time — pick another barber or start time.');
+  else if (msg.includes('contact_info_not_allowed')) toast(CONTACT_MSG);
+  else if (msg.includes('invalid_name'))
+  toast('Please enter a valid customer name (no phone numbers).');
+  else if (/invalid_services|too_many|duplicate|service_not_found/.test(msg))
+  toast('There is a problem with the service selection — please select again.');
+  else if (msg.includes('not_your_studio'))
+  toast('This studio does not belong to your account.');
+  else toast('Could not add walk-in — please try again.');
+  } finally { done(); }
+}
+function customerListRowsHtml(studioId) {
+  const rows = myCustomers[studioId];
+  if (rows === null || rows === undefined)
+  return '<p style="color:var(--muted)">Customer list will appear after the latest Mudizo update is live.</p>';
+  const q = (customerSearch[studioId] || '').trim().toLowerCase();
+  const list = rows.filter(r =>
+  !q || String(r.customer_name || '').toLowerCase().includes(q));
+  if (!list.length)
+  return `<p style="color:var(--muted)">${q ? 'No customer matches this search.' : 'No customers yet. Completed bookings and walk-ins will appear here.'}</p>`;
+  return list.slice(0, 100).map(r => `
+  <div class="price-edit-row customer-row">
+  <div><strong>${esc(r.customer_name)}</strong>
+  ${r.is_repeat ? '<span class="repeat-badge">Repeat customer</span>' : ''}
+  ${r.is_walk_in ? '<span class="walkin-badge">Walk-in</span>' : ''}
+  <p>${Number(r.completed_visits) || 0} completed visit${Number(r.completed_visits) === 1 ? '' : 's'} · ${Number(r.total_bookings) || 0} booking${Number(r.total_bookings) === 1 ? '' : 's'}${r.last_visit ? ' · Last visit ' + fmtDate(String(r.last_visit).slice(0, 10)) : ''}</p></div>
+  <strong>${inr(r.total_spent || 0)}</strong>
+  </div>`).join('');
+}
+function customerListPanelHtml(studio) {
+  const rows = myCustomers[studio.id] || [];
+  const repeat = rows.filter(r => r.is_repeat).length;
+  return `<div class="panel customers-panel">
+  <h3>Your customers</h3>
+  <p style="color:var(--muted);font-size:.9rem">${rows.length} customer${rows.length === 1 ? '' : 's'}${repeat ? ` · ${repeat} repeat` : ''}. Names and visit history only — mobile numbers stay private inside the app.</p>
+  <input type="search" maxlength="60" placeholder="Search customer name" data-customer-search="${studio.id}" value="${esc(customerSearch[studio.id] || '')}" aria-label="Search customers">
+  <div data-customer-list="${studio.id}" style="margin-top:10px">${customerListRowsHtml(studio.id)}</div>
+  </div>`;
+}
 function bindFeaturePanels(body) {
   const toggle = $('alertSoundToggle');
   if (toggle) toggle.addEventListener('click', () => {
@@ -2640,6 +2770,22 @@ function bindFeaturePanels(body) {
   btn.addEventListener('click', () => saveReviewReply(btn.dataset.saveReply, btn)));
   body.querySelectorAll('[data-clear-reply]').forEach(btn =>
   btn.addEventListener('click', () => saveReviewReply(btn.dataset.clearReply, btn, true)));
+  body.querySelectorAll('[data-walkin-service]').forEach(btn =>
+  btn.addEventListener('click', () => {
+  btn.classList.toggle('is-active');
+  btn.setAttribute('aria-pressed',
+  String(btn.classList.contains('is-active')));
+  refreshWalkInTotal(btn.dataset.studio);
+  }));
+  body.querySelectorAll('[data-add-walkin]').forEach(btn =>
+  btn.addEventListener('click', () => addWalkIn(btn.dataset.addWalkin, btn)));
+  body.querySelectorAll('[data-customer-search]').forEach(input =>
+  input.addEventListener('input', () => {
+  const studioId = input.dataset.customerSearch;
+  customerSearch[studioId] = input.value;
+  const list = body.querySelector(`[data-customer-list="${studioId}"]`);
+  if (list) list.innerHTML = customerListRowsHtml(studioId);
+  }));
   body.querySelectorAll('[data-poster]').forEach(btn =>
   btn.addEventListener('click', () => openPoster(btn.dataset.poster)));
 }

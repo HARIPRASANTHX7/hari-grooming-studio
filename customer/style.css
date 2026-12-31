@@ -631,7 +631,7 @@ body{overflow-x:hidden}
 /* Sold / past slots — BookMyShow style, readable at a glance */
 .slot{display:flex;flex-direction:column;align-items:center;justify-content:center;gap:1px;line-height:1.25}
 .slot-tag{font-size:.62rem;font-weight:800;letter-spacing:1.2px}
-.slot.is-sold{background:var(--red-soft);border-color:#e5b6b2;color:var(--red);text-decoration:line-through;cursor:not-allowed}
+.slot.is-sold{background:var(--red-soft);border-color:#e5b6b2;color:var(--red);text-decoration:line-through;cursor:pointer}
 .slot.is-sold .slot-tag{text-decoration:none}
 .dot.taken{background:var(--red)}
 .sold-out-note{grid-column:1/-1;font-weight:700;color:var(--red);padding:6px 10px}
@@ -901,3 +901,12 @@ img,svg,video{max-width:100%}
 .family-chip.is-selected{border-color:#d9a441;background:rgba(217,164,65,.18);font-weight:700}
 .review-reply{margin:.4rem 0 0;padding:.5rem .7rem;border-left:3px solid #d9a441;background:rgba(217,164,65,.08);border-radius:.4rem;overflow-wrap:anywhere}
 #favFilterBtn.is-active{border-color:#e0457b;color:#ff8fb3;font-weight:700}
+
+/* Slot waitlist */
+.slot.is-sold:hover{border-color:var(--red)}
+.waitlist-section .waitlist-card{margin-bottom:10px}
+.waitlist-section .waitlist-card:last-child{margin-bottom:0}
+.waitlist-card.notified{border-color:#bcdcc9;background:#f4fbf6}
+.waitlist-open-note{color:#17663a;font-weight:600;font-size:.92rem}
+.status.waiting{background:#f1ede2;color:#7a6a3a}
+.status.expired,.status.cancelled{background:#f3e2e0;color:#8a3a34}
