@@ -648,3 +648,6 @@ details.edit-panel[open]>summary::after{content:'▴'}
 .outcome-btns{display:flex;gap:10px;flex-wrap:wrap}
 .outcome-btns .btn{flex:1;min-width:140px;min-height:52px;font-size:1rem}
 .outcome-complete{font-size:1.05rem !important}
+
+/* Multi-service booking: per-service snapshot lines */
+.booking-services-detail{color:var(--muted);font-size:.9rem;line-height:1.55;margin:2px 0 7px;overflow-wrap:anywhere}

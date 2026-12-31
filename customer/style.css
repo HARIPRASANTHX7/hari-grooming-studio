@@ -757,3 +757,31 @@ body{overflow-x:hidden}
   .slot-group .slot-grid{grid-template-columns:repeat(auto-fill,minmax(72px,1fr))}
   .slot{font-size:.88rem;padding:7px 3px}
 }
+
+/* ============ Multi-service booking ============
+   Tap services to add/remove (max 5), smart add-on suggestions,
+   one-tap combos, live total price + total time. Slot chips show
+   the end time so the full visit length is clear. */
+.multi-hint{color:var(--muted);font-size:.9rem;margin:0 0 12px;line-height:1.45}
+.combo-row{display:flex;gap:8px;flex-wrap:wrap;margin-bottom:12px}
+.combo-chip{flex:1 1 150px;min-height:52px;text-align:left;background:var(--gold-soft);border:1.5px dashed var(--gold);border-radius:12px;padding:9px 12px;color:var(--ink)}
+.combo-chip strong{display:block;font-size:.94rem}
+.combo-chip span{display:block;color:var(--muted);font-size:.82rem;margin-top:2px}
+.combo-chip:hover{border-style:solid}
+.combo-chip:active{transform:scale(.98)}
+.suggest-box{margin-top:14px;background:var(--surface);border:1.5px solid var(--line);border-radius:12px;padding:11px 12px}
+.suggest-title{font-weight:800;font-size:.92rem;margin:0 0 9px}
+.suggest-row{display:flex;gap:8px;flex-wrap:wrap}
+.suggest-chip{min-height:44px;background:var(--green-soft);border:1.5px solid var(--green);border-radius:99px;padding:7px 13px;font-weight:700;color:var(--ink);text-align:left}
+.suggest-chip span{display:block;font-weight:600;color:var(--muted);font-size:.78rem}
+.suggest-chip:active{transform:scale(.96)}
+.multi-total{margin-top:14px;background:var(--gold-soft);border:1.5px solid var(--gold);border-radius:12px;padding:11px 13px;display:flex;justify-content:space-between;gap:12px;align-items:center;flex-wrap:wrap}
+.multi-total span{font-weight:600;min-width:0;overflow-wrap:anywhere}
+.multi-total strong{white-space:nowrap;color:var(--gold-text)}
+.slot-duration-note{color:var(--muted);font-size:.88rem;font-weight:600;margin:-4px 0 9px;overflow-wrap:anywhere}
+.slot-end{font-size:.68rem;font-weight:700;color:var(--muted)}
+.slot.is-selected .slot-end{color:var(--gold-ink)}
+@media(max-width:560px){
+  .combo-chip{flex-basis:100%}
+  .suggest-chip{flex:1 1 100%}
+}

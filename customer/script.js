@@ -387,6 +387,7 @@ async function loginWithGoogle() {
     try {
       sessionStorage.setItem(SS_PENDING, JSON.stringify({
         studioId: booking.studioId, serviceId: booking.serviceId,
+        serviceIds: booking.serviceIds,
         barberId: booking.barberId, date: booking.date,
         time: booking.time, ts: Date.now()
       }));
@@ -937,7 +938,10 @@ function openStudio(id) {
 /* ---------- Booking sheet ----------
    Fixed overlay: the page behind never scrolls or jumps. Each step
    slides in within the same sheet. Selecting auto-advances. */
-const booking = { studioId: null, serviceId: null, barberId: 'any', date: null, time: null };
+/* Multi-service: serviceIds is the selection (1..5); serviceId
+   stays as the first/primary service for older code paths. */
+const booking = { studioId: null, serviceId: null, serviceIds: [], barberId: 'any', date: null, time: null };
+const MAX_SERVICES = 5;
 let sheetStep = 1;               // 1 Service · 2 Barber · 3 Date & time · 4 Details · 5 Done
 let sheetOpen = false;
 let advancing = false;
@@ -951,7 +955,7 @@ function cancelAdvance() {
 let editingCustomer = false;
 let lastBooking = null;
 let returnFocus = null;
-const STEP_LABELS = { 1: 'Choose a service', 2: 'Choose your barber', 3: 'Pick date & time', 4: 'Verify & confirm', 5: 'Done' };
+const STEP_LABELS = { 1: 'Choose services', 2: 'Choose your barber', 3: 'Pick date & time', 4: 'Verify & confirm', 5: 'Done' };
 
 function nextDays(n) {
   /* IST calendar days: at 1 AM IST the device/UTC date may still
@@ -988,7 +992,10 @@ function slotTaken(studioId, date, time, barberId, durationMin = 30) {
   if (demoMode || !studio.dbId) {
     const mine = getMyBookings().some(b => {
       const x = b.snapshot || {};
-      return x.status === 'confirmed' && x.studioId === studioId && x.date === date && x.time === time;
+      if (!(x.status === 'confirmed' && x.studioId === studioId && x.date === date && x.time)) return false;
+      const start = toMins(time), end = start + (Number(durationMin) || 30);
+      return toMins(x.time) < end &&
+        start < toMins(x.time) + (Number(x.totalDuration) || 30);
     });
     if (mine) return true;
     if (barberId !== 'any') return demoBooked(studioId, date, time, barberId);
@@ -1143,9 +1150,118 @@ const payAtShopHtml = (price) => `
     <span>💵 Pay at shop</span><strong>${inr(price)}</strong>
     <small>Pay directly at the studio after your service. App payment will come in future — no advance needed now.</small>
   </div>`;
-function selectedService() {
+function selectedServices() {
   const s = findStudio(booking.studioId);
-  return s ? s.services.find(x => x.id === booking.serviceId) : null;
+  if (!s) return [];
+  const ids = (booking.serviceIds && booking.serviceIds.length)
+    ? booking.serviceIds : (booking.serviceId ? [booking.serviceId] : []);
+  return ids.map(id => s.services.find(x => x.id === id)).filter(Boolean);
+}
+function selectedService() {
+  return selectedServices()[0] || null;
+}
+const totalPrice = () =>
+  selectedServices().reduce((sum, x) => sum + (Number(x.price) || 0), 0);
+const totalDuration = () =>
+  selectedServices().reduce((sum, x) => sum + (Number(x.duration) || 30), 0) || 30;
+const servicesLabel = () => selectedServices().map(x => x.name).join(' + ');
+function setSelectedServices(ids) {
+  booking.serviceIds = [...new Set(ids)].slice(0, MAX_SERVICES);
+  booking.serviceId = booking.serviceIds[0] || null;
+  /* Total time changed -> a picked slot may no longer fit
+     (closing time / overlap). Drop it; step 3 recalculates. */
+  if (booking.time && booking.date) {
+    const s = findStudio(booking.studioId);
+    if (!s || !futureSlotTimes(s, booking.date, totalDuration()).includes(booking.time) ||
+        slotTaken(s.id, booking.date, booking.time, booking.barberId, totalDuration())) {
+      booking.time = null;
+    }
+  }
+}
+/* End time of a visit starting at `time` with the selected
+   total duration: 10:00 + 75 mins -> "11:15 AM". */
+function endTimeLabel(time, durationMin = totalDuration()) {
+  if (!time) return '';
+  const end = toMins(time) + (Number(durationMin) || 30);
+  const hh = String(Math.floor(end / 60) % 24).padStart(2, '0');
+  const mm = String(end % 60).padStart(2, '0');
+  return fmtTime(`${hh}:${mm}`);
+}
+const timeRangeLabel = (time, durationMin) =>
+  time ? `${fmtTime(time)} – ${endTimeLabel(time, durationMin)}` : '';
+function multiTotalHtml() {
+  const picked = selectedServices();
+  if (!picked.length)
+    return '<span>Select at least one service</span>';
+  return `<span>${esc(servicesLabel())}</span>
+    <strong>${totalDuration()} mins · ${inr(totalPrice())}</strong>`;
+}
+
+/* ---------- Smart add-on suggestions ----------
+   Keyword category per service; suggestions only ever point at
+   services THIS studio actually offers and the customer has
+   not picked yet. Nothing is forced — one tap adds, tap again
+   in the list removes. */
+function serviceCategory(x) {
+  const n = ` ${String(x.name || '').toLowerCase()} ${String(x.id || '').toLowerCase()} `;
+  if (/combo|royal|\+/.test(n)) return 'combo';
+  if (/massage/.test(n)) return 'massage';
+  if (/facial|cleanup|clean-up/.test(n)) return 'facial';
+  if (/colour|color/.test(n)) return 'colour';
+  if (/beard|trim|shave/.test(n)) return 'beard';
+  if (/kids|kid |child/.test(n)) return 'kids';
+  if (/wash|styling|blow/.test(n)) return 'styling';
+  if (/cut|hair/.test(n)) return 'cut';
+  return 'other';
+}
+const SUGGEST_AFTER = {
+  cut: ['beard', 'massage', 'styling', 'facial'],
+  beard: ['cut', 'massage', 'facial'],
+  massage: ['cut', 'beard', 'facial'],
+  facial: ['cut', 'beard', 'massage'],
+  colour: ['cut', 'styling', 'massage'],
+  styling: ['cut', 'beard'],
+  combo: ['massage', 'facial'],
+  kids: [],
+  other: ['cut', 'beard', 'massage']
+};
+function suggestionServices(s) {
+  const picked = selectedServices();
+  if (!picked.length || picked.length >= MAX_SERVICES) return [];
+  const pickedIds = new Set(picked.map(x => x.id));
+  const wanted = [];
+  picked.forEach(x => (SUGGEST_AFTER[serviceCategory(x)] || [])
+    .forEach(c => { if (!wanted.includes(c)) wanted.push(c); }));
+  const out = [];
+  wanted.forEach(cat => {
+    const hit = s.services.find(x =>
+      !pickedIds.has(x.id) && serviceCategory(x) === cat);
+    if (hit && !out.some(x => x.id === hit.id)) out.push(hit);
+  });
+  return out.slice(0, 3);
+}
+/* Popular combos, one tap — only when the studio offers every
+   part and the customer has not already picked that exact set. */
+const COMBOS = [
+  { label: 'Cut + Trim', cats: ['cut', 'beard'] },
+  { label: 'Cut + Trim + Massage', cats: ['cut', 'beard', 'massage'] },
+  { label: 'Cut + Facial', cats: ['cut', 'facial'] }
+];
+function comboOptions(s) {
+  const pickedIds = new Set(selectedServices().map(x => x.id));
+  return COMBOS.map(combo => {
+    const parts = combo.cats.map(cat =>
+      s.services.find(x => serviceCategory(x) === cat));
+    if (parts.some(x => !x)) return null;
+    if (parts.length === pickedIds.size &&
+        parts.every(x => pickedIds.has(x.id))) return null;
+    return {
+      label: combo.label,
+      ids: parts.map(x => x.id),
+      price: parts.reduce((sum, x) => sum + (Number(x.price) || 0), 0),
+      duration: parts.reduce((sum, x) => sum + (Number(x.duration) || 30), 0)
+    };
+  }).filter(Boolean).slice(0, 2);
 }
 function selectedBarberName() {
   if (booking.barberId === 'any') return 'Any barber';
@@ -1159,11 +1275,10 @@ function startBooking(studioId, serviceId = null, opts = {}) {
   if (!s) return;
   if (!s.services.length) { toast('Services being added — please call the studio to book'); return; }
   booking.studioId = studioId;
-  booking.serviceId = (serviceId && s.services.some(x => x.id === serviceId))
-    ? serviceId : s.services[0].id;
+  setSelectedServices([(serviceId && s.services.some(x => x.id === serviceId))
+    ? serviceId : s.services[0].id]);
   booking.barberId = 'any';
-  const svc = s.services.find(x => x.id === booking.serviceId);
-  const dur = svc ? (svc.duration || 30) : 30;
+  const dur = totalDuration();
   /* Start on the first day that actually has a free FUTURE slot, so
      opening the sheet at 8 PM doesn't land on a dead today. */
   booking.date = (opts.date && nextDays(7).includes(opts.date)) ? opts.date
@@ -1255,23 +1370,44 @@ function renderSheet(direction = 'next') {
   const foot = $('sheetFoot');
   foot.style.display = sheetStep === 5 ? 'none' : 'flex';
   $('sheetBack').style.visibility = sheetStep === 1 ? 'hidden' : 'visible';
-  $('sheetTotal').innerHTML = svcSel
-    ? `Pay at shop · ${esc(svcSel.name)}<strong>${inr(svcSel.price)}</strong>` : '';
+  const picked = selectedServices();
+  $('sheetTotal').innerHTML = picked.length
+    ? `Pay at shop · ${picked.length} service${picked.length === 1 ? '' : 's'} · ${totalDuration()} mins<strong>${inr(totalPrice())}</strong>` : '';
   const next = $('sheetNext');
   next.textContent = sheetStep === 4
     ? (!currentUser ? 'Login to confirm' : 'Confirm booking ✓') : 'Next →';
-  next.disabled = (sheetStep === 3 && (!booking.time || isPastSlot(booking.date, booking.time) || isClosedDay(s, booking.date))) ||
+  next.disabled = (sheetStep === 1 && !picked.length) ||
+    (sheetStep === 3 && (!booking.time || isPastSlot(booking.date, booking.time) || isClosedDay(s, booking.date))) ||
     (sheetStep === 4 && (!!blockedUntil() || (currentUser && !emailVerified())));
 }
 
 function stepHtml(s) {
   if (sheetStep === 1) {
-    return `<div class="option-list">${s.services.map(x => `
-      <button class="option ${booking.serviceId === x.id ? 'is-selected' : ''}" data-service="${esc(x.id)}">
+    const picked = selectedServices();
+    const pickedIds = new Set(picked.map(x => x.id));
+    const suggestions = suggestionServices(s);
+    const combos = comboOptions(s);
+    return `
+      <p class="multi-hint">Ondru illa adhigam services select pannalam — e.g. Cut + Trim + Massage ore booking-la. Total time calculate aagi, adutha slot adhu-ku apram dhaan varum.</p>
+      ${combos.length ? `<div class="combo-row">${combos.map((c, i) => `
+        <button class="combo-chip" data-combo="${i}" type="button">
+          <strong>⭐ ${esc(c.label)}</strong>
+          <span>${c.duration} mins · ${inr(c.price)}</span>
+        </button>`).join('')}</div>` : ''}
+      <div class="option-list">${s.services.map(x => `
+      <button class="option ${pickedIds.has(x.id) ? 'is-selected' : ''}" data-service="${esc(x.id)}" aria-pressed="${pickedIds.has(x.id)}">
         <span><strong>${esc(x.name)}</strong><p>${x.duration} mins</p></span>
         <span class="opt-price">${inr(x.price)}</span>
         <span class="check-mark">✓</span>
-      </button>`).join('')}</div>`;
+      </button>`).join('')}</div>
+      ${suggestions.length ? `<div class="suggest-box">
+        <p class="suggest-title">💡 Idhuvum add pannalama?</p>
+        <div class="suggest-row">${suggestions.map(x => `
+          <button class="suggest-chip" data-suggest="${esc(x.id)}" type="button">
+            + ${esc(x.name)}<span>${x.duration} mins · ${inr(x.price)}</span>
+          </button>`).join('')}</div>
+      </div>` : ''}
+      <div class="multi-total" id="multiTotal">${multiTotalHtml()}</div>`;
   }
   if (sheetStep === 2) {
     const options = [{ id: 'any', name: 'Any barber', role: 'First available — fastest', rating: null }, ...s.barbers];
@@ -1294,6 +1430,7 @@ function stepHtml(s) {
         </button>`;
       }).join('')}</div>
       <p class="sheet-subhead">Available slots</p>
+      <p class="slot-duration-note">${esc(servicesLabel())} · total ${totalDuration()} mins${booking.time ? ` · ${esc(timeRangeLabel(booking.time))}` : ' — start time select panna end time theriyum'}</p>
       <div class="slot-legend"><span><i class="dot free"></i>Available</span><span><i class="dot sel"></i>Selected</span><span><i class="dot taken"></i>Sold</span></div>
       <div class="slot-groups" id="bookingSlots">${slotsHtml(s)}</div>`;
   }
@@ -1351,11 +1488,12 @@ function stepHtml(s) {
       ${details}
       <div class="summary">
         <div><span>Studio</span><strong>${esc(s.name)}, ${esc(s.area)}</strong></div>
-        <div><span>Service</span><strong>${esc(svcSel.name)} (${svcSel.duration} mins)</strong></div>
+        <div><span>Services</span><strong>${esc(servicesLabel())}</strong></div>
+        <div><span>Total time</span><strong>${totalDuration()} mins</strong></div>
         <div><span>Barber</span><strong>${esc(selectedBarberName())}</strong></div>
-        <div><span>When</span><strong>${fmtDate(booking.date)} · ${fmtTime(booking.time)}</strong></div>
+        <div><span>When</span><strong>${fmtDate(booking.date)} · ${esc(timeRangeLabel(booking.time))}</strong></div>
       </div>
-      ${payAtShopHtml(svcSel.price)}
+      ${payAtShopHtml(totalPrice())}
       <p class="fine" style="text-align:center">Max 2 upcoming bookings per account.</p>`;
   }
   /* Step 5 — Done, still inside the same sheet */
@@ -1367,8 +1505,8 @@ function stepHtml(s) {
     <div class="summary">
       <div><span>Booking ID</span><strong>${esc(b.id)}</strong></div>
       <div><span>Studio</span><strong>${esc(b.studioName)}, ${esc(b.area)}</strong></div>
-      <div><span>Service</span><strong>${esc(b.serviceName)} with ${esc(b.barberName)}</strong></div>
-      <div><span>When</span><strong>${fmtDate(b.date)} · ${fmtTime(b.time)}</strong></div>
+      <div><span>Services</span><strong>${esc(b.serviceNames || b.serviceName)} with ${esc(b.barberName)}</strong></div>
+      <div><span>When</span><strong>${fmtDate(b.date)} · ${esc(timeRangeLabel(b.time, b.totalDuration || b.duration))}${b.totalDuration ? ` (${b.totalDuration} mins)` : ''}</strong></div>
     </div>
     ${payAtShopHtml(b.price)}
     <div class="btn-row">
@@ -1395,8 +1533,10 @@ function slotsHtml(s) {
   if (!demoMode && s.dbId && bookedCache[bookedKey(s, booking.date)] === 'loading') {
     return `<p class="no-slots">Loading available slots…</p>`;
   }
-  const svcSel = selectedService();
-  const dur = svcSel ? (svcSel.duration || 30) : 30;
+  /* Total duration of ALL selected services: a 75-min visit
+     needs 75 free minutes, so starts that would overlap a
+     booking or run past closing are Sold / hidden. */
+  const dur = totalDuration();
   /* FUTURE slots only (IST): past times and slots that would run
      past closing are not shown at all — the list stays short. */
   const times = futureSlotTimes(s, booking.date, dur);
@@ -1414,7 +1554,7 @@ function slotsHtml(s) {
   const note = anyFree ? ''
     : `<p class="no-slots sold-out-note">🔴 Sold out on this date — please pick another day.</p>${nextDayBtnHtml(s)}`;
   const chip = (t) => stateOf(t) === 'free'
-    ? `<button class="slot ${booking.time === t ? 'is-selected' : ''}" data-time="${t}">${fmtTime(t)}</button>`
+    ? `<button class="slot ${booking.time === t ? 'is-selected' : ''}" data-time="${t}" aria-label="Book ${esc(timeRangeLabel(t, dur))}">${fmtTime(t)}<small class="slot-end">– ${esc(endTimeLabel(t, dur))}</small></button>`
     : `<button class="slot is-taken is-sold" data-time="${t}" disabled aria-label="${fmtTime(t)} sold">${fmtTime(t)}<small class="slot-tag">SOLD</small></button>`;
   const groups = ['Morning', 'Afternoon', 'Evening']
     .map(g => ({ g, list: times.filter(t => slotGroupOf(t) === g) }))
@@ -1476,15 +1616,46 @@ function pickBookingDate(s, ds) {
 function wireStep(s) {
   const body = $('sheetBody');
   if (sheetStep === 1) {
+    /* Multi-select: tap toggles a service in/out. No auto-advance
+       here — customer adds everything they need, then Next. The
+       whole step re-renders so suggestions/combos/total stay
+       live, without the sheet moving. */
+    const refreshStep1 = () => {
+      const scroll = body.scrollTop;
+      renderSheet('next');
+      $('sheetBody').scrollTop = scroll;
+    };
     body.querySelectorAll('[data-service]').forEach(btn =>
       btn.addEventListener('click', () => {
-        booking.serviceId = btn.dataset.service;
-        const svc = s.services.find(x => x.id === booking.serviceId);
-        if (booking.time && booking.date &&
-            !futureSlotTimes(s, booking.date, svc ? (svc.duration || 30) : 30)
-              .includes(booking.time)) booking.time = null;
-        body.querySelectorAll('[data-service]').forEach(b => b.classList.toggle('is-selected', b === btn));
-        autoAdvance(2);
+        const id = btn.dataset.service;
+        const ids = [...booking.serviceIds];
+        if (ids.includes(id)) {
+          if (ids.length === 1) { toast('At least one service select pannunga'); return; }
+          setSelectedServices(ids.filter(x => x !== id));
+        } else {
+          if (ids.length >= MAX_SERVICES) {
+            toast(`Maximum ${MAX_SERVICES} services ore booking-la`);
+            return;
+          }
+          setSelectedServices([...ids, id]);
+        }
+        refreshStep1();
+      }));
+    body.querySelectorAll('[data-suggest]').forEach(btn =>
+      btn.addEventListener('click', () => {
+        if (booking.serviceIds.length >= MAX_SERVICES) {
+          toast(`Maximum ${MAX_SERVICES} services ore booking-la`);
+          return;
+        }
+        setSelectedServices([...booking.serviceIds, btn.dataset.suggest]);
+        refreshStep1();
+      }));
+    body.querySelectorAll('[data-combo]').forEach(btn =>
+      btn.addEventListener('click', () => {
+        const combo = comboOptions(s)[Number(btn.dataset.combo)];
+        if (!combo) return;
+        setSelectedServices(combo.ids);
+        refreshStep1();
       }));
   }
   if (sheetStep === 2) {
@@ -1520,6 +1691,7 @@ function wireStep(s) {
 function sheetNextAction() {
   cancelAdvance();
   if (sheetStep < 4) {
+    if (sheetStep === 1 && !selectedServices().length) { toast('At least one service select pannunga'); return; }
     if (sheetStep === 3 && isClosedDay(findStudio(booking.studioId), booking.date)) { toast(closedDayMessage(findStudio(booking.studioId))); return; }
     if (sheetStep === 3 && booking.time && isPastSlot(booking.date, booking.time)) {
       booking.time = null;
@@ -1585,18 +1757,38 @@ async function confirmBooking() {
 
     const name = profileName();
     const phone = profileMobile();
-    const svcSel = selectedService();
+    const picked = selectedServices();
+    const svcSel = picked[0];
     const barber = booking.barberId === 'any' ? null
       : s.barbers.find(b => b.id === booking.barberId);
-    const { data, error } = await sb.rpc('create_booking', {
+    let { data, error } = await sb.rpc('create_booking_multi', {
       p_studio_id: s.dbId,
-      p_service_id: svcSel.dbId,
+      p_service_ids: picked.map(x => x.dbId),
       p_barber_id: barber ? barber.dbId : null,
       p_date: booking.date,
       p_slot: booking.time,
       p_name: name,
       p_mobile: phone
     });
+    /* Migration not run yet: single-service booking still works
+       through the old RPC; multi-service asks to pick one. */
+    if (error && /function|schema cache|does not exist/i.test(String(error.message || ''))) {
+      if (picked.length === 1) {
+        ({ data, error } = await sb.rpc('create_booking', {
+          p_studio_id: s.dbId,
+          p_service_id: svcSel.dbId,
+          p_barber_id: barber ? barber.dbId : null,
+          p_date: booking.date,
+          p_slot: booking.time,
+          p_name: name,
+          p_mobile: phone
+        }));
+      } else {
+        toast('Multi-service booking update innum live aagala — ippodhaikku oru service select panni book pannunga.');
+        goStep(1, 'prev');
+        return;
+      }
+    }
     if (error) {
       const msg = String(error.message || '');
       if (msg.includes('slot_full')) {
@@ -1612,6 +1804,13 @@ async function confirmBooking() {
         toast(closedDayMessage(s));
         booking.time = null;
         goStep(3, 'prev');
+      } else if (msg.includes('slot_outside_hours')) {
+        toast(`Indha services mudiya ${totalDuration()} mins venum — close time-ku munnadi mudiyura slot choose pannunga.`);
+        booking.time = null;
+        goStep(3, 'prev');
+      } else if (/invalid_services|too_many_services|duplicate_service|service_not_found/.test(msg)) {
+        toast('Service selection-la prachanai — services thirumba select pannunga.');
+        goStep(1, 'prev');
       } else if (msg.includes('studio_not_bookable')) {
         toast('This studio is not taking bookings right now.');
         closeSheet();
@@ -1629,7 +1828,11 @@ async function confirmBooking() {
     const assigned = s.barbers.find(b => b.dbId === row.barber_id);
     const record = {
       id: row.booking_code, studioId: s.id, studioName: s.name, area: s.area,
-      serviceId: svcSel.id, serviceName: svcSel.name, price: row.price,
+      serviceId: svcSel.id, serviceIds: picked.map(x => x.id),
+      serviceName: svcSel.name,
+      serviceNames: row.service_names || servicesLabel(),
+      totalDuration: row.total_duration_min || totalDuration(),
+      price: row.price,
       barberId: assigned ? assigned.id : booking.barberId,
       barberName: assigned ? assigned.name : selectedBarberName(),
       date: row.booking_date, time: String(row.slot_time).slice(0, 5),
@@ -1740,6 +1943,9 @@ async function loadAccountBookings(force = false) {
       studioName: row.studios ? row.studios.name : 'Studio',
       area: row.studios ? row.studios.area : '',
       serviceName: row.services ? row.services.name : 'Service',
+      serviceNames: row.service_names ||
+        (row.services ? row.services.name : 'Service'),
+      totalDuration: row.total_duration_min || null,
       barberName: row.barbers ? row.barbers.name : 'Any barber',
       date: row.booking_date,
       time: String(row.slot_time).slice(0, 5),
@@ -1922,8 +2128,8 @@ function bookingCardHtml(e) {
         <strong>${esc(b.studioName || 'Studio')} · ${esc(b.area || '')}</strong>
         <span class="status ${status}">${esc(statusLabel)}</span>
       </div>
-      <p class="booking-meta">${esc(b.serviceName || '')} with ${esc(b.barberName || 'Any barber')}<br>
-      ${b.date ? fmtDate(b.date) : ''} · ${fmtTime(b.time)} · Booking ID ${esc(e.code)}</p>
+      <p class="booking-meta">${esc(b.serviceNames || b.serviceName || '')} with ${esc(b.barberName || 'Any barber')}<br>
+      ${b.date ? fmtDate(b.date) : ''} · ${esc(timeRangeLabel(b.time, b.totalDuration))}${b.totalDuration ? ` (${b.totalDuration} mins)` : ''} · Booking ID ${esc(e.code)}</p>
       ${upcoming ? `<p class="pay-line">💵 Pay at shop: <strong>${inr(b.price || 0)}</strong> <span>· pay directly at the studio</span></p>`
         : status === 'completed' ? `<p class="pay-line done">✓ Completed · amount ${inr(b.price || 0)} (paid at shop)</p>`
         : (status === 'confirmed' && past) ? '<p class="past-note">⏰ Visit time mudinjiduchu — studio Complete mark pannadhum ingaye ✓ Completed nu maarum.</p>' : ''}
@@ -2023,11 +2229,16 @@ async function refreshMyBookings(entries) {
       const next = {
         status: row.status,
         cancelReason: row.cancel_reason || null,
-        cancelledBy: row.cancelled_by || null
+        cancelledBy: row.cancelled_by || null,
+        serviceNames: row.service_names || e.snapshot.serviceNames || null,
+        totalDuration: row.total_duration_min || e.snapshot.totalDuration || null,
+        price: row.price != null ? row.price : e.snapshot.price
       };
       if (next.status !== e.snapshot.status ||
           next.cancelReason !== (e.snapshot.cancelReason || null) ||
-          next.cancelledBy !== (e.snapshot.cancelledBy || null)) {
+          next.cancelledBy !== (e.snapshot.cancelledBy || null) ||
+          next.serviceNames !== (e.snapshot.serviceNames || null) ||
+          next.totalDuration !== (e.snapshot.totalDuration || null)) {
         Object.assign(e.snapshot, next);
         changed = true;
       }
@@ -2103,14 +2314,19 @@ function restorePendingBooking() {
   if (!pending || !currentUser || demoMode) return;
   if (!pending.ts || Date.now() - pending.ts > 30 * 60 * 1000) return;
   const s = findStudio(pending.studioId);
-  if (!s || !s.services.some(x => x.id === pending.serviceId)) return;
+  const pendingIds = (Array.isArray(pending.serviceIds) && pending.serviceIds.length
+    ? pending.serviceIds : [pending.serviceId])
+    .filter(id => s && s.services.some(x => x.id === id));
+  if (!s || !pendingIds.length) return;
   if (!nextDays(7).includes(pending.date) || isClosedDay(s, pending.date)) return;
   booking.studioId = pending.studioId;
-  booking.serviceId = pending.serviceId;
   booking.barberId = (pending.barberId === 'any' ||
     s.barbers.some(b => b.id === pending.barberId)) ? pending.barberId : 'any';
   booking.date = pending.date;
-  booking.time = (pending.time && !isPastSlot(pending.date, pending.time))
+  booking.time = null;
+  setSelectedServices(pendingIds);
+  booking.time = (pending.time && !isPastSlot(pending.date, pending.time) &&
+    futureSlotTimes(s, pending.date, totalDuration()).includes(pending.time))
     ? pending.time : null;
   editingCustomer = false;
   lastBooking = null;

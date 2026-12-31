@@ -266,6 +266,17 @@ later file after it, in order):
    base (real partner studios start 0/0 = 100% real reviews).
    Run BEFORE pushing the review frontend (frontend falls back
    to RLS-guarded direct insert if the RPC is missing).
+7. `multi-service-booking.sql` — one booking, many services
+   (Cut + Trim + Massage): `booking_services` snapshot table,
+   `bookings.total_duration_min` / `service_names`, and
+   `create_booking_multi()` (1–5 distinct active services of
+   the same studio; price + duration summed server-side; the
+   barber is blocked for the total duration, so the next slot
+   starts only after the end time). The old `create_booking()`
+   delegates to it, and `booked_slots()` /
+   `slot_availability()` return the total duration. Run BEFORE
+   pushing the multi-service frontend (frontend falls back to
+   single-service booking with a friendly message if missing).
 
 Deploy order: run migrations 3 and 4 first, then push the
 frontend. The mobile number itself is **not OTP-verified**

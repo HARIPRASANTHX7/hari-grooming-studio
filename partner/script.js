@@ -70,6 +70,54 @@ function fmtDate(ds) {
   if (!ds) return '';
   return new Date(ds + 'T00:00:00').toLocaleDateString('en-IN', { weekday: 'short', day: 'numeric', month: 'short', year: 'numeric' });
 }
+/* Multi-service booking display: names snapshot + total duration
+   + end time. Falls back to the primary service for bookings
+   made before the multi-service migration. */
+function bookingServiceNames(b) {
+  if (b._services && b._services.length)
+    return b._services.map(x => x.service_name).join(' + ');
+  return b.service_names || (b.services ? b.services.name : 'Service');
+}
+function bookingDuration(b) {
+  if (b.total_duration_min) return Number(b.total_duration_min);
+  if (b._services && b._services.length)
+    return b._services.reduce((sum, x) => sum + (Number(x.duration_min) || 0), 0);
+  const pools = [
+    ...Object.values(myServices || {}).flat(),
+    ...Object.values((adminData && adminData.services) || {}).flat()
+  ];
+  const svc = pools.find(x => x.id === b.service_id);
+  return svc ? Number(svc.duration_min) || 30 : 30;
+}
+function bookingTimeRange(b) {
+  if (!b.slot_time) return '';
+  const [h, m] = String(b.slot_time).split(':').map(Number);
+  const end = h * 60 + (m || 0) + bookingDuration(b);
+  const endStr = `${String(Math.floor(end / 60) % 24).padStart(2, '0')}:${String(end % 60).padStart(2, '0')}`;
+  return `${fmtTime(b.slot_time)} – ${fmtTime(endStr)} (${bookingDuration(b)} mins)`;
+}
+function bookingServicesDetailHtml(b) {
+  if (!b._services || b._services.length < 2) return '';
+  return `<p class="booking-services-detail">${b._services.map(x =>
+    `• ${esc(x.service_name)} — ${Number(x.duration_min) || 0} mins · ${inr(x.price)}`
+  ).join('<br>')}</p>`;
+}
+/* Attach booking_services snapshots to booking rows. Missing
+   table (migration not run) is fine — display falls back. */
+async function attachBookingServices(rows) {
+  if (!sb || !rows || !rows.length) return rows;
+  try {
+    const { data, error } = await sb.from('booking_services')
+      .select('booking_id, service_name, price, duration_min, sort_order')
+      .in('booking_id', rows.map(r => r.id))
+      .order('sort_order');
+    if (error || !data) return rows;
+    const byBooking = {};
+    data.forEach(x => { (byBooking[x.booking_id] = byBooking[x.booking_id] || []).push(x); });
+    rows.forEach(r => { r._services = byBooking[r.id] || null; });
+  } catch (e) { /* pre-migration: names snapshot still shows */ }
+  return rows;
+}
 function localToday() {
   const d = new Date();
   const pad = (x) => String(x).padStart(2, '0');
@@ -538,7 +586,7 @@ async function loadMyData() {
   (barbers.data || []).forEach(b => {
     (myBarbers[b.studio_id] = myBarbers[b.studio_id] || []).push(b);
   });
-  myBookings = bookings.data || [];
+  myBookings = await attachBookingServices(bookings.data || []);
   dataLoaded = true;
 }
 
@@ -572,7 +620,7 @@ async function loadAdminData() {
   adminData = {
     studios: all,
     pending: all.filter(s => s.status === 'pending'),
-    bookings: bookings.data || [],
+    bookings: await attachBookingServices(bookings.data || []),
     services,
     barbers,
     blockedCustomers
@@ -793,17 +841,18 @@ function cancelReasonLabel(b) {
     (b.cancel_note ? ` — ${b.cancel_note}` : '');
 }
 function bookingCard(b, opts = {}) {
-  const service = b.services ? b.services.name : 'Service';
+  const service = bookingServiceNames(b);
   const barber = b.barbers ? b.barbers.name : 'Any barber';
   const reason = b.status === 'cancelled' ? cancelReasonLabel(b) : '';
   const statusLabel = b.status === 'no_show' ? 'No-show' : b.status;
   return `
     <article class="booking-card ${esc(b.status)}">
       <div class="booking-head">
-        <strong>${esc(service)} · ${fmtTime(b.slot_time)}</strong>
+        <strong>${esc(service)} · ${esc(bookingTimeRange(b))}</strong>
         <span class="status ${esc(b.status)}">${esc(statusLabel)}</span>
       </div>
-      <p class="booking-meta">${fmtDate(b.booking_date)} · with ${esc(barber)} · ${inr(b.price)} · ${esc(b.booking_code)}
+      ${bookingServicesDetailHtml(b)}
+      <p class="booking-meta">${fmtDate(b.booking_date)} · with ${esc(barber)} · Total ${inr(b.price)} · ${esc(b.booking_code)}
       <br>👤 ${esc(b.customer_name)} · 📞 ${esc(b.customer_mobile)}${b.customer_is_new ? ' <span class="new-customer-badge">🆕 New customer</span>' : ''}</p>
       ${reason ? `<p class="booking-meta cancel-reason">${esc(reason)}</p>` : ''}
       ${opts.cancellable ? `<div class="booking-actions">
@@ -1055,7 +1104,7 @@ function openCancelModal(bookingId) {
   openModal(`
     <div class="modal-head">
       <div><h3>Cancel this booking?</h3>
-      <p>${esc(b.services ? b.services.name : 'Service')} · ${fmtDate(b.booking_date)} ${fmtTime(b.slot_time)} · ${esc(b.customer_name)}</p></div>
+      <p>${esc(bookingServiceNames(b))} · ${fmtDate(b.booking_date)} ${esc(bookingTimeRange(b))} · ${esc(b.customer_name)}</p></div>
       <button class="sheet-close" data-close-modal aria-label="Close">✕</button>
     </div>
     <div class="warn-box">⚠ You can cancel <strong>max 3 bookings per day</strong> per studio.
@@ -1486,7 +1535,7 @@ async function renderAdmin() {
   $('adminBookings').innerHTML = bookings.length ? bookings.slice(0, 20).map(b => `
     <article class="booking-card ${esc(b.status)}">
       <div class="booking-head"><strong>${esc(b.studios ? b.studios.name : 'Studio')}</strong><span class="status ${esc(b.status)}">${esc(b.status === 'no_show' ? 'No-show' : b.status)}</span></div>
-      <p class="booking-meta">${esc(b.customer_name)} (${esc(b.customer_mobile)})${b.customer_is_new ? ' <span class="new-customer-badge">🆕 New customer</span>' : ''} · ${esc(b.services ? b.services.name : 'Service')} · ${fmtDate(b.booking_date)} ${fmtTime(b.slot_time)} · ${inr(b.price)} · ${esc(b.booking_code)}</p>
+      <p class="booking-meta">${esc(b.customer_name)} (${esc(b.customer_mobile)})${b.customer_is_new ? ' <span class="new-customer-badge">🆕 New customer</span>' : ''} · ${esc(bookingServiceNames(b))} · ${fmtDate(b.booking_date)} ${esc(bookingTimeRange(b))} · ${inr(b.price)} · ${esc(b.booking_code)}</p>
       ${b.status === 'cancelled' && cancelReasonLabel(b) ? `<p class="booking-meta cancel-reason">${esc(cancelReasonLabel(b))}</p>` : ''}
     </article>`).join('')
     : `<p style="color:var(--muted)">No bookings yet. Book a slot on the customer site to see it here.</p>`;
@@ -1594,7 +1643,7 @@ function openAdminStudio(studioId) {
     <h4 class="form-section">Bookings (${bookings.length}${adminData.bookings.length >= 500 ? ' in latest 500' : ''})</h4>
     ${bookings.length ? bookings.slice(0, 5).map(b => `
       <article class="booking-card ${esc(b.status)}">
-        <div class="booking-head"><strong>${esc(b.services ? b.services.name : 'Service')} · ${fmtTime(b.slot_time)}</strong>
+        <div class="booking-head"><strong>${esc(bookingServiceNames(b))} · ${esc(bookingTimeRange(b))}</strong>
         <span class="status ${esc(b.status)}">${esc(b.status)}</span></div>
         <p class="booking-meta">${fmtDate(b.booking_date)} · ${esc(b.customer_name)} (${esc(b.customer_mobile)}) · ${inr(b.price)} · ${esc(b.booking_code)}</p>
         ${b.status === 'cancelled' && cancelReasonLabel(b) ? `<p class="booking-meta cancel-reason">${esc(cancelReasonLabel(b))}</p>` : ''}
