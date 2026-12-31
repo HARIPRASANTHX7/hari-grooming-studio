@@ -1,7 +1,7 @@
-/* Hari Grooming partner app shell service worker.
+/* Mudizo Partner app shell service worker.
    Cache ONLY the static shell for fast/offline open.
    Live data (Supabase API/auth, any cross-origin) is never cached. */
-const CACHE = 'hg-partner-v9';
+const CACHE = 'hg-partner-v10';
 const SHELL = [
   './',
   './index.html',

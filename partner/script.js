@@ -1,7 +1,7 @@
 'use strict';
 /* =========================================================
-   HARI GROOMING STUDIO — PARTNER site (live Supabase backend)
-   Studio owners + Hari admin only. Login = Google (primary) or email magic link via
+   MUDIZO PARTNER — PARTNER site (live Supabase backend)
+   Studio owners + Mudizo admin only. Login = Google (primary) or email magic link via
    Supabase Auth (free plan sends a link, not a code; mobile OTP
    later — SMS costs money).
    Dashboard/admin read & write the real database; RLS in
@@ -20,7 +20,7 @@
 
 const IMG = (id, w = 900) => `https://images.unsplash.com/photo-${id}?q=80&w=${w}&auto=format&fit=crop`;
 const DEFAULT_PHOTO = IMG('1585747860715-2ba37e788b70');
-const MIGRATION_MSG = 'This feature needs the latest update — please ask Hari to run the upgrade, then try again.';
+const MIGRATION_MSG = 'This feature needs the latest update — please ask the Mudizo team to run the upgrade, then try again.';
 const NEW_STUDIO_COLS = ['pincode', 'maps_url', 'latitude', 'longitude', 'weekly_off'];
 const WEEKDAYS = ['monday', 'tuesday', 'wednesday', 'thursday', 'friday', 'saturday', 'sunday'];
 const CANCEL_REASONS = {
@@ -637,7 +637,7 @@ async function loadMyData() {
 async function loadAdminData() {
   adminData = null;
   if (!sb || !isAdmin()) return;
-  /* Admin RPCs return full details (incl. numbers) to Hari
+  /* Admin RPCs return full details (incl. numbers) to the admin
      only; direct table reads of phone/mobile are revoked.
      Fallback for pre-migration only. */
   const [studios, bookings] = await Promise.all([
@@ -872,9 +872,9 @@ async function submitPartnerForm(ev) {
     $('partnerForm').hidden = true;
     $('partnerSuccess').hidden = false;
     $('partnerSuccessText').textContent =
-      `Thanks ${values.owner_name}! "${values.name}" (${values.area}) has been submitted. Hari will review and approve it — then customers can book your studio.` +
+      `Thanks ${values.owner_name}! "${values.name}" (${values.area}) has been submitted. The Mudizo team will review and approve it — then customers can book your studio.` +
       photoNote +
-      (degraded ? ' Note: pincode / maps / location / weekly-off will save after Hari runs the latest update — you can re-add them in your dashboard then.' : '') +
+      (degraded ? ' Note: pincode / maps / location / weekly-off will save after the Mudizo team runs the latest update — you can re-add them in your dashboard then.' : '') +
       ((svcError || barberError)
         ? ' Please add your services/barbers from the dashboard so online booking can open.'
         : '');
@@ -882,7 +882,7 @@ async function submitPartnerForm(ev) {
     await loadMyData();
   } catch (e) {
     if (/studio_limit_reached/.test(String(e && e.message || ''))) {
-      toast('Maximum 3 studios per account. Contact Hari if you run more shops.');
+      toast('Maximum 3 studios per account. Contact the Mudizo team if you run more shops.');
     } else {
       toast('Could not submit — please try again.');
     }
@@ -1117,7 +1117,7 @@ async function addDashboardPhotos(studioId, input) {
   toast('Uploading photos…');
   const up = await uploadPhotos(files.slice(0, room));
   if (!up.urls.length) {
-    toast('Photos could not upload — please try again. (If this keeps happening, ask Hari to run the latest update.)');
+    toast('Photos could not upload — please try again. (If this keeps happening, ask the Mudizo team to run the latest update.)');
     return;
   }
   try {
@@ -1151,9 +1151,9 @@ async function saveStudioDetails(studioId, btn) {
     await loadMyData();
     renderDashboard();
     toast(degraded
-      ? 'Saved. Note: pincode / maps / location / weekly-off will save after Hari runs the latest update.'
+      ? 'Saved. Note: pincode / maps / location / weekly-off will save after the Mudizo team runs the latest update.'
       : ownerSkipped
-        ? 'Saved (owner name could not be changed here — ask Hari if it needs fixing).'
+        ? 'Saved (owner name could not be changed here — ask the Mudizo team if it needs fixing).'
         : 'Studio details saved');
   } catch (e) {
     toast('Could not save details — please try again.');
@@ -1209,7 +1209,7 @@ function openCancelModal(bookingId) {
     } catch (e) {
       const msg = String((e && e.message) || '');
       if (isMissingBackend(e)) toast(MIGRATION_MSG);
-      else if (/cancel_limit_reached/.test(msg)) toast('Daily cancel limit reached — max 3 cancellations per day. Please contact Hari if urgent.');
+      else if (/cancel_limit_reached/.test(msg)) toast('Daily cancel limit reached — max 3 cancellations per day. Please contact the Mudizo team if urgent.');
       else if (/booking_not_cancellable/.test(msg)) toast('This booking cannot be cancelled now (maybe already cancelled or past).');
       else if (/not_your_booking/.test(msg)) toast('This booking does not belong to your studio.');
       else if (/invalid_reason/.test(msg)) toast('Please pick a valid reason.');
@@ -1308,7 +1308,7 @@ function renderDashboard() {
     body.innerHTML = `
       <div class="empty"><div class="empty-ico">✂</div>
       <h3>No studio yet</h3>
-      <p>Register your studio and Hari will approve it before customers can book.</p>
+      <p>Register your studio and the Mudizo team will approve it before customers can book.</p>
       <button class="btn btn-gold" id="dashRegister">Register your studio</button></div>`
       + dangerZoneHtml();
     $('dashRegister').addEventListener('click', () => { showView('landing'); showAuth('register'); });
@@ -1335,10 +1335,10 @@ function renderDashboard() {
         <p class="${live && studio.is_open ? 'open-now' : 'closed-now'}">${live
           ? (studio.is_open ? 'Open — customers can book' : 'Closed by you — customers see "Closed"')
           : studio.status === 'pending'
-            ? 'Waiting for Hari to approve — not visible to customers yet'
+            ? 'Waiting for Mudizo approval — not visible to customers yet'
             : studio.status === 'suspended'
-              ? 'Suspended by admin — customers cannot book. Contact Hari for details.'
-              : 'Not approved — contact Hari for details'}</p>
+              ? 'Suspended by admin — customers cannot book. Contact the Mudizo team for details.'
+              : 'Not approved — contact the Mudizo team for details'}</p>
       </div>
       <div class="toggle-row">
         <span class="toggle-label" id="openToggleLabel-${studio.id}">${studio.is_open ? 'Studio open' : 'Studio closed'}</span>
@@ -1527,7 +1527,7 @@ async function removeRow(table, id, btn, msg) {
   renderDashboard();
 }
 
-/* ---------- Admin (Hari only) — app-style overview + tabs ----------
+/* ---------- Admin only — app-style overview + tabs ----------
    Reference style: Zomato Partner (stat cards, status chips,
    prominent pending approvals) + BookMyShow (ticket-style
    booking cards, date grouping). Shops, bookings and blocked

@@ -1,6 +1,6 @@
-# Hari Grooming Studio — Multi-Shop Booking Platform (Phase 1)
+# Mudizo — Multi-Shop Grooming Booking Platform
 
-Hari's grooming platform, split into **two separate sites** like Zomato and
+Mudizo (book your chair, no waiting) — Hari's grooming platform, split into **two separate sites** like Zomato and
 Zomato Partner:
 
 | Site | Folder | Who it's for |
@@ -20,7 +20,7 @@ The customer site's only mention of partners is one discreet footer link
 has no customer booking flow; its footer links back to `../customer/`.
 
 ## Customer site (`customer/`)
-- Header: logo + HARI GROOMING STUDIO; nav = **Studios, My Bookings** only
+- Header: logo + MUDIZO; nav = **Studios, My Bookings** only
 - Hero search + area chips; studio listing with rating/price/open-now
   filters and sorting (updates in place, page never jumps)
 - Studio detail: services, barbers, reviews, address, hours, WhatsApp/Directions
@@ -30,7 +30,7 @@ has no customer booking flow; its footer links back to `../customer/`.
 - My Bookings with cancel (frees the slot) and book again
 
 ## Partner site (`partner/`)
-- Branding: same logo + "HARI GROOMING STUDIO — PARTNER", gold header accent
+- Branding: same logo + "MUDIZO — PARTNER", gold header accent
 - Landing with tabs: **Partner login** (demo — any 10-digit mobile opens the
   demo partner dashboard) and **Register your studio** (owner, mobile,
   studio, area, address, starting price → pending admin approval)

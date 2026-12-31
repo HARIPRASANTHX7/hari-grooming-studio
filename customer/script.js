@@ -1,6 +1,6 @@
 'use strict';
 /* =========================================================
-   HARI GROOMING STUDIO — CUSTOMER site (live Supabase backend)
+   MUDIZO — CUSTOMER site (live Supabase backend)
    Customers only: discover studios (guest) + book slots after a
    small Google-login verification; the mobile number is saved
    once on the account and locked to it (change once / 30 days).
@@ -39,9 +39,9 @@
           </svg>
         </div>
         <img class="splash-logo" src="logo.svg" alt="" width="54" height="54">
-        <p class="splash-name">HARI <span>GROOMING STUDIO</span></p>
+        <p class="splash-name">MUDI<span>ZO</span></p>
         <div class="splash-rule"></div>
-        <p class="splash-tag">Find a studio. Book your chair.</p>
+        <p class="splash-tag">Book your chair, no waiting.</p>
       </div>
       <p class="splash-skip">Tap anywhere to skip</p>`;
     document.body.appendChild(el);
@@ -102,7 +102,7 @@ const svc = (id, price) => ({ id, price, ...SERVICE_CATALOG[id] });
 
 const DEMO_STUDIOS = [
   {
-    id: 'hari-flagship', name: 'Hari Grooming Studio', area: 'Race Course', city: 'Coimbatore',
+    id: 'hari-flagship', name: 'Race Course Grooming Co.', area: 'Race Course', city: 'Coimbatore',
     address: '45, Race Course Road, Near Brookefields Mall, Coimbatore 641018',
     rating: 4.9, reviews: 1284, distanceKm: 1.2,
     offer: '20% OFF first booking', openHour: 10, closeHour: 21, hoursLabel: '10 AM – 9 PM · All days',
@@ -112,7 +112,7 @@ const DEMO_STUDIOS = [
     about: 'Our flagship premium grooming lounge — precision cuts, classic hot-towel shaves and modern styling with old-school craftsmanship.',
     services: [svc('classic', 250), svc('premium', 450), svc('beard', 150), svc('combo', 350), svc('styling', 200), svc('massage', 300), svc('royal', 799)],
     barbers: [
-      { id: 'hari', name: 'Hari', role: 'Founder & Master Barber', exp: '12+ yrs', rating: 5.0, img: FACE(32) },
+      { id: 'hari', name: 'Arun', role: 'Founder & Master Barber', exp: '12+ yrs', rating: 5.0, img: FACE(32) },
       { id: 'rohan', name: 'Rohan', role: 'Senior Barber', exp: '9+ yrs', rating: 4.9, img: FACE(45) },
       { id: 'karan', name: 'Karan', role: 'Style Specialist', exp: '7+ yrs', rating: 4.8, img: FACE(12) }
     ],
