@@ -1,21 +1,21 @@
 'use strict';
 /* =========================================================
-   MUDIZO PARTNER — PARTNER site (live Supabase backend)
-   Studio owners + Mudizo admin only. Login = Google (primary) or email magic link via
-   Supabase Auth (free plan sends a link, not a code; mobile OTP
-   later — SMS costs money).
-   Dashboard/admin read & write the real database; RLS in
-   supabase/schema.sql decides who can see/change what.
-   Admin tab appears only when profiles.role = 'admin'.
+  MUDIZO PARTNER — PARTNER site (live Supabase backend)
+  Studio owners + Mudizo admin only. Login = Google (primary) or email magic link via
+  Supabase Auth (free plan sends a link, not a code; mobile OTP
+  later — SMS costs money).
+  Dashboard/admin read & write the real database; RLS in
+  supabase/schema.sql decides who can see/change what.
+  Admin tab appears only when profiles.role = 'admin'.
 
-   Upgrade round: full registration (photos, services, barbers,
-   timings, location), dashboard edit + photo manager, partner
-   booking cancel (max 3/day), account delete, Zomato-style admin.
-   New backend pieces (pincode/maps_url/lat/lng/weekly_off columns,
-   cancel/delete/admin RPCs, studio-photos bucket) come from a
-   migration that may not be run yet — every new feature degrades
-   with a friendly message instead of crashing, and registration /
-   dashboard save retry without the new columns so nothing breaks.
+  Upgrade round: full registration (photos, services, barbers,
+  timings, location), dashboard edit + photo manager, partner
+  booking cancel (max 3/day), account delete, Zomato-style admin.
+  New backend pieces (pincode/maps_url/lat/lng/weekly_off columns,
+  cancel/delete/admin RPCs, studio-photos bucket) come from a
+  migration that may not be run yet — every new feature degrades
+  with a friendly message instead of crashing, and registration /
+  dashboard save retry without the new columns so nothing breaks.
 ========================================================= */
 
 const IMG = (id, w = 900) => `https://images.unsplash.com/photo-${id}?q=80&w=${w}&auto=format&fit=crop`;
@@ -31,65 +31,65 @@ const CANCEL_REASONS = {
 };
 
 const sb = (window.HGP_SUPABASE && window.supabase)
-  ? window.supabase.createClient(window.HGP_SUPABASE.url, window.HGP_SUPABASE.publishableKey, {
-      auth: { detectSessionInUrl: true }   /* pick up the auth session from the redirect URL */
-    })
+ ? window.supabase.createClient(window.HGP_SUPABASE.url, window.HGP_SUPABASE.publishableKey, {
+  auth: { detectSessionInUrl: true } /* pick up the auth session from the redirect URL */
+  })
   : null;
 
-let currentUser = null;      // Supabase auth user
-let currentProfile = null;   // profiles row (role: customer|partner|admin)
+let currentUser = null; // Supabase auth user
+let currentProfile = null; // profiles row (role: customer|partner|admin)
 let loginEmailAddress = '';
-let myStudios = [];          // studios owned by currentUser
-let myServices = {};         // studio_id -> services[]
-let myBarbers = {};          // studio_id -> barbers[]
-let myBookings = [];         // bookings for own studios
-let adminData = null;        // {studios, pending, bookings, services, barbers} when admin
-let adminFilter = 'all';     // admin status chip
-let adminSearch = '';        // admin shop search text (kept across re-renders)
-let adminTab = 'shops';      // shops | bookings | feedback | blocked
+let myStudios = []; // studios owned by currentUser
+let myServices = {}; // studio_id -> services[]
+let myBarbers = {}; // studio_id -> barbers[]
+let myBookings = []; // bookings for own studios
+let adminData = null; // {studios, pending, bookings, services, barbers} when admin
+let adminFilter = 'all'; // admin status chip
+let adminSearch = ''; // admin shop search text (kept across re-renders)
+let adminTab = 'shops'; // shops | bookings | feedback | blocked
 let adminFeedbackFilter = 'all'; // all | new | seen | resolved
 let adminBookingFilter = 'today'; // today|upcoming|completed|cancelled|no_show|all
 let adminBookingSearch = ''; // admin booking search text
 let adminRefreshing = false; // auto-refresh guard
-let dataLoaded = false;      // true once loadMyData finished (skeleton until then)
-let regPhotos = [];          // [{file, url}] picked at registration, uploaded on submit
-let regLatLng = null;        // {lat, lng} from "use my current location"
-let partnerDayFilter = {};   // studio_id -> today|tomorrow|upcoming|past
-let myHolidays = [];         // studio_holidays rows for own studios
-let myReviews = [];          // reviews for own studios (reply)
+let dataLoaded = false; // true once loadMyData finished (skeleton until then)
+let regPhotos = []; // [{file, url}] picked at registration, uploaded on submit
+let regLatLng = null; // {lat, lng} from "use my current location"
+let partnerDayFilter = {}; // studio_id -> today|tomorrow|upcoming|past
+let myHolidays = []; // studio_holidays rows for own studios
+let myReviews = []; // reviews for own studios (reply)
 let partnerBarberFilter = {}; // studio_id -> barber name|'all'
-let knownBookingIds = null;  // for new-booking alert (null = first load)
+let knownBookingIds = null; // for new-booking alert (null = first load)
 let newBookingBadge = 0;
-let adminReportDate = null;  // IST date string
-let adminReport = null;      // admin_daily_report jsonb
-let adminTopStudios = null;  // admin_top_studios rows
+let adminReportDate = null; // IST date string
+let adminReport = null; // admin_daily_report jsonb
+let adminTopStudios = null; // admin_top_studios rows
 let adminReportMissing = false;
 
 /* ---------- Utils ---------- */
 const $ = (id) => document.getElementById(id);
-const esc = (s) => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
-const safeImg = (u, fb) => { try { const x = new URL(String(u || '')); return x.protocol === 'https:' ? x.href : fb; } catch (e) { return fb; } };
-const safeHttps = (u) => { try { const x = new URL(String(u || '')); return x.protocol === 'https:' ? x.href : ''; } catch (e) { return ''; } };
+const esc = (s) => String(s?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+const safeImg = (u, fb) => { try { const x = new URL(String(u || '')); return x.protocol === 'https:'? x.href : fb; } catch (e) { return fb; } };
+const safeHttps = (u) => { try { const x = new URL(String(u || '')); return x.protocol === 'https:'? x.href : ''; } catch (e) { return ''; } };
 const inr = (n) => '₹' + Number(n || 0).toLocaleString('en-IN');
 const reducedMotion = () => window.matchMedia('(prefers-reduced-motion: reduce)').matches;
-const isAdmin = () => !!(currentProfile && currentProfile.role === 'admin');
+const isAdmin = () =>!!(currentProfile && currentProfile.role === 'admin');
 const digits10 = (s) => String(s || '').replace(/\D/g, '').replace(/^91(?=\d{10}$)/, '').slice(-10);
-const cap = (s) => s ? s.charAt(0).toUpperCase() + s.slice(1) : '';
+const cap = (s) => s? s.charAt(0).toUpperCase() + s.slice(1) : '';
 /* In-app only contact: free text must not carry a phone number,
-   WhatsApp/social link or email (server blocks it too). */
-const hasContactInfo = (t) => !!t && (
+  WhatsApp/social link or email (server blocks it too). */
+const hasContactInfo = (t) =>!!t && (
   /(wa\.me|whatsapp\.com|api\.whatsapp|tel:|t\.me\/|instagram\.com|facebook\.com)/i.test(t)
   || /[A-Za-z0-9._%+-]+@[A-Za-z0-9.-]+\.[A-Za-z]{2,}/.test(t)
   || /(^|[^0-9])(\+?91[\s.\-]?)?[6-9]([\s.\-]?[0-9]){9}([^0-9]|$)/.test(t));
 const CONTACT_MSG = 'Please do not add phone numbers or contact links — all communication stays inside the app.';
 /* RPC booking rows are flat; map to the nested shape the cards
-   already use. Partner rows never contain a mobile number. */
+  already use. Partner rows never contain a mobile number. */
 function mapBookingRow(r) {
   return {
-    ...r,
-    services: r.service_name ? { name: r.service_name } : (r.services || null),
-    barbers: r.barber_name ? { name: r.barber_name } : (r.barbers || null),
-    studios: r.studio_name ? { name: r.studio_name, area: r.studio_area || '' } : (r.studios || null)
+ ...r,
+  services: r.service_name? { name: r.service_name } : (r.services || null),
+  barbers: r.barber_name? { name: r.barber_name } : (r.barbers || null),
+  studios: r.studio_name? { name: r.studio_name, area: r.studio_area || '' } : (r.studios || null)
   };
 }
 function fmtTime(t) {
@@ -103,23 +103,23 @@ function fmtDate(ds) {
   return new Date(ds + 'T00:00:00').toLocaleDateString('en-IN', { weekday: 'short', day: 'numeric', month: 'short', year: 'numeric' });
 }
 /* Multi-service booking display: names snapshot + total duration
-   + end time. Falls back to the primary service for bookings
-   made before the multi-service migration. */
+  + end time. Falls back to the primary service for bookings
+  made before the multi-service migration. */
 function bookingServiceNames(b) {
   if (b._services && b._services.length)
-    return b._services.map(x => x.service_name).join(' + ');
-  return b.service_names || (b.services ? b.services.name : 'Service');
+  return b._services.map(x => x.service_name).join(' + ');
+  return b.service_names || (b.services? b.services.name : 'Service');
 }
 function bookingDuration(b) {
   if (b.total_duration_min) return Number(b.total_duration_min);
   if (b._services && b._services.length)
-    return b._services.reduce((sum, x) => sum + (Number(x.duration_min) || 0), 0);
+  return b._services.reduce((sum, x) => sum + (Number(x.duration_min) || 0), 0);
   const pools = [
-    ...Object.values(myServices || {}).flat(),
-    ...Object.values((adminData && adminData.services) || {}).flat()
+ ...Object.values(myServices || {}).flat(),
+ ...Object.values((adminData && adminData.services) || {}).flat()
   ];
   const svc = pools.find(x => x.id === b.service_id);
-  return svc ? Number(svc.duration_min) || 30 : 30;
+  return svc? Number(svc.duration_min) || 30 : 30;
 }
 function bookingTimeRange(b) {
   if (!b.slot_time) return '';
@@ -131,22 +131,22 @@ function bookingTimeRange(b) {
 function bookingServicesDetailHtml(b) {
   if (!b._services || b._services.length < 2) return '';
   return `<p class="booking-services-detail">${b._services.map(x =>
-    `• ${esc(x.service_name)} — ${Number(x.duration_min) || 0} mins · ${inr(x.price)}`
+  `• ${esc(x.service_name)} — ${Number(x.duration_min) || 0} mins · ${inr(x.price)}`
   ).join('<br>')}</p>`;
 }
 /* Attach booking_services snapshots to booking rows. Missing
-   table (migration not run) is fine — display falls back. */
+  table (migration not run) is fine — display falls back. */
 async function attachBookingServices(rows) {
-  if (!sb || !rows || !rows.length) return rows;
+  if (!sb ||!rows ||!rows.length) return rows;
   try {
-    const { data, error } = await sb.from('booking_services')
-      .select('booking_id, service_name, price, duration_min, sort_order')
-      .in('booking_id', rows.map(r => r.id))
-      .order('sort_order');
-    if (error || !data) return rows;
-    const byBooking = {};
-    data.forEach(x => { (byBooking[x.booking_id] = byBooking[x.booking_id] || []).push(x); });
-    rows.forEach(r => { r._services = byBooking[r.id] || null; });
+  const { data, error } = await sb.from('booking_services')
+ .select('booking_id, service_name, price, duration_min, sort_order')
+ .in('booking_id', rows.map(r => r.id))
+ .order('sort_order');
+  if (error ||!data) return rows;
+  const byBooking = {};
+  data.forEach(x => { (byBooking[x.booking_id] = byBooking[x.booking_id] || []).push(x); });
+  rows.forEach(r => { r._services = byBooking[r.id] || null; });
   } catch (e) { /* pre-migration: names snapshot still shows */ }
   return rows;
 }
@@ -158,15 +158,15 @@ function localToday() {
 /* IST calendar date (YYYY-MM-DD) for a timestamp — cancel limit is per IST day. */
 function istDateStr(when) {
   try {
-    return new Date(when).toLocaleDateString('en-CA', { timeZone: 'Asia/Kolkata' });
+  return new Date(when).toLocaleDateString('en-CA', { timeZone: 'Asia/Kolkata' });
   } catch (e) { return localToday(); }
 }
 function hoursLabel(open, close, weeklyOff) {
   const base = `${fmtTime(open)} – ${fmtTime(close)}`;
-  return (weeklyOff ? `${base} · ${cap(weeklyOff)} off` : `${base} · All days`).slice(0, 60);
+  return (weeklyOff? `${base} · ${cap(weeklyOff)} off` : `${base} · All days`).slice(0, 60);
 }
 function studioStatus(s) {
-  if (s.status === 'approved') return { label: s.is_open ? 'Live' : 'Closed by you', cls: s.is_open ? 'live' : 'cancelled' };
+  if (s.status === 'approved') return { label: s.is_open? 'Live' : 'Closed by you', cls: s.is_open? 'live' : 'cancelled' };
   if (s.status === 'pending') return { label: 'Pending approval', cls: 'pending' };
   if (s.status === 'suspended') return { label: 'Suspended', cls: 'suspended' };
   return { label: 'Rejected', cls: 'cancelled' };
@@ -186,41 +186,41 @@ function isMissingBackend(error) {
   const code = String(error.code || '');
   const msg = String(error.message || '');
   return ['PGRST202', 'PGRST204', '42883', '42703'].includes(code)
-    || /does not exist|schema cache|could not find.*(function|column)|function .* not found/i.test(msg);
+  || /does not exist|schema cache|could not find.*(function|column)|function.* not found/i.test(msg);
 }
 function stripNewCols(obj) {
-  const out = { ...obj };
+  const out = {...obj };
   NEW_STUDIO_COLS.forEach(k => { delete out[k]; });
   return out;
 }
 /* Insert a studio; pre-migration the new columns do not exist yet,
-   so retry once with only the old columns — registration never breaks. */
+  so retry once with only the old columns — registration never breaks. */
 async function insertStudio(payload) {
   let res = await sb.from('studios').insert(payload).select('id, name, area, status').single();
   if (res.error && isMissingBackend(res.error)) {
-    res = await sb.from('studios').insert(stripNewCols(payload)).select('id, name, area, status').single();
-    if (!res.error) return { studio: res.data, degraded: true };
+  res = await sb.from('studios').insert(stripNewCols(payload)).select('id, name, area, status').single();
+  if (!res.error) return { studio: res.data, degraded: true };
   }
   if (res.error) throw res.error;
   return { studio: res.data, degraded: false };
 }
 /* Same idea for dashboard edit save. Also: owner_name may not be in
-   the column-level UPDATE grant yet — retry without it and say so. */
+  the column-level UPDATE grant yet — retry without it and say so. */
 async function updateStudio(studioId, patch) {
-  let current = { ...patch };
+  let current = {...patch };
   let degraded = false;
   let ownerSkipped = false;
   for (let attempt = 0; attempt < 3; attempt++) {
-    const { error } = await sb.from('studios').update(current).eq('id', studioId);
-    if (!error) return { degraded, ownerSkipped };
-    if (isMissingBackend(error) && NEW_STUDIO_COLS.some(k => k in current)) {
-      current = stripNewCols(current); degraded = true; continue;
-    }
-    if (/permission|denied|42501/i.test(String(error.message || '') + (error.code || ''))
-        && 'owner_name' in current) {
-      delete current.owner_name; ownerSkipped = true; continue;
-    }
-    throw error;
+  const { error } = await sb.from('studios').update(current).eq('id', studioId);
+  if (!error) return { degraded, ownerSkipped };
+  if (isMissingBackend(error) && NEW_STUDIO_COLS.some(k => k in current)) {
+  current = stripNewCols(current); degraded = true; continue;
+  }
+  if (/permission|denied|42501/i.test(String(error.message || '') + (error.code || ''))
+  && 'owner_name' in current) {
+  delete current.owner_name; ownerSkipped = true; continue;
+  }
+  throw error;
   }
   throw new Error('update_failed');
 }
@@ -230,13 +230,13 @@ function openModal(html, wide) {
   closeModal();
   const root = $('modalRoot');
   root.innerHTML = `<div class="modal-backdrop" id="modalBackdrop">
-    <div class="modal-card${wide ? ' wide' : ''}" role="dialog" aria-modal="true">${html}</div></div>`;
+  <div class="modal-card${wide? ' wide' : ''}" role="dialog" aria-modal="true">${html}</div></div>`;
   document.body.classList.add('modal-open');
   $('modalBackdrop').addEventListener('click', (ev) => {
-    if (ev.target.id === 'modalBackdrop') closeModal();
+  if (ev.target.id === 'modalBackdrop') closeModal();
   });
   root.querySelectorAll('[data-close-modal]').forEach(b =>
-    b.addEventListener('click', closeModal));
+  b.addEventListener('click', closeModal));
   const first = root.querySelector('input,select,textarea,button:not([data-close-modal])');
   if (first) first.focus();
 }
@@ -249,28 +249,28 @@ document.addEventListener('keydown', (ev) => { if (ev.key === 'Escape') closeMod
 /* ---------- Photos: compress in browser, upload to studio-photos ---------- */
 async function compressImage(file) {
   try {
-    let bitmap;
-    if (window.createImageBitmap) {
-      bitmap = await createImageBitmap(file);
-    } else {
-      bitmap = await new Promise((resolve, reject) => {
-        const img = new Image();
-        const url = URL.createObjectURL(file);
-        img.onload = () => { URL.revokeObjectURL(url); resolve(img); };
-        img.onerror = reject;
-        img.src = url;
-      });
-    }
-    const scale = Math.min(1, 1280 / Math.max(bitmap.width, bitmap.height));
-    const canvas = document.createElement('canvas');
-    canvas.width = Math.max(1, Math.round(bitmap.width * scale));
-    canvas.height = Math.max(1, Math.round(bitmap.height * scale));
-    canvas.getContext('2d').drawImage(bitmap, 0, 0, canvas.width, canvas.height);
-    if (bitmap.close) bitmap.close();
-    const blob = await new Promise(res => canvas.toBlob(res, 'image/jpeg', 0.82));
-    return blob || file;
+  let bitmap;
+  if (window.createImageBitmap) {
+  bitmap = await createImageBitmap(file);
+  } else {
+  bitmap = await new Promise((resolve, reject) => {
+  const img = new Image();
+  const url = URL.createObjectURL(file);
+  img.onload = () => { URL.revokeObjectURL(url); resolve(img); };
+  img.onerror = reject;
+  img.src = url;
+  });
+  }
+  const scale = Math.min(1, 1280 / Math.max(bitmap.width, bitmap.height));
+  const canvas = document.createElement('canvas');
+  canvas.width = Math.max(1, Math.round(bitmap.width * scale));
+  canvas.height = Math.max(1, Math.round(bitmap.height * scale));
+  canvas.getContext('2d').drawImage(bitmap, 0, 0, canvas.width, canvas.height);
+  if (bitmap.close) bitmap.close();
+  const blob = await new Promise(res => canvas.toBlob(res, 'image/jpeg', 0.82));
+  return blob || file;
   } catch (e) {
-    return file;   /* compression is best-effort; upload the original */
+  return file; /* compression is best-effort; upload the original */
   }
 }
 /* Upload path MUST be <auth.uid()>/<filename> (storage policy). */
@@ -278,16 +278,16 @@ async function uploadPhotos(files) {
   const urls = [];
   let failed = 0;
   for (const file of files) {
-    try {
-      const blob = await compressImage(file);
-      const name = `${Date.now()}-${Math.random().toString(36).slice(2, 9)}.jpg`;
-      const path = `${currentUser.id}/${name}`;
-      const { error } = await sb.storage.from('studio-photos')
-        .upload(path, blob, { contentType: 'image/jpeg' });
-      if (error) throw error;
-      const { data } = sb.storage.from('studio-photos').getPublicUrl(path);
-      if (data && data.publicUrl) urls.push(data.publicUrl); else failed++;
-    } catch (e) { failed++; }
+  try {
+  const blob = await compressImage(file);
+  const name = `${Date.now()}-${Math.random().toString(36).slice(2, 9)}.jpg`;
+  const path = `${currentUser.id}/${name}`;
+  const { error } = await sb.storage.from('studio-photos')
+ .upload(path, blob, { contentType: 'image/jpeg' });
+  if (error) throw error;
+  const { data } = sb.storage.from('studio-photos').getPublicUrl(path);
+  if (data && data.publicUrl) urls.push(data.publicUrl); else failed++;
+  } catch (e) { failed++; }
   }
   return { urls, failed };
 }
@@ -295,31 +295,31 @@ async function uploadPhotos(files) {
 /* ---------- "Use my current location" ---------- */
 function useMyLocation(btn, statusEl, onDone) {
   if (!navigator.geolocation) {
-    statusEl.textContent = 'Location is not available on this device — you can skip it.';
-    return;
+  statusEl.textContent = 'Location is not available on this device — you can skip it.';
+  return;
   }
   const done = busy(btn, 'Finding location…');
   navigator.geolocation.getCurrentPosition(
-    (pos) => {
-      done();
-      const lat = Number(pos.coords.latitude.toFixed(6));
-      const lng = Number(pos.coords.longitude.toFixed(6));
-      statusEl.textContent = `✓ Location saved (${lat}, ${lng})`;
-      onDone(lat, lng);
-    },
-    () => {
-      done();
-      statusEl.textContent = 'Location permission denied — no problem, you can skip it or allow location and try again.';
-    },
-    { timeout: 12000, maximumAge: 60000 }
+  (pos) => {
+  done();
+  const lat = Number(pos.coords.latitude.toFixed(6));
+  const lng = Number(pos.coords.longitude.toFixed(6));
+  statusEl.textContent = `✓ Location saved (${lat}, ${lng})`;
+  onDone(lat, lng);
+  },
+  () => {
+  done();
+  statusEl.textContent = 'Location permission denied — no problem, you can skip it or allow location and try again.';
+  },
+  { timeout: 12000, maximumAge: 60000 }
   );
 }
 
 /* ---------- Shared studio field validation ----------
-   values keys: name, owner_name, area, city, address, pincode,
-   phone (10 digits), whatsapp (10 digits), about, maps_url,
-   open_time, close_time, weekly_off, latitude, longitude (strings).
-   Returns {field: message} — empty object means valid. */
+  values keys: name, owner_name, area, city, address, pincode,
+  phone (10 digits), whatsapp (10 digits), about, maps_url,
+  open_time, close_time, weekly_off, latitude, longitude (strings).
+  Returns {field: message} — empty object means valid. */
 function validateStudio(v, opts = {}) {
   const e = {};
   if (!(v.name.length >= 3 && v.name.length <= 80)) e.name = 'Enter studio name (max 80 letters)';
@@ -328,75 +328,75 @@ function validateStudio(v, opts = {}) {
   if (!(v.city.length >= 2 && v.city.length <= 60)) e.city = 'Enter city';
   if (!(v.address.length >= 10 && v.address.length <= 200)) e.address = 'Enter the address (max 200 letters)';
   if (opts.requirePincode || v.pincode) {
-    if (!/^[1-9]\d{5}$/.test(v.pincode)) e.pincode = 'Enter a valid 6-digit pincode';
+  if (!/^[1-9]\d{5}$/.test(v.pincode)) e.pincode = 'Enter a valid 6-digit pincode';
   }
   if (!/^[6-9]\d{9}$/.test(v.phone)) e.phone = 'Enter a valid 10-digit mobile';
   if (!/^[6-9]\d{9}$/.test(v.whatsapp)) e.whatsapp = 'Enter a valid 10-digit WhatsApp number';
   if (v.about.length > 500) e.about = 'About must be within 500 letters';
   if (hasContactInfo([v.name, v.about, v.address, v.offer_text || ''].join(' ')))
-    e.about = 'Do not add phone numbers or contact links — customers contact you only through the app.';
-  if (v.maps_url && !safeHttps(v.maps_url)) e.maps_url = 'Paste a valid https:// Google Maps link';
+  e.about = 'Do not add phone numbers or contact links — customers contact you only through the app.';
+  if (v.maps_url &&!safeHttps(v.maps_url)) e.maps_url = 'Paste a valid https:// Google Maps link';
   if (!v.open_time) e.open_time = 'Pick opening time';
   if (!v.close_time) e.close_time = 'Pick closing time';
   if (v.open_time && v.close_time && v.close_time <= v.open_time) {
-    e.close_time = 'Closing time must be after opening time';
+  e.close_time = 'Closing time must be after opening time';
   }
-  if (v.weekly_off && !WEEKDAYS.includes(v.weekly_off)) e.weekly_off = 'Pick a valid day';
-  if (v.latitude !== '' && v.latitude != null) {
-    const lat = Number(v.latitude);
-    if (!Number.isFinite(lat) || lat < -90 || lat > 90) e.latitude = 'Latitude looks wrong';
+  if (v.weekly_off &&!WEEKDAYS.includes(v.weekly_off)) e.weekly_off = 'Pick a valid day';
+  if (v.latitude!== '' && v.latitude!= null) {
+  const lat = Number(v.latitude);
+  if (!Number.isFinite(lat) || lat < -90 || lat > 90) e.latitude = 'Latitude looks wrong';
   }
-  if (v.longitude !== '' && v.longitude != null) {
-    const lng = Number(v.longitude);
-    if (!Number.isFinite(lng) || lng < -180 || lng > 180) e.longitude = 'Longitude looks wrong';
+  if (v.longitude!== '' && v.longitude!= null) {
+  const lng = Number(v.longitude);
+  if (!Number.isFinite(lng) || lng < -180 || lng > 180) e.longitude = 'Longitude looks wrong';
   }
   return e;
 }
 /* Turn validated values into a studios row/patch. */
 function studioPatch(v) {
   return {
-    name: v.name,
-    owner_name: v.owner_name,
-    area: v.area.split(',')[0].trim(),
-    city: v.city,
-    address: v.address,
-    pincode: v.pincode || null,
-    phone: '+91 ' + v.phone,
-    whatsapp: '+91 ' + v.whatsapp,
-    about: v.about || null,
-    maps_url: v.maps_url || null,
-    latitude: v.latitude === '' || v.latitude == null ? null : Number(v.latitude),
-    longitude: v.longitude === '' || v.longitude == null ? null : Number(v.longitude),
-    open_time: v.open_time,
-    close_time: v.close_time,
-    weekly_off: v.weekly_off || null,
-    hours_label: hoursLabel(v.open_time, v.close_time, v.weekly_off)
+  name: v.name,
+  owner_name: v.owner_name,
+  area: v.area.split(',')[0].trim(),
+  city: v.city,
+  address: v.address,
+  pincode: v.pincode || null,
+  phone: '+91 ' + v.phone,
+  whatsapp: '+91 ' + v.whatsapp,
+  about: v.about || null,
+  maps_url: v.maps_url || null,
+  latitude: v.latitude === '' || v.latitude == null? null : Number(v.latitude),
+  longitude: v.longitude === '' || v.longitude == null? null : Number(v.longitude),
+  open_time: v.open_time,
+  close_time: v.close_time,
+  weekly_off: v.weekly_off || null,
+  hours_label: hoursLabel(v.open_time, v.close_time, v.weekly_off)
   };
 }
 function weeklyOffOptions(selected) {
   return `<option value="">No weekly off (open all days)</option>` +
-    WEEKDAYS.map(d => `<option value="${d}"${d === selected ? ' selected' : ''}>${cap(d)}</option>`).join('');
+  WEEKDAYS.map(d => `<option value="${d}"${d === selected? ' selected' : ''}>${cap(d)}</option>`).join('');
 }
 
 /* ---------- Smoothness helpers (round 2) ----------
-   Scroll reveal: panels/cards fade up gently as they enter the
-   viewport. Only added by JS when IntersectionObserver exists and
-   motion is allowed, so content is never hidden without JS. */
+  Scroll reveal: panels/cards fade up gently as they enter the
+  viewport. Only added by JS when IntersectionObserver exists and
+  motion is allowed, so content is never hidden without JS. */
 let revealObserver = null;
 function watchReveal(root = document) {
-  if (reducedMotion() || !('IntersectionObserver' in window)) return;
+  if (reducedMotion() ||!('IntersectionObserver' in window)) return;
   if (!revealObserver) {
-    revealObserver = new IntersectionObserver((entries) => {
-      entries.forEach(e => {
-        if (e.isIntersecting) { e.target.classList.add('is-in'); revealObserver.unobserve(e.target); }
-      });
-    }, { threshold: 0.06, rootMargin: '0px 0px 48px 0px' });
+  revealObserver = new IntersectionObserver((entries) => {
+  entries.forEach(e => {
+  if (e.isIntersecting) { e.target.classList.add('is-in'); revealObserver.unobserve(e.target); }
+  });
+  }, { threshold: 0.06, rootMargin: '0px 0px 48px 0px' });
   }
   root.querySelectorAll('.panel,.booking-card,.app-card,.admin-stat,.empty,.step').forEach((el, i) => {
-    if (el.classList.contains('reveal')) return;
-    el.classList.add('reveal');
-    el.style.setProperty('--reveal-delay', Math.min((i % 4) * 45, 135) + 'ms');
-    revealObserver.observe(el);
+  if (el.classList.contains('reveal')) return;
+  el.classList.add('reveal');
+  el.style.setProperty('--reveal-delay', Math.min((i % 4) * 45, 135) + 'ms');
+  revealObserver.observe(el);
   });
 }
 function watchHeaderShadow() {
@@ -409,7 +409,7 @@ function watchHeaderShadow() {
 
 function busy(btn, label) {
   if (!btn) return () => {};
-  const old = btn.innerHTML;   /* keep icons (e.g. Google "G") intact */
+  const old = btn.innerHTML; /* keep icons (e.g. Google "G") intact */
   btn.disabled = true;
   btn.textContent = label;
   return () => { btn.disabled = false; btn.innerHTML = old; };
@@ -418,71 +418,71 @@ function busy(btn, label) {
 /* ---------- View switching (in place, animated, no scroll jumping) ---------- */
 const VIEWS = ['landing', 'dashboard', 'admin'];
 function showView(name) {
-  if ((name === 'dashboard' || name === 'admin') && !currentUser) {
-    toast('Please login first');
-    name = 'landing';
+  if ((name === 'dashboard' || name === 'admin') &&!currentUser) {
+  toast('Please login first');
+  name = 'landing';
   }
-  if (name === 'admin' && currentUser && !isAdmin()) {
-    toast('Admin access only');
-    name = 'dashboard';
+  if (name === 'admin' && currentUser &&!isAdmin()) {
+  toast('Admin access only');
+  name = 'dashboard';
   }
   VIEWS.forEach(v => $('view-' + v).classList.toggle('is-active', v === name));
   document.querySelectorAll('.nav-link[data-nav]').forEach(b =>
-    b.classList.toggle('is-active', b.dataset.nav === name));
+  b.classList.toggle('is-active', b.dataset.nav === name));
   $('mobileNav').hidden = true;
   $('hamburger').setAttribute('aria-expanded', 'false');
-  if (window.scrollY > 10) window.scrollTo({ top: 0, behavior: reducedMotion() ? 'auto' : 'smooth' });
+  if (window.scrollY > 10) window.scrollTo({ top: 0, behavior: reducedMotion()? 'auto' : 'smooth' });
   if (name === 'dashboard') renderDashboard();
   if (name === 'admin') renderAdmin();
   refreshChrome();
 }
 function refreshChrome() {
-  const loggedIn = !!currentUser;
-  $('partnerNav').hidden = !loggedIn;
-  $('hamburger').hidden = !loggedIn;
-  document.querySelectorAll('.admin-only').forEach(el => { el.hidden = !isAdmin(); });
-  const pending = adminData ? adminData.pending.length : 0;
+  const loggedIn =!!currentUser;
+  $('partnerNav').hidden =!loggedIn;
+  $('hamburger').hidden =!loggedIn;
+  document.querySelectorAll('.admin-only').forEach(el => { el.hidden =!isAdmin(); });
+  const pending = adminData? adminData.pending.length : 0;
   $('pendingCount').hidden = pending === 0;
   $('pendingCount').textContent = pending;
 }
 
 /* ---------- Auth: Google first, email magic link as fallback ----------
-   Google = one tap, no email rate limit. Email fallback: Supabase
-   Free plan cannot edit email templates and the default email
-   contains only a sign-in LINK (no 6-digit code), so that login
-   is: enter email -> click the link in the email -> back here.
-   Both return to this page; supabase-js reads the session from
-   the redirect URL (detectSessionInUrl). */
+  Google = one tap, no email rate limit. Email fallback: Supabase
+  Free plan cannot edit email templates and the default email
+  contains only a sign-in LINK (no 6-digit code), so that login
+  is: enter email -> click the link in the email -> back here.
+  Both return to this page; supabase-js reads the session from
+  the redirect URL (detectSessionInUrl). */
 function showAuth(which) {
   $('tabLogin').classList.toggle('is-active', which === 'login');
   $('tabRegister').classList.toggle('is-active', which === 'register');
   $('tabLogin').setAttribute('aria-selected', String(which === 'login'));
   $('tabRegister').setAttribute('aria-selected', String(which === 'register'));
-  $('loginForm').hidden = which !== 'login';
-  $('partnerForm').hidden = which !== 'register';
+  $('loginForm').hidden = which!== 'login';
+  $('partnerForm').hidden = which!== 'register';
   $('partnerSuccess').hidden = true;
 }
 function showLoginStep(step) {
-  $('loginStepEmail').hidden = step !== 'email';
-  $('loginStepCheck').hidden = step !== 'check';
+  $('loginStepEmail').hidden = step!== 'email';
+  $('loginStepCheck').hidden = step!== 'check';
   const panel = $('loginForm');
   panel.classList.remove('enter-next', 'enter-prev');
-  void panel.offsetWidth;   /* restart the slide animation in place */
-  panel.classList.add(step === 'check' ? 'enter-next' : 'enter-prev');
+  void panel.offsetWidth; /* restart the slide animation in place */
+  panel.classList.add(step === 'check'? 'enter-next' : 'enter-prev');
 }
 
 async function sendLoginLink(email) {
   /* Never hang silently: if the auth API does not answer in 15s,
-     surface a clear error instead of a frozen form. */
+  surface a clear error instead of a frozen form. */
   const request = sb.auth.signInWithOtp({
-    email,
-    options: {
-      shouldCreateUser: true,
-      emailRedirectTo: window.location.origin + window.location.pathname
-    }
+  email,
+  options: {
+  shouldCreateUser: true,
+  emailRedirectTo: window.location.origin + window.location.pathname
+  }
   });
   const timeout = new Promise((_, reject) =>
-    setTimeout(() => reject(new Error('login_timeout')), 15000));
+  setTimeout(() => reject(new Error('login_timeout')), 15000));
   const { error } = await Promise.race([request, timeout]);
   if (error) throw error;
 }
@@ -490,10 +490,10 @@ async function sendLoginLink(email) {
 function friendlyAuthError(e, action) {
   const msg = (e && e.message) || '';
   if (/rate|limit|too many/i.test(msg)) {
-    return 'Email limit reached for now — an earlier login link in your inbox (check spam) may still work. Please wait a while before requesting another.';
+  return 'Email limit reached for now — an earlier login link in your inbox (check spam) may still work. Please wait a while before requesting another.';
   }
   if (/invalid.*email|email.*invalid/i.test(msg)) {
-    return 'That email address does not look valid — please check it.';
+  return 'That email address does not look valid — please check it.';
   }
   return `Could not ${action} the login link. Please try again.`;
 }
@@ -501,10 +501,10 @@ function friendlyAuthError(e, action) {
 async function loginWithGoogle() {
   const btn = $('googleLoginBtn');
   if (!sb) {
-    const message = 'Login service could not load — please refresh the page.';
-    $('loginErr').textContent = message;
-    toast(message);
-    return;
+  const message = 'Login service could not load — please refresh the page.';
+  $('loginErr').textContent = message;
+  toast(message);
+  return;
   }
   if (btn.disabled) return;
   $('loginErr').textContent = '';
@@ -514,42 +514,42 @@ async function loginWithGoogle() {
   const done = busy(btn, 'Opening Google…');
   let leaving = false;
   try {
-    /* On success the browser leaves for Google, so this promise
-       may never settle here — the timeout only guards against a
-       silent hang, it must not re-enable a redirect in progress
-       for a few seconds. */
-    const request = sb.auth.signInWithOAuth({
-      provider: 'google',
-      options: { redirectTo: window.location.origin + window.location.pathname }
-    });
-    const timeout = new Promise((_, reject) =>
-      setTimeout(() => reject(new Error('login_timeout')), 15000));
-    const { error } = await Promise.race([request, timeout]);
-    if (error) throw error;
-    leaving = true;   /* redirecting to Google — stay disabled */
+  /* On success the browser leaves for Google, so this promise
+  may never settle here — the timeout only guards against a
+  silent hang, it must not re-enable a redirect in progress
+  for a few seconds. */
+  const request = sb.auth.signInWithOAuth({
+  provider: 'google',
+  options: { redirectTo: window.location.origin + window.location.pathname }
+  });
+  const timeout = new Promise((_, reject) =>
+  setTimeout(() => reject(new Error('login_timeout')), 15000));
+  const { error } = await Promise.race([request, timeout]);
+  if (error) throw error;
+  leaving = true; /* redirecting to Google — stay disabled */
   } catch (e) {
-    status.hidden = true;
-    const msg = (e && e.message) || '';
-    const message = /login_timeout/.test(msg)
-      ? 'No response from the login service — check your internet and try again.'
-      : /provider|not enabled|unsupported|disabled/i.test(msg)
-        ? 'Google login is not available yet — please use the email login link below.'
-        : 'Could not open Google login. Please try again, or use the email login link below.';
-    $('loginErr').textContent = message;
-    toast(message);
+  status.hidden = true;
+  const msg = (e && e.message) || '';
+  const message = /login_timeout/.test(msg)
+ ? 'No response from the login service — check your internet and try again.'
+  : /provider|not enabled|unsupported|disabled/i.test(msg)
+ ? 'Google login is not available yet — please use the email login link below.'
+  : 'Could not open Google login. Please try again, or use the email login link below.';
+  $('loginErr').textContent = message;
+  toast(message);
   } finally {
-    if (!leaving) done();
+  if (!leaving) done();
   }
 }
 
 async function submitLogin(ev) {
   ev.preventDefault();
   if (!sb) { toast('Backend not connected — check config'); return; }
-  if (!$('loginStepCheck').hidden) return;   /* step 2 has nothing to submit */
+  if (!$('loginStepCheck').hidden) return; /* step 2 has nothing to submit */
   const email = $('loginEmail').value.trim().toLowerCase();
   if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) {
-    $('loginErr').textContent = 'Enter a valid email address';
-    return;
+  $('loginErr').textContent = 'Enter a valid email address';
+  return;
   }
   $('loginErr').textContent = '';
   const status = $('loginStatus');
@@ -557,20 +557,20 @@ async function submitLogin(ev) {
   status.textContent = 'Sending login link to ' + email + '…';
   const done = busy($('sendLinkBtn'), 'Sending link…');
   try {
-    await sendLoginLink(email);
-    status.hidden = true;
-    loginEmailAddress = email;
-    $('loginSentTo').textContent =
-      `We sent a login link to ${email}. Click it to sign in.`;
-    $('checkErr').textContent = '';
-    showLoginStep('check');
+  await sendLoginLink(email);
+  status.hidden = true;
+  loginEmailAddress = email;
+  $('loginSentTo').textContent =
+  `We sent a login link to ${email}. Click it to sign in.`;
+  $('checkErr').textContent = '';
+  showLoginStep('check');
   } catch (e) {
-    status.hidden = true;
-    const message = /login_timeout/.test((e && e.message) || '')
-      ? 'No response from the login service — check your internet and try again.'
-      : friendlyAuthError(e, 'send');
-    $('loginErr').textContent = message;
-    toast(message);
+  status.hidden = true;
+  const message = /login_timeout/.test((e && e.message) || '')
+ ? 'No response from the login service — check your internet and try again.'
+  : friendlyAuthError(e, 'send');
+  $('loginErr').textContent = message;
+  toast(message);
   } finally { done(); }
 }
 
@@ -603,111 +603,111 @@ async function logout() {
 async function loadMyData() {
   myStudios = []; myServices = {}; myBarbers = {}; myBookings = [];
   dataLoaded = false;
-  if (!sb || !currentUser) { dataLoaded = true; return; }
+  if (!sb ||!currentUser) { dataLoaded = true; return; }
   /* Own studios + bookings come from privacy RPCs: partner
-     booking rows contain the booker's name only, never the
-     customer mobile (enforced server-side). Fallback keeps the
-     dashboard working before the migration runs — mobile is
-     stripped in the browser in that case. */
+  booking rows contain the booker's name only, never the
+  customer mobile (enforced server-side). Fallback keeps the
+  dashboard working before the migration runs — mobile is
+  stripped in the browser in that case. */
   let studios = null;
   const rpcStudios = await sb.rpc('partner_my_studios');
   if (!rpcStudios.error && rpcStudios.data) {
-    studios = rpcStudios.data;
+  studios = rpcStudios.data;
   } else if (isMissingBackend(rpcStudios.error)) {
-    const res = await sb.from('studios')
-      .select('*').eq('owner_id', currentUser.id).order('created_at');
-    if (!res.error) studios = res.data;
+  const res = await sb.from('studios')
+ .select('*').eq('owner_id', currentUser.id).order('created_at');
+  if (!res.error) studios = res.data;
   }
   if (!studios) { dataLoaded = true; return; }
   myStudios = studios;
   if (!studios.length) { dataLoaded = true; return; }
   const ids = studios.map(s => s.id);
   const [services, barbers, bookings] = await Promise.all([
-    sb.from('services').select('id, studio_id, slug, name, description, price, duration_min, is_active').in('studio_id', ids).eq('is_active', true).order('price'),
-    sb.from('barbers').select('id, studio_id, slug, name, role, experience_label, rating, image_url, is_active').in('studio_id', ids).eq('is_active', true).order('name'),
-    (async () => {
-      const rpc = await sb.rpc('partner_my_bookings');
-      if (!rpc.error && rpc.data) return { data: rpc.data.map(mapBookingRow) };
-      if (!isMissingBackend(rpc.error)) return { data: [] };
-      const res = await sb.from('bookings')
-        .select('*, services(name), barbers(name), studios(name, area)')
-        .in('studio_id', ids).order('booking_date').order('slot_time');
-      (res.data || []).forEach(b => { delete b.customer_mobile; delete b.customer_id; });
-      return res;
-    })()
+  sb.from('services').select('id, studio_id, slug, name, description, price, duration_min, is_active').in('studio_id', ids).eq('is_active', true).order('price'),
+  sb.from('barbers').select('id, studio_id, slug, name, role, experience_label, rating, image_url, is_active').in('studio_id', ids).eq('is_active', true).order('name'),
+  (async () => {
+  const rpc = await sb.rpc('partner_my_bookings');
+  if (!rpc.error && rpc.data) return { data: rpc.data.map(mapBookingRow) };
+  if (!isMissingBackend(rpc.error)) return { data: [] };
+  const res = await sb.from('bookings')
+ .select('*, services(name), barbers(name), studios(name, area)')
+ .in('studio_id', ids).order('booking_date').order('slot_time');
+  (res.data || []).forEach(b => { delete b.customer_mobile; delete b.customer_id; });
+  return res;
+  })()
   ]);
   (services.data || []).forEach(s => {
-    (myServices[s.studio_id] = myServices[s.studio_id] || []).push(s);
+  (myServices[s.studio_id] = myServices[s.studio_id] || []).push(s);
   });
   (barbers.data || []).forEach(b => {
-    (myBarbers[b.studio_id] = myBarbers[b.studio_id] || []).push(b);
+  (myBarbers[b.studio_id] = myBarbers[b.studio_id] || []).push(b);
   });
   myBookings = await attachBookingServices(bookings.data || []);
   const [hol, rev] = await Promise.all([
-    sb.rpc('my_studio_holidays'),
-    sb.rpc('partner_my_reviews')
+  sb.rpc('my_studio_holidays'),
+  sb.rpc('partner_my_reviews')
   ]);
-  myHolidays = (!hol.error && hol.data) ? hol.data : [];
-  myReviews = (!rev.error && rev.data) ? rev.data : [];
+  myHolidays = (!hol.error && hol.data)? hol.data : [];
+  myReviews = (!rev.error && rev.data)? rev.data : [];
   detectNewBookings();
   dataLoaded = true;
 }
 
 async function loadAdminData() {
   adminData = null;
-  if (!sb || !isAdmin()) return;
+  if (!sb ||!isAdmin()) return;
   /* Admin RPCs return full details (incl. numbers) to the admin
-     only; direct table reads of phone/mobile are revoked.
-     Fallback for pre-migration only. */
+  only; direct table reads of phone/mobile are revoked.
+  Fallback for pre-migration only. */
   const [studios, bookings] = await Promise.all([
-    (async () => {
-      const rpc = await sb.rpc('admin_all_studios');
-      if (!rpc.error && rpc.data) return rpc;
-      if (!isMissingBackend(rpc.error)) return { data: [] };
-      return sb.from('studios').select('*').order('created_at', { ascending: false });
-    })(),
-    (async () => {
-      const rpc = await sb.rpc('admin_all_bookings');
-      if (!rpc.error && rpc.data) return { data: rpc.data.map(mapBookingRow) };
-      if (!isMissingBackend(rpc.error)) return { data: [] };
-      /* Latest 500 bookings: enough for counts + recent lists. */
-      return sb.from('bookings').select('*, services(name), barbers(name), studios(name, area)')
-        .order('created_at', { ascending: false }).limit(500);
-    })()
+  (async () => {
+  const rpc = await sb.rpc('admin_all_studios');
+  if (!rpc.error && rpc.data) return rpc;
+  if (!isMissingBackend(rpc.error)) return { data: [] };
+  return sb.from('studios').select('*').order('created_at', { ascending: false });
+  })(),
+  (async () => {
+  const rpc = await sb.rpc('admin_all_bookings');
+  if (!rpc.error && rpc.data) return { data: rpc.data.map(mapBookingRow) };
+  if (!isMissingBackend(rpc.error)) return { data: [] };
+  /* Latest 500 bookings: enough for counts + recent lists. */
+  return sb.from('bookings').select('*, services(name), barbers(name), studios(name, area)')
+ .order('created_at', { ascending: false }).limit(500);
+  })()
   ]);
   const all = studios.data || [];
   const services = {};
   const barbers = {};
   if (all.length) {
-    const ids = all.map(s => s.id);
-    const [svc, bar] = await Promise.all([
-      sb.from('services').select('id, studio_id, name, price, duration_min, is_active').in('studio_id', ids).order('price'),
-      sb.from('barbers').select('id, studio_id, name, role, is_active').in('studio_id', ids).order('name')
-    ]);
-    (svc.data || []).forEach(s => { (services[s.studio_id] = services[s.studio_id] || []).push(s); });
-    (bar.data || []).forEach(b => { (barbers[b.studio_id] = barbers[b.studio_id] || []).push(b); });
+  const ids = all.map(s => s.id);
+  const [svc, bar] = await Promise.all([
+  sb.from('services').select('id, studio_id, name, price, duration_min, is_active').in('studio_id', ids).order('price'),
+  sb.from('barbers').select('id, studio_id, name, role, is_active').in('studio_id', ids).order('name')
+  ]);
+  (svc.data || []).forEach(s => { (services[s.studio_id] = services[s.studio_id] || []).push(s); });
+  (bar.data || []).forEach(b => { (barbers[b.studio_id] = barbers[b.studio_id] || []).push(b); });
   }
   let blockedCustomers = [];
   try {
-    const blocked = await sb.rpc('admin_list_blocked_customers');
-    if (!blocked.error) blockedCustomers = blocked.data || [];
+  const blocked = await sb.rpc('admin_list_blocked_customers');
+  if (!blocked.error) blockedCustomers = blocked.data || [];
   } catch (e) { /* migration not run yet — section stays empty */ }
   let feedback = [];
   let feedbackMissing = false;
   try {
-    const fb = await sb.rpc('admin_feedback');
-    if (!fb.error) feedback = fb.data || [];
-    else if (isMissingBackend(fb.error)) feedbackMissing = true;
+  const fb = await sb.rpc('admin_feedback');
+  if (!fb.error) feedback = fb.data || [];
+  else if (isMissingBackend(fb.error)) feedbackMissing = true;
   } catch (e) { feedbackMissing = true; }
   adminData = {
-    studios: all,
-    pending: all.filter(s => s.status === 'pending'),
-    bookings: await attachBookingServices(bookings.data || []),
-    services,
-    barbers,
-    blockedCustomers,
-    feedback,
-    feedbackMissing
+  studios: all,
+  pending: all.filter(s => s.status === 'pending'),
+  bookings: await attachBookingServices(bookings.data || []),
+  services,
+  barbers,
+  blockedCustomers,
+  feedback,
+  feedbackMissing
   };
 }
 
@@ -716,13 +716,13 @@ function regServiceRow(name = '', price = '', duration = 30) {
   const row = document.createElement('div');
   row.className = 'dyn-row service-dyn';
   row.innerHTML = `
-    <label>Service name<input type="text" maxlength="60" placeholder="e.g. Classic Haircut" data-svc-name value="${esc(name)}"></label>
-    <label>Price (₹)<input type="number" min="50" max="10000" placeholder="200" data-svc-price value="${esc(price)}"></label>
-    <label>Minutes<input type="number" min="10" max="240" step="5" data-svc-duration value="${esc(duration)}"></label>
-    <button class="btn btn-ghost btn-sm dyn-remove" type="button" data-dyn-remove aria-label="Remove this service">Remove</button>`;
+  <label>Service name<input type="text" maxlength="60" placeholder="e.g. Classic Haircut" data-svc-name value="${esc(name)}"></label>
+  <label>Price (₹)<input type="number" min="50" max="10000" placeholder="200" data-svc-price value="${esc(price)}"></label>
+  <label>Minutes<input type="number" min="10" max="240" step="5" data-svc-duration value="${esc(duration)}"></label>
+  <button class="btn btn-ghost btn-sm dyn-remove" type="button" data-dyn-remove aria-label="Remove this service">Remove</button>`;
   row.querySelector('[data-dyn-remove]').addEventListener('click', () => {
-    if ($('regServices').children.length <= 1) { toast('Keep at least one service'); return; }
-    row.remove();
+  if ($('regServices').children.length <= 1) { toast('Keep at least one service'); return; }
+  row.remove();
   });
   return row;
 }
@@ -730,12 +730,12 @@ function regBarberRow(name = '', role = '') {
   const row = document.createElement('div');
   row.className = 'dyn-row barber-dyn';
   row.innerHTML = `
-    <label>Barber name<input type="text" maxlength="60" placeholder="Barber name" data-bar-name value="${esc(name)}"></label>
-    <label>Role<input type="text" maxlength="40" placeholder="e.g. Senior Barber" data-bar-role value="${esc(role)}"></label>
-    <button class="btn btn-ghost btn-sm dyn-remove" type="button" data-dyn-remove aria-label="Remove this barber">Remove</button>`;
+  <label>Barber name<input type="text" maxlength="60" placeholder="Barber name" data-bar-name value="${esc(name)}"></label>
+  <label>Role<input type="text" maxlength="40" placeholder="e.g. Senior Barber" data-bar-role value="${esc(role)}"></label>
+  <button class="btn btn-ghost btn-sm dyn-remove" type="button" data-dyn-remove aria-label="Remove this barber">Remove</button>`;
   row.querySelector('[data-dyn-remove]').addEventListener('click', () => {
-    if ($('regBarbers').children.length <= 1) { toast('Keep at least one barber'); return; }
-    row.remove();
+  if ($('regBarbers').children.length <= 1) { toast('Keep at least one barber'); return; }
+  row.remove();
   });
   return row;
 }
@@ -747,17 +747,17 @@ function resetRegRows() {
 }
 function renderRegPhotoPreview() {
   $('pPhotoPreview').innerHTML = regPhotos.map((p, i) => `
-    <div class="photo-thumb">
-      <img src="${esc(p.url)}" alt="Shop photo ${i + 1}">
-      ${i === 0 ? '<span class="cover-badge">Cover</span>' : ''}
-      <button class="photo-remove" type="button" data-reg-photo-remove="${i}" aria-label="Remove photo ${i + 1}">✕</button>
-    </div>`).join('');
+  <div class="photo-thumb">
+  <img src="${esc(p.url)}" alt="Shop photo ${i + 1}">
+  ${i === 0? '<span class="cover-badge">Cover</span>' : ''}
+  <button class="photo-remove" type="button" data-reg-photo-remove="${i}" aria-label="Remove photo ${i + 1}">✕</button>
+  </div>`).join('');
   $('pPhotoPreview').querySelectorAll('[data-reg-photo-remove]').forEach(btn =>
-    btn.addEventListener('click', () => {
-      const [gone] = regPhotos.splice(Number(btn.dataset.regPhotoRemove), 1);
-      if (gone) URL.revokeObjectURL(gone.url);
-      renderRegPhotoPreview();
-    }));
+  btn.addEventListener('click', () => {
+  const [gone] = regPhotos.splice(Number(btn.dataset.regPhotoRemove), 1);
+  if (gone) URL.revokeObjectURL(gone.url);
+  renderRegPhotoPreview();
+  }));
 }
 function onRegPhotosPicked(ev) {
   const files = [...(ev.target.files || [])].filter(f => f.type.startsWith('image/'));
@@ -771,27 +771,27 @@ function onRegPhotosPicked(ev) {
 }
 function collectRegServices() {
   const rows = [...$('regServices').querySelectorAll('.dyn-row')].map(row => ({
-    name: row.querySelector('[data-svc-name]').value.trim(),
-    price: Number(row.querySelector('[data-svc-price]').value),
-    duration: Number(row.querySelector('[data-svc-duration]').value)
+  name: row.querySelector('[data-svc-name]').value.trim(),
+  price: Number(row.querySelector('[data-svc-price]').value),
+  duration: Number(row.querySelector('[data-svc-duration]').value)
   })).filter(r => r.name || r.price);
   if (!rows.length) return { error: 'Add at least one service with price' };
   for (const r of rows) {
-    if (r.name.length < 3 || r.name.length > 60) return { error: 'Each service needs a name (3–60 letters)' };
-    if (!r.price || r.price < 50 || r.price > 10000) return { error: `Price for "${r.name}" must be ₹50–₹10,000` };
-    if (!r.duration || r.duration < 10 || r.duration > 240) return { error: `Minutes for "${r.name}" must be 10–240` };
+  if (r.name.length < 3 || r.name.length > 60) return { error: 'Each service needs a name (3–60 letters)' };
+  if (!r.price || r.price < 50 || r.price > 10000) return { error: `Price for "${r.name}" must be ₹50–₹10,000` };
+  if (!r.duration || r.duration < 10 || r.duration > 240) return { error: `Minutes for "${r.name}" must be 10–240` };
   }
   return { services: rows };
 }
 function collectRegBarbers() {
   const rows = [...$('regBarbers').querySelectorAll('.dyn-row')].map(row => ({
-    name: row.querySelector('[data-bar-name]').value.trim(),
-    role: row.querySelector('[data-bar-role]').value.trim()
+  name: row.querySelector('[data-bar-name]').value.trim(),
+  role: row.querySelector('[data-bar-role]').value.trim()
   })).filter(r => r.name || r.role);
   if (!rows.length) return { error: 'Add at least one barber (yourself is fine)' };
   for (const r of rows) {
-    if (r.name.length < 2 || r.name.length > 60) return { error: 'Each barber needs a name' };
-    if (r.role.length > 40) return { error: 'Barber role must be within 40 letters' };
+  if (r.name.length < 2 || r.name.length > 60) return { error: 'Each barber needs a name' };
+  if (r.role.length > 40) return { error: 'Barber role must be within 40 letters' };
   }
   return { barbers: rows };
 }
@@ -799,254 +799,254 @@ function collectRegBarbers() {
 async function submitPartnerForm(ev) {
   ev.preventDefault();
   if (!currentUser) {
-    toast('Please login first, then register your studio — your filled details stay here');
-    showAuth('login');
-    return;
+  toast('Please login first, then register your studio — your filled details stay here');
+  showAuth('login');
+  return;
   }
   const sameWhatsapp = $('pWhatsappSame').checked;
   const values = {
-    name: $('pStudio').value.trim(),
-    owner_name: $('pOwner').value.trim(),
-    area: $('pArea').value.trim(),
-    city: $('pCity').value.trim() || 'Coimbatore',
-    address: $('pAddress').value.trim(),
-    pincode: $('pPincode').value.trim(),
-    phone: digits10($('pPhone').value),
-    whatsapp: digits10(sameWhatsapp ? $('pPhone').value : $('pWhatsapp').value),
-    about: $('pAbout').value.trim(),
-    maps_url: $('pMaps').value.trim(),
-    open_time: $('pOpen').value,
-    close_time: $('pClose').value,
-    weekly_off: $('pWeeklyOff').value,
-    latitude: regLatLng ? String(regLatLng.lat) : '',
-    longitude: regLatLng ? String(regLatLng.lng) : ''
+  name: $('pStudio').value.trim(),
+  owner_name: $('pOwner').value.trim(),
+  area: $('pArea').value.trim(),
+  city: $('pCity').value.trim() || 'Coimbatore',
+  address: $('pAddress').value.trim(),
+  pincode: $('pPincode').value.trim(),
+  phone: digits10($('pPhone').value),
+  whatsapp: digits10(sameWhatsapp? $('pPhone').value : $('pWhatsapp').value),
+  about: $('pAbout').value.trim(),
+  maps_url: $('pMaps').value.trim(),
+  open_time: $('pOpen').value,
+  close_time: $('pClose').value,
+  weekly_off: $('pWeeklyOff').value,
+  latitude: regLatLng? String(regLatLng.lat) : '',
+  longitude: regLatLng? String(regLatLng.lng) : ''
   };
   const errors = validateStudio(values, { requirePincode: true });
   const errId = {
-    name: 'pStudio', owner_name: 'pOwner', area: 'pArea', city: 'pCity',
-    address: 'pAddress', pincode: 'pPincode', phone: 'pPhone', whatsapp: 'pWhatsapp',
-    about: 'pAbout', maps_url: 'pMaps', open_time: 'pOpen', close_time: 'pClose',
-    weekly_off: 'pWeeklyOff'
+  name: 'pStudio', owner_name: 'pOwner', area: 'pArea', city: 'pCity',
+  address: 'pAddress', pincode: 'pPincode', phone: 'pPhone', whatsapp: 'pWhatsapp',
+  about: 'pAbout', maps_url: 'pMaps', open_time: 'pOpen', close_time: 'pClose',
+  weekly_off: 'pWeeklyOff'
   };
-  document.querySelectorAll('#partnerForm .err').forEach(e => { e.textContent = ''; });
+  document.querySelectorAll('#partnerForm.err').forEach(e => { e.textContent = ''; });
   Object.entries(errors).forEach(([field, msg]) => {
-    const el = document.querySelector(`[data-err="${errId[field] || field}"]`);
-    if (el) el.textContent = msg;
+  const el = document.querySelector(`[data-err="${errId[field] || field}"]`);
+  if (el) el.textContent = msg;
   });
   const svc = collectRegServices();
   if (svc.error) document.querySelector('[data-err="regServices"]').textContent = svc.error;
   const bar = collectRegBarbers();
   if (bar.error) document.querySelector('[data-err="regBarbers"]').textContent = bar.error;
   if (Object.keys(errors).length || svc.error || bar.error) {
-    toast('Please fix the highlighted fields');
-    return;
+  toast('Please fix the highlighted fields');
+  return;
   }
 
   const btn = ev.target.querySelector('button[type="submit"]');
   const done = busy(btn, 'Submitting…');
   try {
-    /* Photos first (needs login — checked above). Upload failure is
-       non-fatal: studio still submits, photos can be added later. */
-    let photoUrls = [];
-    let photoNote = '';
-    if (regPhotos.length) {
-      btn.textContent = 'Uploading photos…';
-      const up = await uploadPhotos(regPhotos.map(p => p.file));
-      photoUrls = up.urls;
-      if (up.failed) {
-        photoNote = photoUrls.length
-          ? ` ${up.failed} photo(s) could not upload — add them later from your dashboard.`
-          : ' Photos could not upload — add them later from your dashboard.';
-      }
-      btn.textContent = 'Submitting…';
-    }
-    const payload = {
-      owner_id: currentUser.id,
-      ...studioPatch(values),
-      image_url: photoUrls[0] || DEFAULT_PHOTO,
-      gallery_urls: photoUrls,
-      status: 'pending',
-      rating: 0,
-      review_count: 0,
-      starting_price: Math.min(...svc.services.map(s => s.price))
-    };
-    const { studio, degraded } = await insertStudio(payload);
-    /* Services/barbers: RLS lets the owner insert these. Non-fatal —
-       the studio row exists, a failure here must not look like a
-       failed application (retry would duplicate it). */
-    const { error: svcError } = await sb.from('services').insert(
-      svc.services.map(s => ({
-        studio_id: studio.id, name: s.name, price: s.price,
-        duration_min: s.duration, is_active: true
-      })));
-    const { error: barberError } = await sb.from('barbers').insert(
-      bar.barbers.map((b, i) => ({
-        studio_id: studio.id, slug: i === 0 ? 'owner' : null, name: b.name,
-        role: b.role || 'Barber', rating: 0, is_active: true
-      })));
-    $('partnerForm').reset();
-    $('pCity').value = 'Coimbatore';
-    $('pOpen').value = '10:00';
-    $('pClose').value = '21:00';
-    $('pWhatsappSame').checked = true;
-    $('pWhatsappWrap').hidden = true;
-    regPhotos.forEach(p => URL.revokeObjectURL(p.url));
-    regPhotos = [];
-    regLatLng = null;
-    $('pLocationStatus').textContent = 'Stand inside your shop and tap this — customers can find you easily.';
-    renderRegPhotoPreview();
-    resetRegRows();
-    document.querySelectorAll('#partnerForm .err').forEach(e => { e.textContent = ''; });
-    $('partnerForm').hidden = true;
-    $('partnerSuccess').hidden = false;
-    $('partnerSuccessText').textContent =
-      `Thanks ${values.owner_name}! "${values.name}" (${values.area}) has been submitted. The Mudizo team will review and approve it — then customers can book your studio.` +
-      photoNote +
-      (degraded ? ' Note: pincode / maps / location / weekly-off will save after the Mudizo team runs the latest update — you can re-add them in your dashboard then.' : '') +
-      ((svcError || barberError)
-        ? ' Please add your services/barbers from the dashboard so online booking can open.'
-        : '');
-    toast('Studio application submitted');
-    await loadMyData();
+  /* Photos first (needs login — checked above). Upload failure is
+  non-fatal: studio still submits, photos can be added later. */
+  let photoUrls = [];
+  let photoNote = '';
+  if (regPhotos.length) {
+  btn.textContent = 'Uploading photos…';
+  const up = await uploadPhotos(regPhotos.map(p => p.file));
+  photoUrls = up.urls;
+  if (up.failed) {
+  photoNote = photoUrls.length
+ ? ` ${up.failed} photo(s) could not upload — add them later from your dashboard.`
+  : ' Photos could not upload — add them later from your dashboard.';
+  }
+  btn.textContent = 'Submitting…';
+  }
+  const payload = {
+  owner_id: currentUser.id,
+ ...studioPatch(values),
+  image_url: photoUrls[0] || DEFAULT_PHOTO,
+  gallery_urls: photoUrls,
+  status: 'pending',
+  rating: 0,
+  review_count: 0,
+  starting_price: Math.min(...svc.services.map(s => s.price))
+  };
+  const { studio, degraded } = await insertStudio(payload);
+  /* Services/barbers: RLS lets the owner insert these. Non-fatal —
+  the studio row exists, a failure here must not look like a
+  failed application (retry would duplicate it). */
+  const { error: svcError } = await sb.from('services').insert(
+  svc.services.map(s => ({
+  studio_id: studio.id, name: s.name, price: s.price,
+  duration_min: s.duration, is_active: true
+  })));
+  const { error: barberError } = await sb.from('barbers').insert(
+  bar.barbers.map((b, i) => ({
+  studio_id: studio.id, slug: i === 0? 'owner' : null, name: b.name,
+  role: b.role || 'Barber', rating: 0, is_active: true
+  })));
+  $('partnerForm').reset();
+  $('pCity').value = 'Coimbatore';
+  $('pOpen').value = '10:00';
+  $('pClose').value = '21:00';
+  $('pWhatsappSame').checked = true;
+  $('pWhatsappWrap').hidden = true;
+  regPhotos.forEach(p => URL.revokeObjectURL(p.url));
+  regPhotos = [];
+  regLatLng = null;
+  $('pLocationStatus').textContent = 'Stand inside your shop and tap this — customers can find you easily.';
+  renderRegPhotoPreview();
+  resetRegRows();
+  document.querySelectorAll('#partnerForm.err').forEach(e => { e.textContent = ''; });
+  $('partnerForm').hidden = true;
+  $('partnerSuccess').hidden = false;
+  $('partnerSuccessText').textContent =
+  `Thanks ${values.owner_name}! "${values.name}" (${values.area}) has been submitted. The Mudizo team will review and approve it — then customers can book your studio.` +
+  photoNote +
+  (degraded? ' Note: pincode / maps / location / weekly-off will save after the Mudizo team runs the latest update — you can re-add them in your dashboard then.' : '') +
+  ((svcError || barberError)
+ ? ' Please add your services/barbers from the dashboard so online booking can open.'
+  : '');
+  toast('Studio application submitted');
+  await loadMyData();
   } catch (e) {
-    if (/studio_limit_reached/.test(String(e && e.message || ''))) {
-      toast('Maximum 3 studios per account. Contact the Mudizo team if you run more shops.');
-    } else {
-      toast('Could not submit — please try again.');
-    }
+  if (/studio_limit_reached/.test(String(e && e.message || ''))) {
+  toast('Maximum 3 studios per account. Contact the Mudizo team if you run more shops.');
+  } else {
+  toast('Could not submit — please try again.');
+  }
   } finally { done(); }
 }
 
 /* ---------- Partner dashboard ---------- */
 function cancelReasonLabel(b) {
   if (!b.cancel_reason) return '';
-  const who = b.cancelled_by ? ` by ${b.cancelled_by}` : '';
+  const who = b.cancelled_by? ` by ${b.cancelled_by}` : '';
   return `Cancelled${who}: ${CANCEL_REASONS[b.cancel_reason] || b.cancel_reason}` +
-    (b.cancel_note ? ` — ${b.cancel_note}` : '');
+  (b.cancel_note? ` — ${b.cancel_note}` : '');
 }
 function bookingCard(b, opts = {}) {
   const service = bookingServiceNames(b);
-  const barber = b.barbers ? b.barbers.name : 'Any barber';
-  const reason = b.status === 'cancelled' ? cancelReasonLabel(b) : '';
-  const statusLabel = b.status === 'no_show' ? 'No-show' : b.status;
+  const barber = b.barbers? b.barbers.name : 'Any barber';
+  const reason = b.status === 'cancelled'? cancelReasonLabel(b) : '';
+  const statusLabel = b.status === 'no_show'? 'No-show' : b.status;
   return `
-    <article class="booking-card ${esc(b.status)}">
-      <div class="booking-head">
-        <strong>${esc(service)} · ${esc(bookingTimeRange(b))}</strong>
-        <span class="status ${esc(b.status)}">${esc(statusLabel)}</span>
-      </div>
-      ${bookingServicesDetailHtml(b)}
-      <p class="booking-meta">${fmtDate(b.booking_date)} · with ${esc(barber)} · Total ${inr(b.price)} · ${esc(b.booking_code)}
-      <br>👤 Booked by ${esc(b.customer_name)}${b.booked_for_name ? ` · 👨‍👩‍👦 For <strong>${esc(b.booked_for_name)}</strong>` : ''}${b.customer_is_new ? ' <span class="new-customer-badge">🆕 New customer</span>' : ''}</p>
-      ${b.customer_note ? `<p class="booking-note">📝 Customer note: ${esc(b.customer_note)}</p>` : ''}
-      ${b.partner_message ? `<p class="booking-note">💬 Your message: ${esc(b.partner_message)}</p>` : ''}
-      ${reason ? `<p class="booking-meta cancel-reason">${esc(reason)}</p>` : ''}
-      ${opts.cancellable ? `<div class="booking-actions">
-        <button class="btn btn-danger btn-sm" data-cancel-booking="${b.id}">Cancel booking</button>
-      </div>` : ''}
-      ${opts.outcome ? `<div class="outcome-box">
-        <span class="outcome-q">Is the service done?</span>
-        <label class="outcome-msg-label">Message to customer (optional, shown in the app)
-          <input type="text" maxlength="200" data-outcome-message="${b.id}" placeholder="e.g. Thanks for visiting!"></label>
-        <div class="outcome-btns">
-          <button class="btn btn-gold outcome-complete" data-outcome="completed" data-booking="${b.id}">✓ Complete</button>
-          <button class="btn btn-danger" data-outcome="no_show" data-booking="${b.id}">No-show / fake</button>
-        </div>
-      </div>` : ''}
-    </article>`;
+  <article class="booking-card ${esc(b.status)}">
+  <div class="booking-head">
+  <strong>${esc(service)} · ${esc(bookingTimeRange(b))}</strong>
+  <span class="status ${esc(b.status)}">${esc(statusLabel)}</span>
+  </div>
+  ${bookingServicesDetailHtml(b)}
+  <p class="booking-meta">${fmtDate(b.booking_date)} · with ${esc(barber)} · Total ${inr(b.price)} · ${esc(b.booking_code)}
+  <br>Booked by ${esc(b.customer_name)}${b.booked_for_name? ` · For <strong>${esc(b.booked_for_name)}</strong>` : ''}${b.customer_is_new? ' <span class="new-customer-badge">New customer</span>' : ''}</p>
+  ${b.customer_note? `<p class="booking-note">Customer note: ${esc(b.customer_note)}</p>` : ''}
+  ${b.partner_message? `<p class="booking-note">Your message: ${esc(b.partner_message)}</p>` : ''}
+  ${reason? `<p class="booking-meta cancel-reason">${esc(reason)}</p>` : ''}
+  ${opts.cancellable? `<div class="booking-actions">
+  <button class="btn btn-danger btn-sm" data-cancel-booking="${b.id}">Cancel booking</button>
+  </div>` : ''}
+  ${opts.outcome? `<div class="outcome-box">
+  <span class="outcome-q">Is the service done?</span>
+  <label class="outcome-msg-label">Message to customer (optional, shown in the app)
+  <input type="text" maxlength="200" data-outcome-message="${b.id}" placeholder="e.g. Thanks for visiting!"></label>
+  <div class="outcome-btns">
+  <button class="btn btn-gold outcome-complete" data-outcome="completed" data-booking="${b.id}">✓ Complete</button>
+  <button class="btn btn-danger" data-outcome="no_show" data-booking="${b.id}">No-show / fake</button>
+  </div>
+  </div>` : ''}
+  </article>`;
 }
 
 async function markOutcome(bookingId, outcome, btn) {
   if (outcome === 'completed' &&
-      !window.confirm('Mark this booking as completed? The customer will see it as "Completed".')) return;
+ !window.confirm('Mark this booking as completed? The customer will see it as "Completed".')) return;
   if (outcome === 'no_show' &&
-      !window.confirm('Mark this customer as no-show? 2 no-shows will block their account + mobile for 30 days.')) return;
+ !window.confirm('Mark this customer as no-show? 2 no-shows will block their account + mobile for 30 days.')) return;
   const done = busy(btn, 'Saving…');
   try {
-    const msgEl = document.querySelector(`[data-outcome-message="${bookingId}"]`);
-    const message = msgEl ? msgEl.value.trim().slice(0, 200) : '';
-    if (message && hasContactInfo(message)) { toast(CONTACT_MSG); return; }
-    let { data, error } = await sb.rpc('mark_booking_outcome', {
-      p_booking_id: bookingId, p_outcome: outcome,
-      p_message: message || null
-    });
-    if (error && isMissingBackend(error)) {
-      ({ data, error } = await sb.rpc('mark_booking_outcome', {
-        p_booking_id: bookingId, p_outcome: outcome
-      }));
-    }
-    if (error) throw error;
-    const result = Array.isArray(data) ? data[0] : data;
-    if (outcome === 'no_show' && result && result.blocked_until) {
-      toast('No-show recorded — customer blocked for 30 days ⛔');
-    } else if (outcome === 'no_show') {
-      toast('No-show recorded (' + ((result && result.no_show_count) || 1) + ' of 2 before block)');
-    } else {
-      toast('Marked completed ✓');
-    }
-    await loadMyData();
-    if (isAdmin()) await loadAdminData();
-    renderDashboard();
+  const msgEl = document.querySelector(`[data-outcome-message="${bookingId}"]`);
+  const message = msgEl? msgEl.value.trim().slice(0, 200) : '';
+  if (message && hasContactInfo(message)) { toast(CONTACT_MSG); return; }
+  let { data, error } = await sb.rpc('mark_booking_outcome', {
+  p_booking_id: bookingId, p_outcome: outcome,
+  p_message: message || null
+  });
+  if (error && isMissingBackend(error)) {
+  ({ data, error } = await sb.rpc('mark_booking_outcome', {
+  p_booking_id: bookingId, p_outcome: outcome
+  }));
+  }
+  if (error) throw error;
+  const result = Array.isArray(data)? data[0] : data;
+  if (outcome === 'no_show' && result && result.blocked_until) {
+  toast('No-show recorded — customer blocked for 30 days ');
+  } else if (outcome === 'no_show') {
+  toast('No-show recorded (' + ((result && result.no_show_count) || 1) + ' of 2 before block)');
+  } else {
+  toast('Marked completed ✓');
+  }
+  await loadMyData();
+  if (isAdmin()) await loadAdminData();
+  renderDashboard();
   } catch (e) {
-    if (/contact_info_not_allowed/.test(String((e && e.message) || ''))) toast(CONTACT_MSG);
-    else if (isMissingBackend(e)) toast(MIGRATION_MSG);
-    else toast('Could not save — please try again.');
+  if (/contact_info_not_allowed/.test(String((e && e.message) || ''))) toast(CONTACT_MSG);
+  else if (isMissingBackend(e)) toast(MIGRATION_MSG);
+  else toast('Could not save — please try again.');
   } finally { done(); }
 }
 
 const skeletonPanels = (n = 3) => Array.from({ length: n }, () => `
   <div class="skeleton-panel" aria-hidden="true">
-    <div class="skel skel-line w45"></div>
-    <div class="skel skel-line w70"></div>
-    <div class="skel skel-line w30"></div>
+  <div class="skel skel-line w45"></div>
+  <div class="skel skel-line w70"></div>
+  <div class="skel skel-line w30"></div>
   </div>`).join('');
 
 function dangerZoneHtml() {
   if (isAdmin()) {
-    return `<div class="panel danger-zone">
-      <h3>Delete my account</h3>
-      <p>Admin account cannot be deleted here. Contact platform support if needed.</p>
-    </div>`;
+  return `<div class="panel danger-zone">
+  <h3>Delete my account</h3>
+  <p>Admin account cannot be deleted here. Contact platform support if needed.</p>
+  </div>`;
   }
   return `<div class="panel danger-zone">
-    <h3>⚠ Delete my account</h3>
-    <p>This permanently deletes your login, your studio(s), services, barbers and photos. This cannot be undone. Past bookings stay with the platform for records.</p>
-    <label>Type DELETE to confirm<input type="text" id="deleteConfirmInput" placeholder="DELETE" autocomplete="off"></label>
-    <button class="btn btn-danger-solid" id="deleteAccountBtn" disabled>Delete my account permanently</button>
+  <h3>Delete my account</h3>
+  <p>This permanently deletes your login, your studio(s), services, barbers and photos. This cannot be undone. Past bookings stay with the platform for records.</p>
+  <label>Type DELETE to confirm<input type="text" id="deleteConfirmInput" placeholder="DELETE" autocomplete="off"></label>
+  <button class="btn btn-danger-solid" id="deleteAccountBtn" disabled>Delete my account permanently</button>
   </div>`;
 }
 function bindDangerZone(body) {
   const input = body.querySelector('#deleteConfirmInput');
   const btn = body.querySelector('#deleteAccountBtn');
-  if (!input || !btn) return;
-  input.addEventListener('input', () => { btn.disabled = input.value.trim() !== 'DELETE'; });
+  if (!input ||!btn) return;
+  input.addEventListener('input', () => { btn.disabled = input.value.trim()!== 'DELETE'; });
   btn.addEventListener('click', () => deleteMyAccount(btn));
 }
 async function deleteMyAccount(btn) {
   if (!window.confirm('Really delete your account and studio permanently? This cannot be undone.')) return;
   const done = busy(btn, 'Deleting…');
   try {
-    /* Best-effort: remove own uploaded photos first. */
-    try {
-      const { data: files } = await sb.storage.from('studio-photos').list(currentUser.id);
-      if (files && files.length) {
-        await sb.storage.from('studio-photos')
-          .remove(files.map(f => `${currentUser.id}/${f.name}`));
-      }
-    } catch (e) { /* photos cleanup must not block account delete */ }
-    const { error } = await sb.rpc('delete_my_account');
-    if (error) throw error;
-    try { await sb.auth.signOut(); } catch (e) { /* user already gone */ }
-    clearSessionState();
-    closeModal();
-    showLoginStep('email');
-    showView('landing');
-    toast('Your account has been deleted. Take care!');
+  /* Best-effort: remove own uploaded photos first. */
+  try {
+  const { data: files } = await sb.storage.from('studio-photos').list(currentUser.id);
+  if (files && files.length) {
+  await sb.storage.from('studio-photos')
+ .remove(files.map(f => `${currentUser.id}/${f.name}`));
+  }
+  } catch (e) { /* photos cleanup must not block account delete */ }
+  const { error } = await sb.rpc('delete_my_account');
+  if (error) throw error;
+  try { await sb.auth.signOut(); } catch (e) { /* user already gone */ }
+  clearSessionState();
+  closeModal();
+  showLoginStep('email');
+  showView('landing');
+  toast('Your account has been deleted. Take care!');
   } catch (e) {
-    const msg = String((e && e.message) || '');
-    if (isMissingBackend(e)) toast(MIGRATION_MSG);
-    else if (/admin_cannot_delete/.test(msg)) toast('Admin account cannot be deleted here.');
-    else toast('Could not delete account — please try again.');
+  const msg = String((e && e.message) || '');
+  if (isMissingBackend(e)) toast(MIGRATION_MSG);
+  else if (/admin_cannot_delete/.test(msg)) toast('Admin account cannot be deleted here.');
+  else toast('Could not delete account — please try again.');
   } finally { done(); }
 }
 
@@ -1055,68 +1055,68 @@ function editFormHtml(studio) {
   const f = (field) => `data-edit-field="${field}" data-studio="${studio.id}"`;
   const timeVal = (t) => String(t || '').slice(0, 5);
   return `<div class="edit-panel-body">
-    <div class="form-grid">
-      <label>Studio name *<input type="text" maxlength="80" ${f('name')} value="${esc(studio.name)}"></label>
-      <label>Owner name *<input type="text" maxlength="60" ${f('owner_name')} value="${esc(studio.owner_name || '')}"></label>
-      <label>Area *<input type="text" maxlength="60" ${f('area')} value="${esc(studio.area)}"></label>
-      <label>City *<input type="text" maxlength="60" ${f('city')} value="${esc(studio.city || 'Coimbatore')}"></label>
-      <label>Pincode<input type="tel" inputmode="numeric" maxlength="6" placeholder="e.g. 641002" ${f('pincode')} value="${esc(studio.pincode || '')}"></label>
-      <label>Offer (optional)<input type="text" maxlength="80" placeholder="e.g. Hair + Beard ₹299" ${f('offer_text')} value="${esc(studio.offer_text || '')}"></label>
-      <label>Mobile number * (admin contact only — not shown to customers)<input type="tel" inputmode="numeric" maxlength="10" ${f('phone')} value="${esc(digits10(studio.phone))}"></label>
-      <label>WhatsApp number * (admin contact only — not shown to customers)<input type="tel" inputmode="numeric" maxlength="10" ${f('whatsapp')} value="${esc(digits10(studio.whatsapp || studio.phone))}"></label>
-      <label>Opening time *<input type="time" ${f('open_time')} value="${esc(timeVal(studio.open_time))}"></label>
-      <label>Closing time *<input type="time" ${f('close_time')} value="${esc(timeVal(studio.close_time))}"></label>
-      <label>Weekly off day<select ${f('weekly_off')}>${weeklyOffOptions(studio.weekly_off || '')}</select></label>
-    </div>
-    <label>Address *<input type="text" maxlength="200" ${f('address')} value="${esc(studio.address)}"></label>
-    <label>About your shop (max 500 letters)<textarea maxlength="500" rows="3" ${f('about')}>${esc(studio.about || '')}</textarea></label>
-    <label>Google Maps link (optional)<input type="url" maxlength="500" placeholder="https://maps.app.goo.gl/…" ${f('maps_url')} value="${esc(studio.maps_url || '')}"></label>
-    <div class="form-grid">
-      <label>Latitude<input type="text" inputmode="decimal" placeholder="e.g. 11.016800" ${f('latitude')} value="${esc(studio.latitude ?? '')}"></label>
-      <label>Longitude<input type="text" inputmode="decimal" placeholder="e.g. 76.955800" ${f('longitude')} value="${esc(studio.longitude ?? '')}"></label>
-    </div>
-    <div class="btn-row" style="justify-content:flex-start;margin-top:0;margin-bottom:16px">
-      <button class="btn btn-ghost btn-sm" type="button" data-use-location="${studio.id}">📍 Use my current location</button>
-      <span class="fine" style="margin-top:0" data-location-status="${studio.id}" role="status" aria-live="polite"></span>
-    </div>
-    <small class="err" data-edit-err="${studio.id}" role="alert"></small>
-    <button class="btn btn-gold btn-block" data-save-studio="${studio.id}">Save details</button>
+  <div class="form-grid">
+  <label>Studio name *<input type="text" maxlength="80" ${f('name')} value="${esc(studio.name)}"></label>
+  <label>Owner name *<input type="text" maxlength="60" ${f('owner_name')} value="${esc(studio.owner_name || '')}"></label>
+  <label>Area *<input type="text" maxlength="60" ${f('area')} value="${esc(studio.area)}"></label>
+  <label>City *<input type="text" maxlength="60" ${f('city')} value="${esc(studio.city || 'Coimbatore')}"></label>
+  <label>Pincode<input type="tel" inputmode="numeric" maxlength="6" placeholder="e.g. 641002" ${f('pincode')} value="${esc(studio.pincode || '')}"></label>
+  <label>Offer (optional)<input type="text" maxlength="80" placeholder="e.g. Hair + Beard ₹299" ${f('offer_text')} value="${esc(studio.offer_text || '')}"></label>
+  <label>Mobile number * (admin contact only — not shown to customers)<input type="tel" inputmode="numeric" maxlength="10" ${f('phone')} value="${esc(digits10(studio.phone))}"></label>
+  <label>WhatsApp number * (admin contact only — not shown to customers)<input type="tel" inputmode="numeric" maxlength="10" ${f('whatsapp')} value="${esc(digits10(studio.whatsapp || studio.phone))}"></label>
+  <label>Opening time *<input type="time" ${f('open_time')} value="${esc(timeVal(studio.open_time))}"></label>
+  <label>Closing time *<input type="time" ${f('close_time')} value="${esc(timeVal(studio.close_time))}"></label>
+  <label>Weekly off day<select ${f('weekly_off')}>${weeklyOffOptions(studio.weekly_off || '')}</select></label>
+  </div>
+  <label>Address *<input type="text" maxlength="200" ${f('address')} value="${esc(studio.address)}"></label>
+  <label>About your shop (max 500 letters)<textarea maxlength="500" rows="3" ${f('about')}>${esc(studio.about || '')}</textarea></label>
+  <label>Google Maps link (optional)<input type="url" maxlength="500" placeholder="https://maps.app.goo.gl/…" ${f('maps_url')} value="${esc(studio.maps_url || '')}"></label>
+  <div class="form-grid">
+  <label>Latitude<input type="text" inputmode="decimal" placeholder="e.g. 11.016800" ${f('latitude')} value="${esc(studio.latitude?? '')}"></label>
+  <label>Longitude<input type="text" inputmode="decimal" placeholder="e.g. 76.955800" ${f('longitude')} value="${esc(studio.longitude?? '')}"></label>
+  </div>
+  <div class="btn-row" style="justify-content:flex-start;margin-top:0;margin-bottom:16px">
+  <button class="btn btn-ghost btn-sm" type="button" data-use-location="${studio.id}">Use my current location</button>
+  <span class="fine" style="margin-top:0" data-location-status="${studio.id}" role="status" aria-live="polite"></span>
+  </div>
+  <small class="err" data-edit-err="${studio.id}" role="alert"></small>
+  <button class="btn btn-gold btn-block" data-save-studio="${studio.id}">Save details</button>
 
-    <h4 class="form-section">Shop photos</h4>
-    <p class="fine" style="margin-top:0">First photo is your cover photo. Maximum 10 photos.</p>
-    <div class="photo-preview" data-photo-manager="${studio.id}"></div>
-    <label style="margin-top:14px">Add more photos<input type="file" accept="image/*" multiple data-photo-add="${studio.id}"></label>
+  <h4 class="form-section">Shop photos</h4>
+  <p class="fine" style="margin-top:0">First photo is your cover photo. Maximum 10 photos.</p>
+  <div class="photo-preview" data-photo-manager="${studio.id}"></div>
+  <label style="margin-top:14px">Add more photos<input type="file" accept="image/*" multiple data-photo-add="${studio.id}"></label>
   </div>`;
 }
 function studioGallery(studio) {
-  const gallery = Array.isArray(studio.gallery_urls) ? studio.gallery_urls.filter(Boolean) : [];
+  const gallery = Array.isArray(studio.gallery_urls)? studio.gallery_urls.filter(Boolean) : [];
   if (gallery.length) return gallery;
-  return studio.image_url && studio.image_url !== DEFAULT_PHOTO ? [studio.image_url] : [];
+  return studio.image_url && studio.image_url!== DEFAULT_PHOTO? [studio.image_url] : [];
 }
 function renderPhotoManager(studio) {
   const wrap = document.querySelector(`[data-photo-manager="${studio.id}"]`);
   if (!wrap) return;
   const gallery = studioGallery(studio);
-  wrap.innerHTML = gallery.length ? gallery.map((url, i) => `
-    <div class="photo-thumb">
-      <img src="${esc(safeImg(url, DEFAULT_PHOTO))}" alt="Shop photo ${i + 1}">
-      ${i === 0 ? '<span class="cover-badge">Cover</span>'
-        : `<button class="photo-cover-btn" type="button" data-photo-cover="${i}" data-studio="${studio.id}">Make cover</button>`}
-      <button class="photo-remove" type="button" data-photo-remove="${i}" data-studio="${studio.id}" aria-label="Remove photo ${i + 1}">✕</button>
-    </div>`).join('')
-    : '<p style="color:var(--muted)">No photos yet — add your shop photos below.</p>';
+  wrap.innerHTML = gallery.length? gallery.map((url, i) => `
+  <div class="photo-thumb">
+  <img src="${esc(safeImg(url, DEFAULT_PHOTO))}" alt="Shop photo ${i + 1}">
+  ${i === 0? '<span class="cover-badge">Cover</span>'
+  : `<button class="photo-cover-btn" type="button" data-photo-cover="${i}" data-studio="${studio.id}">Make cover</button>`}
+  <button class="photo-remove" type="button" data-photo-remove="${i}" data-studio="${studio.id}" aria-label="Remove photo ${i + 1}">✕</button>
+  </div>`).join('')
+  : '<p style="color:var(--muted)">No photos yet — add your shop photos below.</p>';
   wrap.querySelectorAll('[data-photo-remove]').forEach(btn =>
-    btn.addEventListener('click', () => changeGallery(studio.id, (g) => g.filter((_, i) => i !== Number(btn.dataset.photoRemove)), btn)));
+  btn.addEventListener('click', () => changeGallery(studio.id, (g) => g.filter((_, i) => i!== Number(btn.dataset.photoRemove)), btn)));
   wrap.querySelectorAll('[data-photo-cover]').forEach(btn =>
-    btn.addEventListener('click', () => changeGallery(studio.id, (g) => {
-      const idx = Number(btn.dataset.photoCover);
-      return [g[idx], ...g.filter((_, i) => i !== idx)];
-    }, btn)));
+  btn.addEventListener('click', () => changeGallery(studio.id, (g) => {
+  const idx = Number(btn.dataset.photoCover);
+  return [g[idx],...g.filter((_, i) => i!== idx)];
+  }, btn)));
 }
 async function saveGallery(studio, gallery) {
   const { error } = await sb.from('studios').update({
-    gallery_urls: gallery,
-    image_url: gallery[0] || DEFAULT_PHOTO
+  gallery_urls: gallery,
+  image_url: gallery[0] || DEFAULT_PHOTO
   }).eq('id', studio.id);
   if (error) throw error;
   studio.gallery_urls = gallery;
@@ -1127,39 +1127,39 @@ async function changeGallery(studioId, transform, btn) {
   if (!studio) return;
   const done = busy(btn, '…');
   try {
-    await saveGallery(studio, transform(studioGallery(studio)));
-    toast('Photos updated');
-    renderDashboard();
+  await saveGallery(studio, transform(studioGallery(studio)));
+  toast('Photos updated');
+  renderDashboard();
   } catch (e) {
-    toast('Could not update photos — please try again.');
+  toast('Could not update photos — please try again.');
   } finally { done(); }
 }
 async function addDashboardPhotos(studioId, input) {
   const studio = myStudios.find(s => s.id === studioId);
   const files = [...(input.files || [])].filter(f => f.type.startsWith('image/'));
   input.value = '';
-  if (!studio || !files.length) return;
+  if (!studio ||!files.length) return;
   const gallery = studioGallery(studio);
   const room = 10 - gallery.length;
   if (room <= 0) { toast('Maximum 10 photos — remove one to add another'); return; }
   toast('Uploading photos…');
   const up = await uploadPhotos(files.slice(0, room));
   if (!up.urls.length) {
-    toast('Photos could not upload — please try again. (If this keeps happening, ask the Mudizo team to run the latest update.)');
-    return;
+  toast('Photos could not upload — please try again. (If this keeps happening, ask the Mudizo team to run the latest update.)');
+  return;
   }
   try {
-    await saveGallery(studio, [...gallery, ...up.urls]);
-    toast(up.failed ? `Photos added, ${up.failed} could not upload` : 'Photos added');
-    renderDashboard();
+  await saveGallery(studio, [...gallery,...up.urls]);
+  toast(up.failed? `Photos added, ${up.failed} could not upload` : 'Photos added');
+  renderDashboard();
   } catch (e) {
-    toast('Photos uploaded but could not save — please try again.');
+  toast('Photos uploaded but could not save — please try again.');
   }
 }
 async function saveStudioDetails(studioId, btn) {
   const values = {};
   document.querySelectorAll(`[data-edit-field][data-studio="${studioId}"]`).forEach(el => {
-    values[el.dataset.editField] = el.value.trim();
+  values[el.dataset.editField] = el.value.trim();
   });
   values.phone = digits10(values.phone);
   values.whatsapp = digits10(values.whatsapp);
@@ -1167,24 +1167,24 @@ async function saveStudioDetails(studioId, btn) {
   if (values.offer_text && values.offer_text.length > 80) errors.offer_text = 'Offer must be within 80 letters';
   const errEl = document.querySelector(`[data-edit-err="${studioId}"]`);
   if (Object.keys(errors).length) {
-    errEl.textContent = Object.values(errors)[0];
-    toast('Please fix: ' + Object.values(errors)[0]);
-    return;
+  errEl.textContent = Object.values(errors)[0];
+  toast('Please fix: ' + Object.values(errors)[0]);
+  return;
   }
   errEl.textContent = '';
   const done = busy(btn, 'Saving…');
   try {
-    const patch = { ...studioPatch(values), offer_text: values.offer_text || null };
-    const { degraded, ownerSkipped } = await updateStudio(studioId, patch);
-    await loadMyData();
-    renderDashboard();
-    toast(degraded
-      ? 'Saved. Note: pincode / maps / location / weekly-off will save after the Mudizo team runs the latest update.'
-      : ownerSkipped
-        ? 'Saved (owner name could not be changed here — ask the Mudizo team if it needs fixing).'
-        : 'Studio details saved');
+  const patch = {...studioPatch(values), offer_text: values.offer_text || null };
+  const { degraded, ownerSkipped } = await updateStudio(studioId, patch);
+  await loadMyData();
+  renderDashboard();
+  toast(degraded
+ ? 'Saved. Note: pincode / maps / location / weekly-off will save after the Mudizo team runs the latest update.'
+  : ownerSkipped
+ ? 'Saved (owner name could not be changed here — ask the Mudizo team if it needs fixing).'
+  : 'Studio details saved');
   } catch (e) {
-    toast('Could not save details — please try again.');
+  toast('Could not save details — please try again.');
   } finally { done(); }
 }
 
@@ -1192,65 +1192,65 @@ async function saveStudioDetails(studioId, btn) {
 function partnerCancelsToday(studioId) {
   const todayIst = istDateStr(new Date());
   return myBookings.filter(b =>
-    b.studio_id === studioId && b.cancelled_by === 'partner'
-    && b.cancelled_at && istDateStr(b.cancelled_at) === todayIst).length;
+  b.studio_id === studioId && b.cancelled_by === 'partner'
+  && b.cancelled_at && istDateStr(b.cancelled_at) === todayIst).length;
 }
 function openCancelModal(bookingId) {
   const b = myBookings.find(x => x.id === bookingId);
   if (!b) return;
   const used = partnerCancelsToday(b.studio_id);
   openModal(`
-    <div class="modal-head">
-      <div><h3>Cancel this booking?</h3>
-      <p>${esc(bookingServiceNames(b))} · ${fmtDate(b.booking_date)} ${esc(bookingTimeRange(b))} · ${esc(b.customer_name)}</p></div>
-      <button class="sheet-close" data-close-modal aria-label="Close">✕</button>
-    </div>
-    <div class="warn-box">⚠ You can cancel <strong>max 3 bookings per day</strong> per studio.
-      Today you have used <strong>${used} of 3</strong> (approx., based on bookings loaded here).
-      Customer will see this booking as cancelled.</div>
-    <label>Reason *
-      <select id="cancelReason">
-        <option value="shop_closed">Shop closed</option>
-        <option value="barber_unavailable">Barber unavailable</option>
-        <option value="customer_request">Customer requested</option>
-        <option value="other">Other</option>
-      </select></label>
-    <label>Note (optional)<textarea id="cancelNote" maxlength="200" rows="2" placeholder="Anything the customer should know?"></textarea></label>
-    <div class="modal-actions">
-      <button class="btn btn-ghost" data-close-modal>Keep booking</button>
-      <button class="btn btn-danger-solid" id="confirmCancelBtn">Yes, cancel booking</button>
-    </div>`);
+  <div class="modal-head">
+  <div><h3>Cancel this booking?</h3>
+  <p>${esc(bookingServiceNames(b))} · ${fmtDate(b.booking_date)} ${esc(bookingTimeRange(b))} · ${esc(b.customer_name)}</p></div>
+  <button class="sheet-close" data-close-modal aria-label="Close">✕</button>
+  </div>
+  <div class="warn-box">You can cancel <strong>max 3 bookings per day</strong> per studio.
+  Today you have used <strong>${used} of 3</strong> (approx., based on bookings loaded here).
+  Customer will see this booking as cancelled.</div>
+  <label>Reason *
+  <select id="cancelReason">
+  <option value="shop_closed">Shop closed</option>
+  <option value="barber_unavailable">Barber unavailable</option>
+  <option value="customer_request">Customer requested</option>
+  <option value="other">Other</option>
+  </select></label>
+  <label>Note (optional)<textarea id="cancelNote" maxlength="200" rows="2" placeholder="Anything the customer should know?"></textarea></label>
+  <div class="modal-actions">
+  <button class="btn btn-ghost" data-close-modal>Keep booking</button>
+  <button class="btn btn-danger-solid" id="confirmCancelBtn">Yes, cancel booking</button>
+  </div>`);
   $('confirmCancelBtn').addEventListener('click', async (ev) => {
-    const reason = $('cancelReason').value;
-    const note = $('cancelNote').value.trim();
-    if (note && hasContactInfo(note)) { toast(CONTACT_MSG); return; }
-    const done = busy(ev.target, 'Cancelling…');
-    try {
-      const { error } = await sb.rpc('partner_cancel_booking', {
-        p_booking_id: b.id, p_reason: reason, p_note: note || null
-      });
-      if (error) throw error;
-      closeModal();
-      await loadMyData();
-      renderDashboard();
-      toast('Booking cancelled');
-    } catch (e) {
-      const msg = String((e && e.message) || '');
-      if (isMissingBackend(e)) toast(MIGRATION_MSG);
-      else if (/cancel_limit_reached/.test(msg)) toast('Daily cancel limit reached — max 3 cancellations per day. Please contact the Mudizo team if urgent.');
-      else if (/booking_not_cancellable/.test(msg)) toast('This booking cannot be cancelled now (maybe already cancelled or past).');
-      else if (/not_your_booking/.test(msg)) toast('This booking does not belong to your studio.');
-      else if (/invalid_reason/.test(msg)) toast('Please pick a valid reason.');
-      else if (/contact_info_not_allowed/.test(msg)) toast(CONTACT_MSG);
-      else if (/login_required/.test(msg)) toast('Please login again and try.');
-      else toast('Could not cancel — please try again.');
-    } finally { done(); }
+  const reason = $('cancelReason').value;
+  const note = $('cancelNote').value.trim();
+  if (note && hasContactInfo(note)) { toast(CONTACT_MSG); return; }
+  const done = busy(ev.target, 'Cancelling…');
+  try {
+  const { error } = await sb.rpc('partner_cancel_booking', {
+  p_booking_id: b.id, p_reason: reason, p_note: note || null
+  });
+  if (error) throw error;
+  closeModal();
+  await loadMyData();
+  renderDashboard();
+  toast('Booking cancelled');
+  } catch (e) {
+  const msg = String((e && e.message) || '');
+  if (isMissingBackend(e)) toast(MIGRATION_MSG);
+  else if (/cancel_limit_reached/.test(msg)) toast('Daily cancel limit reached — max 3 cancellations per day. Please contact the Mudizo team if urgent.');
+  else if (/booking_not_cancellable/.test(msg)) toast('This booking cannot be cancelled now (maybe already cancelled or past).');
+  else if (/not_your_booking/.test(msg)) toast('This booking does not belong to your studio.');
+  else if (/invalid_reason/.test(msg)) toast('Please pick a valid reason.');
+  else if (/contact_info_not_allowed/.test(msg)) toast(CONTACT_MSG);
+  else if (/login_required/.test(msg)) toast('Please login again and try.');
+  else toast('Could not cancel — please try again.');
+  } finally { done(); }
   });
 }
 
 /* Partner day tabs: Today | Tomorrow | Upcoming | Past.
-   IST dates (istDateStr) so "tomorrow" matches the server and
-   the customer slot picker even on a phone in another timezone. */
+  IST dates (istDateStr) so "tomorrow" matches the server and
+  the customer slot picker even on a phone in another timezone. */
 function istDatePlus(days) {
   const d = new Date(istDateStr(new Date()) + 'T00:00:00Z');
   d.setUTCDate(d.getUTCDate() + days);
@@ -1260,234 +1260,234 @@ function partnerDayLists(studioId) {
   const today = istDateStr(new Date());
   const tomorrow = istDatePlus(1);
   const nowTime = new Date().toLocaleTimeString('en-GB',
-    { timeZone: 'Asia/Kolkata', hour12: false }).slice(0, 5);
+  { timeZone: 'Asia/Kolkata', hour12: false }).slice(0, 5);
   const mine = myBookings.filter(b => b.studio_id === studioId);
   const byTime = (a, b) =>
-    `${a.booking_date} ${a.slot_time}`.localeCompare(`${b.booking_date} ${b.slot_time}`);
+  `${a.booking_date} ${a.slot_time}`.localeCompare(`${b.booking_date} ${b.slot_time}`);
   const awaiting = mine
-    .filter(b => b.status === 'confirmed' &&
-      (b.booking_date < today ||
-       (b.booking_date === today && String(b.slot_time).slice(0, 5) <= nowTime)))
-    .sort((a, b) => byTime(b, a)).slice(0, 10);
+ .filter(b => b.status === 'confirmed' &&
+  (b.booking_date < today ||
+  (b.booking_date === today && String(b.slot_time).slice(0, 5) <= nowTime)))
+ .sort((a, b) => byTime(b, a)).slice(0, 10);
   return {
-    today, tomorrow, awaiting,
-    lists: {
-      today: mine.filter(b => b.status === 'confirmed' &&
-        b.booking_date === today &&
-        String(b.slot_time).slice(0, 5) > nowTime).sort(byTime),
-      tomorrow: mine.filter(b => b.status === 'confirmed' &&
-        b.booking_date === tomorrow).sort(byTime),
-      upcoming: mine.filter(b => b.status === 'confirmed' &&
-        b.booking_date > tomorrow).sort(byTime),
-      past: mine.filter(b =>
-        ['completed', 'no_show', 'cancelled'].includes(b.status))
-        .sort((a, b) => byTime(b, a)).slice(0, 20)
-    }
+  today, tomorrow, awaiting,
+  lists: {
+  today: mine.filter(b => b.status === 'confirmed' &&
+  b.booking_date === today &&
+  String(b.slot_time).slice(0, 5) > nowTime).sort(byTime),
+  tomorrow: mine.filter(b => b.status === 'confirmed' &&
+  b.booking_date === tomorrow).sort(byTime),
+  upcoming: mine.filter(b => b.status === 'confirmed' &&
+  b.booking_date > tomorrow).sort(byTime),
+  past: mine.filter(b =>
+  ['completed', 'no_show', 'cancelled'].includes(b.status))
+ .sort((a, b) => byTime(b, a)).slice(0, 20)
+  }
   };
 }
 function partnerBookingsHtml(studio) {
   const { today, tomorrow, awaiting, lists } = partnerDayLists(studio.id);
   const active = ['today', 'tomorrow', 'upcoming', 'past']
-    .includes(partnerDayFilter[studio.id])
-    ? partnerDayFilter[studio.id] : 'today';
+ .includes(partnerDayFilter[studio.id])
+ ? partnerDayFilter[studio.id] : 'today';
   const tabs = [
-    ['today', 'Today'], ['tomorrow', 'Tomorrow'],
-    ['upcoming', 'Upcoming'], ['past', 'Past / Completed']
+  ['today', 'Today'], ['tomorrow', 'Tomorrow'],
+  ['upcoming', 'Upcoming'], ['past', 'Past / Completed']
   ];
   const heads = {
-    today: `Today's bookings · ${fmtDate(today)}`,
-    tomorrow: `Tomorrow's bookings · ${fmtDate(tomorrow)}`,
-    upcoming: 'Upcoming bookings (after tomorrow)',
-    past: 'Past / completed bookings'
+  today: `Today's bookings · ${fmtDate(today)}`,
+  tomorrow: `Tomorrow's bookings · ${fmtDate(tomorrow)}`,
+  upcoming: 'Upcoming bookings (after tomorrow)',
+  past: 'Past / completed bookings'
   };
   const empty = {
-    today: ['No more bookings today', 'New customer bookings for today will appear here. Tomorrow tab shows what is coming next.'],
-    tomorrow: ['No bookings tomorrow yet', 'Customers booking for tomorrow will appear here.'],
-    upcoming: ['No upcoming bookings', 'Bookings after tomorrow will appear here.'],
-    past: ['Nothing here yet', 'Completed, no-show and cancelled bookings will appear here.']
+  today: ['No more bookings today', 'New customer bookings for today will appear here. Tomorrow tab shows what is coming next.'],
+  tomorrow: ['No bookings tomorrow yet', 'Customers booking for tomorrow will appear here.'],
+  upcoming: ['No upcoming bookings', 'Bookings after tomorrow will appear here.'],
+  past: ['Nothing here yet', 'Completed, no-show and cancelled bookings will appear here.']
   }[active];
   const barberNames = [...new Set((myBarbers[studio.id] || []).map(b => b.name)
-    .concat(lists.today.map(b => b.barbers ? b.barbers.name : 'Any barber')))];
+ .concat(lists.today.map(b => b.barbers? b.barbers.name : 'Any barber')))];
   const barberFilter = partnerBarberFilter[studio.id] || 'all';
   let list = lists[active];
-  if (active === 'today' && barberFilter !== 'all') {
-    list = list.filter(b =>
-      (b.barbers ? b.barbers.name : 'Any barber') === barberFilter);
+  if (active === 'today' && barberFilter!== 'all') {
+  list = list.filter(b =>
+  (b.barbers? b.barbers.name : 'Any barber') === barberFilter);
   }
   const barberCounts = {};
   lists.today.forEach(b => {
-    const n = b.barbers ? b.barbers.name : 'Any barber';
-    barberCounts[n] = (barberCounts[n] || 0) + 1;
+  const n = b.barbers? b.barbers.name : 'Any barber';
+  barberCounts[n] = (barberCounts[n] || 0) + 1;
   });
   return `
-    ${awaiting.length ? `<h3 class="admin-head">⏰ To be completed (${awaiting.length})</h3>
-      <p style="color:var(--muted);font-size:.9rem;margin-bottom:12px">Bookings whose time has come — press <strong>✓ Complete</strong> after the service. If the customer did not come, mark No-show. 2 no-shows block the customer for 30 days.</p>
-      ${awaiting.map(b => bookingCard(b, { outcome: true })).join('')}` : ''}
-    <h3 class="admin-head">🎟 Bookings</h3>
-    <div class="filter-chips partner-day-tabs" role="tablist" aria-label="Bookings by day">
-      ${tabs.map(([key, label]) => `<button type="button" role="tab"
-        aria-selected="${String(active === key)}"
-        class="filter-chip${active === key ? ' is-active' : ''}"
-        data-day-filter="${key}" data-studio="${studio.id}">${label}<span class="chip-count">${lists[key].length}</span></button>`).join('')}
-    </div>
-    ${active === 'today' && barberNames.length ? `<div class="filter-chips barber-chips" role="group" aria-label="Filter today's bookings by barber">
-      <button type="button" class="filter-chip${barberFilter === 'all' ? ' is-active' : ''}" data-barber-filter="all" data-studio="${studio.id}">💈 All barbers<span class="chip-count">${lists.today.length}</span></button>
-      ${barberNames.map(n => `<button type="button" class="filter-chip${barberFilter === n ? ' is-active' : ''}" data-barber-filter="${esc(n)}" data-studio="${studio.id}">${esc(n)}<span class="chip-count">${barberCounts[n] || 0}</span></button>`).join('')}
-    </div>` : ''}
-    <h4 class="partner-day-head">${esc(heads[active])} <span>· ${list.length} booking${list.length === 1 ? '' : 's'}${active === 'today' && barberFilter !== 'all' ? ' for ' + esc(barberFilter) : ''}</span></h4>
-    ${list.length
-      ? list.map(b => bookingCard(b, {
-          cancellable: b.status === 'confirmed' && b.booking_date >= today
-        })).join('')
-      : `<div class="empty"><div class="empty-ico">✂</div><h3>${empty[0]}</h3><p>${empty[1]}</p></div>`}`;
+  ${awaiting.length? `<h3 class="admin-head">⏰ To be completed (${awaiting.length})</h3>
+  <p style="color:var(--muted);font-size:.9rem;margin-bottom:12px">Bookings whose time has come — press <strong>✓ Complete</strong> after the service. If the customer did not come, mark No-show. 2 no-shows block the customer for 30 days.</p>
+  ${awaiting.map(b => bookingCard(b, { outcome: true })).join('')}` : ''}
+  <h3 class="admin-head">Bookings</h3>
+  <div class="filter-chips partner-day-tabs" role="tablist" aria-label="Bookings by day">
+  ${tabs.map(([key, label]) => `<button type="button" role="tab"
+  aria-selected="${String(active === key)}"
+  class="filter-chip${active === key? ' is-active' : ''}"
+  data-day-filter="${key}" data-studio="${studio.id}">${label}<span class="chip-count">${lists[key].length}</span></button>`).join('')}
+  </div>
+  ${active === 'today' && barberNames.length? `<div class="filter-chips barber-chips" role="group" aria-label="Filter today's bookings by barber">
+  <button type="button" class="filter-chip${barberFilter === 'all'? ' is-active' : ''}" data-barber-filter="all" data-studio="${studio.id}">All barbers<span class="chip-count">${lists.today.length}</span></button>
+  ${barberNames.map(n => `<button type="button" class="filter-chip${barberFilter === n? ' is-active' : ''}" data-barber-filter="${esc(n)}" data-studio="${studio.id}">${esc(n)}<span class="chip-count">${barberCounts[n] || 0}</span></button>`).join('')}
+  </div>` : ''}
+  <h4 class="partner-day-head">${esc(heads[active])} <span>· ${list.length} booking${list.length === 1? '' : 's'}${active === 'today' && barberFilter!== 'all'? ' for ' + esc(barberFilter) : ''}</span></h4>
+  ${list.length
+ ? list.map(b => bookingCard(b, {
+  cancellable: b.status === 'confirmed' && b.booking_date >= today
+  })).join('')
+  : `<div class="empty"><div class="empty-ico">M</div><h3>${empty[0]}</h3><p>${empty[1]}</p></div>`}`;
 }
 
 function renderDashboard() {
   const body = $('dashboardBody');
-  if (currentUser && !dataLoaded) { body.innerHTML = skeletonPanels(); return; }
+  if (currentUser &&!dataLoaded) { body.innerHTML = skeletonPanels(); return; }
   $('dashboardSub').textContent = currentUser
-    ? `Logged in as ${currentUser.email}` : 'Your bookings and services.';
+ ? `Logged in as ${currentUser.email}` : 'Your bookings and services.';
 
   if (!myStudios.length) {
-    body.innerHTML = `
-      <div class="empty"><div class="empty-ico">✂</div>
-      <h3>No studio yet</h3>
-      <p>Register your studio and the Mudizo team will approve it before customers can book.</p>
-      <button class="btn btn-gold" id="dashRegister">Register your studio</button></div>`
-      + dangerZoneHtml();
-    $('dashRegister').addEventListener('click', () => { showView('landing'); showAuth('register'); });
-    bindDangerZone(body);
-    watchReveal(body);
-    return;
+  body.innerHTML = `
+  <div class="empty"><div class="empty-ico">M</div>
+  <h3>No studio yet</h3>
+  <p>Register your studio and the Mudizo team will approve it before customers can book.</p>
+  <button class="btn btn-gold" id="dashRegister">Register your studio</button></div>`
+  + dangerZoneHtml();
+  $('dashRegister').addEventListener('click', () => { showView('landing'); showAuth('register'); });
+  bindDangerZone(body);
+  watchReveal(body);
+  return;
   }
 
   const today = localToday();
   body.innerHTML = alertPanelHtml() + myStudios.map(studio => {
-    const services = myServices[studio.id] || [];
-    const mine = myBookings.filter(b => b.studio_id === studio.id && b.status === 'confirmed');
-    const dayLists = partnerDayLists(studio.id).lists;
-    const earnings = mine.reduce((sum, b) => sum + b.price, 0);
-    const live = studio.status === 'approved';
-    const st = studioStatus(studio);
-    return `
-    <div class="panel studio-status-card">
-      <img src="${esc(safeImg(studio.image_url, DEFAULT_PHOTO))}" alt="${esc(studio.name)}">
-      <div>
-        <h3>${esc(studio.name)} <span class="status ${st.cls}">${st.label}</span></h3>
-        <p>📍 ${esc(studio.area)}${studio.city ? ', ' + esc(studio.city) : ''}${studio.pincode ? ' – ' + esc(studio.pincode) : ''} · ${esc(studio.hours_label || (fmtTime(studio.open_time) + ' – ' + fmtTime(studio.close_time)))}</p>
-        <p><span class="rating">${Number(studio.rating || 0).toFixed(1)} ★</span> ${(studio.review_count || 0).toLocaleString('en-IN')} reviews · From ${inr(studio.starting_price)}</p>
-        <p class="${live && studio.is_open ? 'open-now' : 'closed-now'}">${live
-          ? (studio.is_open ? 'Open — customers can book' : 'Closed by you — customers see "Closed"')
-          : studio.status === 'pending'
-            ? 'Waiting for Mudizo approval — not visible to customers yet'
-            : studio.status === 'suspended'
-              ? 'Suspended by admin — customers cannot book. Contact the Mudizo team for details.'
-              : 'Not approved — contact the Mudizo team for details'}</p>
-      </div>
-      <div class="toggle-row">
-        <span class="toggle-label" id="openToggleLabel-${studio.id}">${studio.is_open ? 'Studio open' : 'Studio closed'}</span>
-        <button class="switch" data-toggle-open="${studio.id}" role="switch" aria-checked="${String(!!studio.is_open)}" aria-labelledby="openToggleLabel-${studio.id}"${studio.status === 'suspended' ? ' disabled' : ''}></button>
-      </div>
-    </div>
+  const services = myServices[studio.id] || [];
+  const mine = myBookings.filter(b => b.studio_id === studio.id && b.status === 'confirmed');
+  const dayLists = partnerDayLists(studio.id).lists;
+  const earnings = mine.reduce((sum, b) => sum + b.price, 0);
+  const live = studio.status === 'approved';
+  const st = studioStatus(studio);
+  return `
+  <div class="panel studio-status-card">
+  <img src="${esc(safeImg(studio.image_url, DEFAULT_PHOTO))}" alt="${esc(studio.name)}">
+  <div>
+  <h3>${esc(studio.name)} <span class="status ${st.cls}">${st.label}</span></h3>
+  <p>${esc(studio.area)}${studio.city? ', ' + esc(studio.city) : ''}${studio.pincode? ' – ' + esc(studio.pincode) : ''} · ${esc(studio.hours_label || (fmtTime(studio.open_time) + ' – ' + fmtTime(studio.close_time)))}</p>
+  <p><span class="rating">${Number(studio.rating || 0).toFixed(1)} ★</span> ${(studio.review_count || 0).toLocaleString('en-IN')} reviews · From ${inr(studio.starting_price)}</p>
+  <p class="${live && studio.is_open? 'open-now' : 'closed-now'}">${live
+ ? (studio.is_open? 'Open — customers can book' : 'Closed by you — customers see "Closed"')
+  : studio.status === 'pending'
+ ? 'Waiting for Mudizo approval — not visible to customers yet'
+  : studio.status === 'suspended'
+ ? 'Suspended by admin — customers cannot book. Contact the Mudizo team for details.'
+  : 'Not approved — contact the Mudizo team for details'}</p>
+  </div>
+  <div class="toggle-row">
+  <span class="toggle-label" id="openToggleLabel-${studio.id}">${studio.is_open? 'Studio open' : 'Studio closed'}</span>
+  <button class="switch" data-toggle-open="${studio.id}" role="switch" aria-checked="${String(!!studio.is_open)}" aria-labelledby="openToggleLabel-${studio.id}"${studio.status === 'suspended'? ' disabled' : ''}></button>
+  </div>
+  </div>
 
-    <div class="admin-stats">
-      <div class="admin-stat"><strong>${dayLists.today.length}</strong><span>Today's bookings</span></div>
-      <div class="admin-stat"><strong>${dayLists.tomorrow.length}</strong><span>Tomorrow's bookings</span></div>
-      <div class="admin-stat"><strong>${mine.length}</strong><span>Total upcoming bookings</span></div>
-      <div class="admin-stat"><strong>${inr(earnings)}</strong><span>Earnings estimate (upcoming)</span></div>
-      <div class="admin-stat"><strong>${services.length}</strong><span>Services listed</span></div>
-    </div>
+  <div class="admin-stats">
+  <div class="admin-stat"><strong>${dayLists.today.length}</strong><span>Today's bookings</span></div>
+  <div class="admin-stat"><strong>${dayLists.tomorrow.length}</strong><span>Tomorrow's bookings</span></div>
+  <div class="admin-stat"><strong>${mine.length}</strong><span>Total upcoming bookings</span></div>
+  <div class="admin-stat"><strong>${inr(earnings)}</strong><span>Earnings estimate (upcoming)</span></div>
+  <div class="admin-stat"><strong>${services.length}</strong><span>Services listed</span></div>
+  </div>
 
-    ${earningsPanelHtml(studio)}
-    ${holidayPanelHtml(studio)}
-    ${reviewsPanelHtml(studio)}
-    <div class="panel poster-panel">
-      <h3>🖨 Shop poster QR</h3>
-      <p style="color:var(--muted);font-size:.9rem">Print and stick it in your shop. Customers scan the QR and book your studio directly — no waiting.</p>
-      <button class="btn btn-gold" data-poster="${studio.id}" type="button">Show poster to print / download</button>
-    </div>
+  ${earningsPanelHtml(studio)}
+  ${holidayPanelHtml(studio)}
+  ${reviewsPanelHtml(studio)}
+  <div class="panel poster-panel">
+  <h3>Shop poster QR</h3>
+  <p style="color:var(--muted);font-size:.9rem">Print and stick it in your shop. Customers scan the QR and book your studio directly — no waiting.</p>
+  <button class="btn btn-gold" data-poster="${studio.id}" type="button">Show poster to print / download</button>
+  </div>
 
-    <details class="panel edit-panel">
-      <summary>✏️ Edit studio details &amp; photos</summary>
-      ${editFormHtml(studio)}
-    </details>
+  <details class="panel edit-panel">
+  <summary>Edit studio details &amp; photos</summary>
+  ${editFormHtml(studio)}
+  </details>
 
-    <div class="dash-grid">
-      <div>
-        ${partnerBookingsHtml(studio)}
-      </div>
-      <div class="panel">
-        <h3>Services &amp; prices</h3>
-        <p style="color:var(--muted);font-size:.9rem;margin-bottom:8px">${services.length
-          ? 'Edit a price and save — customers see the new price on the customer site.'
-          : 'Add at least one service so customers can book online.'}</p>
-        ${services.map(s => `
-          <div class="price-edit-row">
-            <div><strong>${esc(s.name)}</strong><p>${s.duration_min} mins</p></div>
-            <span class="price-input">₹<input type="number" min="50" max="10000" value="${s.price}" data-price-for="${s.id}" aria-label="Price for ${esc(s.name)}"></span>
-            <button class="btn btn-ghost btn-sm" data-remove-service="${s.id}" data-studio="${studio.id}" aria-label="Remove ${esc(s.name)}">Remove</button>
-          </div>`).join('')}
-        ${services.length ? `<button class="btn btn-gold btn-block" data-save-prices="${studio.id}" style="margin-top:16px">Save prices</button>` : ''}
-        <h3 style="margin-top:22px">Add a service</h3>
-        <div class="add-row">
-          <input type="text" maxlength="60" placeholder="Service name (e.g. Beard Trim)" data-new-service-name="${studio.id}" aria-label="New service name">
-          <input type="number" min="50" max="10000" placeholder="₹ Price" data-new-service-price="${studio.id}" aria-label="New service price">
-          <input type="number" min="10" max="240" step="5" value="30" data-new-service-duration="${studio.id}" aria-label="Duration in minutes">
-          <button class="btn btn-gold" data-add-service="${studio.id}">Add service</button>
-        </div>
-        <h3 style="margin-top:22px">Barbers</h3>
-        ${(myBarbers[studio.id] || []).length ? (myBarbers[studio.id] || []).map(b => `
-          <div class="price-edit-row">
-            <div><strong>${esc(b.name)}</strong><p>${esc(b.role || 'Barber')}</p></div>
-            <button class="btn btn-ghost btn-sm" data-remove-barber="${b.id}" data-studio="${studio.id}" aria-label="Remove ${esc(b.name)}">Remove</button>
-          </div>`).join('') : '<p style="color:var(--muted)">No barbers yet — add yourself so customers can pick a barber.</p>'}
-        <div class="add-row" style="margin-top:12px">
-          <input type="text" maxlength="60" placeholder="Barber name" data-new-barber-name="${studio.id}" aria-label="New barber name">
-          <input type="text" maxlength="40" placeholder="Role (e.g. Senior Barber)" data-new-barber-role="${studio.id}" aria-label="New barber role">
-          <button class="btn btn-gold" data-add-barber="${studio.id}">Add barber</button>
-        </div>
-      </div>
-    </div>`;
+  <div class="dash-grid">
+  <div>
+  ${partnerBookingsHtml(studio)}
+  </div>
+  <div class="panel">
+  <h3>Services &amp; prices</h3>
+  <p style="color:var(--muted);font-size:.9rem;margin-bottom:8px">${services.length
+ ? 'Edit a price and save — customers see the new price on the customer site.'
+  : 'Add at least one service so customers can book online.'}</p>
+  ${services.map(s => `
+  <div class="price-edit-row">
+  <div><strong>${esc(s.name)}</strong><p>${s.duration_min} mins</p></div>
+  <span class="price-input">₹<input type="number" min="50" max="10000" value="${s.price}" data-price-for="${s.id}" aria-label="Price for ${esc(s.name)}"></span>
+  <button class="btn btn-ghost btn-sm" data-remove-service="${s.id}" data-studio="${studio.id}" aria-label="Remove ${esc(s.name)}">Remove</button>
+  </div>`).join('')}
+  ${services.length? `<button class="btn btn-gold btn-block" data-save-prices="${studio.id}" style="margin-top:16px">Save prices</button>` : ''}
+  <h3 style="margin-top:22px">Add a service</h3>
+  <div class="add-row">
+  <input type="text" maxlength="60" placeholder="Service name (e.g. Beard Trim)" data-new-service-name="${studio.id}" aria-label="New service name">
+  <input type="number" min="50" max="10000" placeholder="₹ Price" data-new-service-price="${studio.id}" aria-label="New service price">
+  <input type="number" min="10" max="240" step="5" value="30" data-new-service-duration="${studio.id}" aria-label="Duration in minutes">
+  <button class="btn btn-gold" data-add-service="${studio.id}">Add service</button>
+  </div>
+  <h3 style="margin-top:22px">Barbers</h3>
+  ${(myBarbers[studio.id] || []).length? (myBarbers[studio.id] || []).map(b => `
+  <div class="price-edit-row">
+  <div><strong>${esc(b.name)}</strong><p>${esc(b.role || 'Barber')}</p></div>
+  <button class="btn btn-ghost btn-sm" data-remove-barber="${b.id}" data-studio="${studio.id}" aria-label="Remove ${esc(b.name)}">Remove</button>
+  </div>`).join('') : '<p style="color:var(--muted)">No barbers yet — add yourself so customers can pick a barber.</p>'}
+  <div class="add-row" style="margin-top:12px">
+  <input type="text" maxlength="60" placeholder="Barber name" data-new-barber-name="${studio.id}" aria-label="New barber name">
+  <input type="text" maxlength="40" placeholder="Role (e.g. Senior Barber)" data-new-barber-role="${studio.id}" aria-label="New barber role">
+  <button class="btn btn-gold" data-add-barber="${studio.id}">Add barber</button>
+  </div>
+  </div>
+  </div>`;
   }).join('') + `
-    <div class="btn-row" style="margin-top:8px;margin-bottom:24px">
-      <button class="btn btn-ghost" id="dashRegisterAnother">+ Register another studio</button>
-    </div>` + dangerZoneHtml();
+  <div class="btn-row" style="margin-top:8px;margin-bottom:24px">
+  <button class="btn btn-ghost" id="dashRegisterAnother">+ Register another studio</button>
+  </div>` + dangerZoneHtml();
 
   body.querySelectorAll('[data-toggle-open]').forEach(btn =>
-    btn.addEventListener('click', () => toggleOpen(btn.dataset.toggleOpen, btn)));
+  btn.addEventListener('click', () => toggleOpen(btn.dataset.toggleOpen, btn)));
   body.querySelectorAll('[data-save-prices]').forEach(btn =>
-    btn.addEventListener('click', () => savePrices(btn.dataset.savePrices, btn)));
+  btn.addEventListener('click', () => savePrices(btn.dataset.savePrices, btn)));
   body.querySelectorAll('[data-add-service]').forEach(btn =>
-    btn.addEventListener('click', () => addService(btn.dataset.addService, btn)));
+  btn.addEventListener('click', () => addService(btn.dataset.addService, btn)));
   body.querySelectorAll('[data-remove-service]').forEach(btn =>
-    btn.addEventListener('click', () => removeRow('services', btn.dataset.removeService, btn, 'Service removed')));
+  btn.addEventListener('click', () => removeRow('services', btn.dataset.removeService, btn, 'Service removed')));
   body.querySelectorAll('[data-add-barber]').forEach(btn =>
-    btn.addEventListener('click', () => addBarber(btn.dataset.addBarber, btn)));
+  btn.addEventListener('click', () => addBarber(btn.dataset.addBarber, btn)));
   body.querySelectorAll('[data-remove-barber]').forEach(btn =>
-    btn.addEventListener('click', () => removeRow('barbers', btn.dataset.removeBarber, btn, 'Barber removed')));
+  btn.addEventListener('click', () => removeRow('barbers', btn.dataset.removeBarber, btn, 'Barber removed')));
   body.querySelectorAll('[data-day-filter]').forEach(btn =>
-    btn.addEventListener('click', () => {
-      partnerDayFilter[btn.dataset.studio] = btn.dataset.dayFilter;
-      renderDashboard();
-    }));
+  btn.addEventListener('click', () => {
+  partnerDayFilter[btn.dataset.studio] = btn.dataset.dayFilter;
+  renderDashboard();
+  }));
   bindFeaturePanels(body);
   body.querySelectorAll('[data-cancel-booking]').forEach(btn =>
-    btn.addEventListener('click', () => openCancelModal(btn.dataset.cancelBooking)));
+  btn.addEventListener('click', () => openCancelModal(btn.dataset.cancelBooking)));
   body.querySelectorAll('[data-outcome]').forEach(btn =>
-    btn.addEventListener('click', () => markOutcome(btn.dataset.booking, btn.dataset.outcome, btn)));
+  btn.addEventListener('click', () => markOutcome(btn.dataset.booking, btn.dataset.outcome, btn)));
   body.querySelectorAll('[data-save-studio]').forEach(btn =>
-    btn.addEventListener('click', () => saveStudioDetails(btn.dataset.saveStudio, btn)));
+  btn.addEventListener('click', () => saveStudioDetails(btn.dataset.saveStudio, btn)));
   body.querySelectorAll('[data-photo-add]').forEach(input =>
-    input.addEventListener('change', () => addDashboardPhotos(input.dataset.photoAdd, input)));
+  input.addEventListener('change', () => addDashboardPhotos(input.dataset.photoAdd, input)));
   body.querySelectorAll('[data-use-location]').forEach(btn =>
-    btn.addEventListener('click', () => {
-      const studioId = btn.dataset.useLocation;
-      const status = body.querySelector(`[data-location-status="${studioId}"]`);
-      useMyLocation(btn, status, (lat, lng) => {
-        body.querySelector(`[data-edit-field="latitude"][data-studio="${studioId}"]`).value = lat;
-        body.querySelector(`[data-edit-field="longitude"][data-studio="${studioId}"]`).value = lng;
-      });
-    }));
+  btn.addEventListener('click', () => {
+  const studioId = btn.dataset.useLocation;
+  const status = body.querySelector(`[data-location-status="${studioId}"]`);
+  useMyLocation(btn, status, (lat, lng) => {
+  body.querySelector(`[data-edit-field="latitude"][data-studio="${studioId}"]`).value = lat;
+  body.querySelector(`[data-edit-field="longitude"][data-studio="${studioId}"]`).value = lng;
+  });
+  }));
   myStudios.forEach(renderPhotoManager);
   const reg = $('dashRegisterAnother');
   if (reg) reg.addEventListener('click', () => { showView('landing'); showAuth('register'); });
@@ -1500,39 +1500,39 @@ async function toggleOpen(studioId, btn) {
   if (!studio) return;
   btn.disabled = true;
   const { error } = await sb.from('studios')
-    .update({ is_open: !studio.is_open }).eq('id', studioId);
+ .update({ is_open:!studio.is_open }).eq('id', studioId);
   btn.disabled = false;
   if (error) { toast('Could not update — please try again.'); return; }
-  studio.is_open = !studio.is_open;
+  studio.is_open =!studio.is_open;
   toast(studio.is_open
-    ? 'Studio open — customers can book again'
-    : 'Studio marked closed — customer site now shows "Closed"');
-  renderDashboard();   /* in place — no scroll change */
+ ? 'Studio open — customers can book again'
+  : 'Studio marked closed — customer site now shows "Closed"');
+  renderDashboard(); /* in place — no scroll change */
 }
 
 async function savePrices(studioId, btn) {
   const inputs = [...document.querySelectorAll('[data-price-for]')]
-    .filter(i => (myServices[studioId] || []).some(s => s.id === i.dataset.priceFor));
+ .filter(i => (myServices[studioId] || []).some(s => s.id === i.dataset.priceFor));
   const updates = [];
   for (const input of inputs) {
-    const price = Number(input.value);
-    if (!price || price < 50 || price > 10000) {
-      toast('Prices must be between ₹50 and ₹10,000');
-      return;
-    }
-    updates.push({ id: input.dataset.priceFor, price });
+  const price = Number(input.value);
+  if (!price || price < 50 || price > 10000) {
+  toast('Prices must be between ₹50 and ₹10,000');
+  return;
+  }
+  updates.push({ id: input.dataset.priceFor, price });
   }
   const done = busy(btn, 'Saving…');
   try {
-    for (const u of updates) {
-      const { error } = await sb.from('services').update({ price: u.price }).eq('id', u.id);
-      if (error) throw error;
-    }
-    toast('Prices saved — live on the customer site');
-    await loadMyData();
-    renderDashboard();
+  for (const u of updates) {
+  const { error } = await sb.from('services').update({ price: u.price }).eq('id', u.id);
+  if (error) throw error;
+  }
+  toast('Prices saved — live on the customer site');
+  await loadMyData();
+  renderDashboard();
   } catch (e) {
-    toast('Could not save prices — please try again.');
+  toast('Could not save prices — please try again.');
   } finally { done(); }
 }
 
@@ -1546,13 +1546,13 @@ async function addService(studioId, btn) {
   if (!duration || duration < 10 || duration > 240) { toast('Duration must be 10–240 minutes'); return; }
   const done = busy(btn, 'Adding…');
   const { error } = await sb.from('services').insert({
-    studio_id: studioId, name, price, duration_min: duration, is_active: true
+  studio_id: studioId, name, price, duration_min: duration, is_active: true
   });
   done();
   if (error) { toast('Could not add service — please try again.'); return; }
   toast('Service added — live on the customer site');
   await loadMyData();
-  renderDashboard();   /* in place — no scroll change */
+  renderDashboard(); /* in place — no scroll change */
 }
 
 async function addBarber(studioId, btn) {
@@ -1561,7 +1561,7 @@ async function addBarber(studioId, btn) {
   if (name.length < 2 || name.length > 60) { toast('Enter the barber name'); return; }
   const done = busy(btn, 'Adding…');
   const { error } = await sb.from('barbers').insert({
-    studio_id: studioId, name, role: role || 'Barber', rating: 0, is_active: true
+  studio_id: studioId, name, role: role || 'Barber', rating: 0, is_active: true
   });
   done();
   if (error) { toast('Could not add barber — please try again.'); return; }
@@ -1582,10 +1582,10 @@ async function removeRow(table, id, btn, msg) {
 }
 
 /* ---------- Admin only — app-style overview + tabs ----------
-   Reference style: Zomato Partner (stat cards, status chips,
-   prominent pending approvals) + BookMyShow (ticket-style
-   booking cards, date grouping). Shops, bookings and blocked
-   customers live in separate tabs — never one mixed list. */
+  Reference style: Zomato Partner (stat cards, status chips,
+  prominent pending approvals) + BookMyShow (ticket-style
+  booking cards, date grouping). Shops, bookings and blocked
+  customers live in separate tabs — never one mixed list. */
 const ADMIN_FILTERS = [
   ['all', 'All'], ['pending', 'Pending'], ['approved', 'Approved'],
   ['suspended', 'Suspended'], ['rejected', 'Rejected']
@@ -1605,58 +1605,58 @@ function adminStudioBookings(studioId) {
 }
 function adminShopStatus(s) {
   if (s.status === 'pending') return { label: '⏳ Pending', cls: 'pending' };
-  if (s.status === 'approved') return { label: s.is_open ? '✓ Approved · Open' : '✓ Approved · Closed', cls: 'approved' };
+  if (s.status === 'approved') return { label: s.is_open? '✓ Approved · Open' : '✓ Approved · Closed', cls: 'approved' };
   if (s.status === 'suspended') return { label: 'Suspended', cls: 'suspended' };
   return { label: 'Rejected', cls: 'rejected' };
 }
 function adminBookingStatus(b) {
   const map = {
-    confirmed: ['Confirmed', 'confirmed'],
-    completed: ['✓ Completed', 'completed'],
-    cancelled: ['Cancelled', 'cancelled'],
-    no_show: ['No-show', 'no_show']
+  confirmed: ['Confirmed', 'confirmed'],
+  completed: ['✓ Completed', 'completed'],
+  cancelled: ['Cancelled', 'cancelled'],
+  no_show: ['No-show', 'no_show']
   };
   const [label, cls] = map[b.status] || [cap(String(b.status || '')), String(b.status || '')];
   return { label, cls };
 }
 function adminActionButtons(s, small = true) {
-  const cls = small ? 'btn-sm' : '';
+  const cls = small? 'btn-sm' : '';
   const btns = [`<button class="btn btn-ghost ${cls}" data-admin-view="${s.id}">View</button>`];
   if (s.status === 'pending') {
-    btns.push(`<button class="btn btn-gold ${cls}" data-admin-status="approved" data-studio="${s.id}">✓ Approve</button>`);
-    btns.push(`<button class="btn btn-danger ${cls}" data-admin-status="rejected" data-studio="${s.id}">Reject</button>`);
+  btns.push(`<button class="btn btn-gold ${cls}" data-admin-status="approved" data-studio="${s.id}">✓ Approve</button>`);
+  btns.push(`<button class="btn btn-danger ${cls}" data-admin-status="rejected" data-studio="${s.id}">Reject</button>`);
   } else if (s.status === 'approved') {
-    btns.push(`<button class="btn btn-danger ${cls}" data-admin-status="suspended" data-studio="${s.id}">Suspend</button>`);
+  btns.push(`<button class="btn btn-danger ${cls}" data-admin-status="suspended" data-studio="${s.id}">Suspend</button>`);
   } else if (s.status === 'suspended') {
-    btns.push(`<button class="btn btn-gold ${cls}" data-admin-status="approved" data-studio="${s.id}">Reactivate</button>`);
+  btns.push(`<button class="btn btn-gold ${cls}" data-admin-status="approved" data-studio="${s.id}">Reactivate</button>`);
   } else if (s.status === 'rejected') {
-    btns.push(`<button class="btn btn-gold ${cls}" data-admin-status="approved" data-studio="${s.id}">Approve</button>`);
+  btns.push(`<button class="btn btn-gold ${cls}" data-admin-status="approved" data-studio="${s.id}">Approve</button>`);
   }
-  if (small) btns.push(`<button class="btn btn-ghost ${cls}" data-admin-edit-btn="${s.id}">✏️ Edit</button>`);
+  if (small) btns.push(`<button class="btn btn-ghost ${cls}" data-admin-edit-btn="${s.id}">Edit</button>`);
   return btns.join('');
 }
 function bindAdminButtons(root) {
   if (!root) return;
   root.querySelectorAll('[data-admin-view]').forEach(btn =>
-    btn.addEventListener('click', () => openAdminStudio(btn.dataset.adminView)));
+  btn.addEventListener('click', () => openAdminStudio(btn.dataset.adminView)));
   root.querySelectorAll('[data-admin-status]').forEach(btn =>
-    btn.addEventListener('click', () => setStatus(btn.dataset.studio, btn.dataset.adminStatus, btn)));
+  btn.addEventListener('click', () => setStatus(btn.dataset.studio, btn.dataset.adminStatus, btn)));
   root.querySelectorAll('[data-admin-edit-btn]').forEach(btn =>
-    btn.addEventListener('click', () => openAdminEdit(btn.dataset.adminEditBtn)));
+  btn.addEventListener('click', () => openAdminEdit(btn.dataset.adminEditBtn)));
 }
 /* ----- Tabs ----- */
 function setAdminTab(tab) {
-  adminTab = ['shops', 'bookings', 'feedback', 'report', 'blocked'].includes(tab) ? tab : 'shops';
+  adminTab = ['shops', 'bookings', 'feedback', 'report', 'blocked'].includes(tab)? tab : 'shops';
   document.querySelectorAll('[data-admin-tab]').forEach(btn => {
-    const active = btn.dataset.adminTab === adminTab;
-    btn.classList.toggle('is-active', active);
-    btn.setAttribute('aria-selected', String(active));
+  const active = btn.dataset.adminTab === adminTab;
+  btn.classList.toggle('is-active', active);
+  btn.setAttribute('aria-selected', String(active));
   });
-  $('adminPanelShops').hidden = adminTab !== 'shops';
-  $('adminPanelBookings').hidden = adminTab !== 'bookings';
-  $('adminPanelFeedback').hidden = adminTab !== 'feedback';
-  $('adminPanelReport').hidden = adminTab !== 'report';
-  $('adminPanelBlocked').hidden = adminTab !== 'blocked';
+  $('adminPanelShops').hidden = adminTab!== 'shops';
+  $('adminPanelBookings').hidden = adminTab!== 'bookings';
+  $('adminPanelFeedback').hidden = adminTab!== 'feedback';
+  $('adminPanelReport').hidden = adminTab!== 'report';
+  $('adminPanelBlocked').hidden = adminTab!== 'blocked';
 }
 function adminGo(tab, opts = {}) {
   if (opts.shopFilter) adminFilter = opts.shopFilter;
@@ -1664,53 +1664,53 @@ function adminGo(tab, opts = {}) {
   setAdminTab(tab);
   if (adminData) { renderAdminStats(); renderAdminShopsTab(); renderAdminBookingsTab(); renderAdminFeedbackTab(); renderAdminReportTab(); }
   const tabs = document.querySelector('.admin-tabs');
-  if (tabs) tabs.scrollIntoView({ behavior: reducedMotion() ? 'auto' : 'smooth', block: 'start' });
+  if (tabs) tabs.scrollIntoView({ behavior: reducedMotion()? 'auto' : 'smooth', block: 'start' });
 }
 /* ----- Overview stat cards (Zomato Partner style) ----- */
 function adminOverview() {
   const today = adminToday();
   const { studios, pending, bookings } = adminData;
-  const todays = bookings.filter(b => b.booking_date === today && b.status !== 'cancelled');
+  const todays = bookings.filter(b => b.booking_date === today && b.status!== 'cancelled');
   const upcoming = bookings.filter(b => b.status === 'confirmed' && b.booking_date >= today);
   const completedToday = bookings.filter(b => b.booking_date === today && b.status === 'completed');
   const revenueToday = bookings
-    .filter(b => b.booking_date === today && (b.status === 'completed' || b.status === 'confirmed'))
-    .reduce((sum, b) => sum + (Number(b.price) || 0), 0);
+ .filter(b => b.booking_date === today && (b.status === 'completed' || b.status === 'confirmed'))
+ .reduce((sum, b) => sum + (Number(b.price) || 0), 0);
   return {
-    totalShops: studios.length,
-    liveShops: studios.filter(s => s.status === 'approved').length,
-    pending: pending.length,
-    todays: todays.length,
-    upcoming: upcoming.length,
-    completedToday: completedToday.length,
-    revenueToday,
-    blocked: (adminData.blockedCustomers || []).length,
-    newFeedback: (adminData.feedback || []).filter(f => f.status === 'new').length
+  totalShops: studios.length,
+  liveShops: studios.filter(s => s.status === 'approved').length,
+  pending: pending.length,
+  todays: todays.length,
+  upcoming: upcoming.length,
+  completedToday: completedToday.length,
+  revenueToday,
+  blocked: (adminData.blockedCustomers || []).length,
+  newFeedback: (adminData.feedback || []).filter(f => f.status === 'new').length
   };
 }
 function renderAdminStats() {
   const o = adminOverview();
   const card = (value, label, sub, go, extra = '') => `
-    <button type="button" class="admin-stat admin-stat-btn ${extra}" data-admin-go="${go}">
-      <strong>${value}</strong><span>${label}</span>${sub ? `<small>${sub}</small>` : ''}
-    </button>`;
+  <button type="button" class="admin-stat admin-stat-btn ${extra}" data-admin-go="${go}">
+  <strong>${value}</strong><span>${label}</span>${sub? `<small>${sub}</small>` : ''}
+  </button>`;
   $('adminStats').innerHTML =
-    card(o.totalShops, '🏪 Total shops', `${o.liveShops} live`, 'shops:all') +
-    card(o.pending, '⏳ Pending approval', o.pending ? 'Tap to review' : 'All caught up', 'shops:pending', o.pending ? 'is-alert' : '') +
-    card(o.todays, "🎟 Today's bookings", 'Tap to see today', 'bookings:today') +
-    card(o.upcoming, '📅 Current / upcoming', 'Confirmed, today onwards', 'bookings:upcoming') +
-    card(o.completedToday, '✓ Completed today', '', 'bookings:completed') +
-    card(o.newFeedback, '💬 New feedback', o.newFeedback ? 'Tap to read & reply' : 'All caught up', 'feedback:all', o.newFeedback ? 'is-alert' : '') +
-    card(inr(o.revenueToday), "💵 Today's value", 'Pay at shop · confirmed + completed', 'bookings:today');
+  card(o.totalShops, 'Total shops', `${o.liveShops} live`, 'shops:all') +
+  card(o.pending, '⏳ Pending approval', o.pending? 'Tap to review' : 'All caught up', 'shops:pending', o.pending? 'is-alert' : '') +
+  card(o.todays, "Today's bookings", 'Tap to see today', 'bookings:today') +
+  card(o.upcoming, 'Current / upcoming', 'Confirmed, today onwards', 'bookings:upcoming') +
+  card(o.completedToday, '✓ Completed today', '', 'bookings:completed') +
+  card(o.newFeedback, 'New feedback', o.newFeedback? 'Tap to read & reply' : 'All caught up', 'feedback:all', o.newFeedback? 'is-alert' : '') +
+  card(inr(o.revenueToday), "Today's value", 'Pay at shop · confirmed + completed', 'bookings:today');
   $('adminStats').querySelectorAll('[data-admin-go]').forEach(btn =>
-    btn.addEventListener('click', () => {
-      const [tab, filter] = btn.dataset.adminGo.split(':');
-      if (tab === 'shops') adminGo('shops', { shopFilter: filter });
-      else if (tab === 'feedback') adminGo('feedback');
-      else if (tab === 'report') adminGo('report');
-      else adminGo('bookings', { bookingFilter: filter });
-    }));
-  const setBadge = (id, n) => { const el = $(id); el.hidden = !n; el.textContent = n; };
+  btn.addEventListener('click', () => {
+  const [tab, filter] = btn.dataset.adminGo.split(':');
+  if (tab === 'shops') adminGo('shops', { shopFilter: filter });
+  else if (tab === 'feedback') adminGo('feedback');
+  else if (tab === 'report') adminGo('report');
+  else adminGo('bookings', { bookingFilter: filter });
+  }));
+  const setBadge = (id, n) => { const el = $(id); el.hidden =!n; el.textContent = n; };
   setBadge('adminShopsBadge', o.pending);
   setBadge('adminBookingsBadge', o.todays);
   setBadge('adminBlockedBadge', o.blocked);
@@ -1722,79 +1722,79 @@ function adminShopCard(s) {
   const today = adminToday();
   const svcCount = (adminData.services[s.id] || []).filter(x => x.is_active).length;
   const allBk = adminStudioBookings(s.id);
-  const todayBk = allBk.filter(b => b.booking_date === today && b.status !== 'cancelled').length;
+  const todayBk = allBk.filter(b => b.booking_date === today && b.status!== 'cancelled').length;
   const phoneDigits = digits10(s.phone);
   const waDigits = digits10(s.whatsapp || s.phone);
   return `<article class="admin-shop-card status-${esc(s.status)}">
-    <img class="admin-shop-photo" src="${esc(safeImg(s.image_url, DEFAULT_PHOTO))}" alt="${esc(s.name)}">
-    <div class="admin-shop-main">
-      <div class="booking-head" style="margin-bottom:2px">
-        <strong class="admin-shop-name">${esc(s.name)}</strong>
-        <span class="status ${st.cls}">${st.label}</span>
-      </div>
-      <p class="booking-meta">📍 ${esc(s.area)}${s.city ? ', ' + esc(s.city) : ''} ·
-        <span class="rating">${Number(s.rating || 0).toFixed(1)} ★</span> (${(s.review_count || 0).toLocaleString('en-IN')}) ·
-        From ${inr(s.starting_price)} · ${svcCount} services</p>
-      <p class="booking-meta">👤 ${esc(s.owner_name || '—')} · 📞 ${esc(s.phone || '—')}
-        ${phoneDigits ? `<a class="admin-contact-btn" href="tel:+91${phoneDigits}">Call</a>` : ''}
-        ${waDigits ? `<a class="admin-contact-btn" href="https://wa.me/91${waDigits}" target="_blank" rel="noopener">WhatsApp</a>` : ''}</p>
-      <p class="admin-shop-counts">
-        <span class="count-pill${todayBk ? ' has' : ''}">🎟 Today: ${todayBk} booking${todayBk === 1 ? '' : 's'}</span>
-        <span class="count-pill">Total: ${allBk.length}${adminData.bookings.length >= 500 ? ' (latest 500)' : ''}</span>
-      </p>
-      <div class="booking-actions">${adminActionButtons(s)}</div>
-    </div>
+  <img class="admin-shop-photo" src="${esc(safeImg(s.image_url, DEFAULT_PHOTO))}" alt="${esc(s.name)}">
+  <div class="admin-shop-main">
+  <div class="booking-head" style="margin-bottom:2px">
+  <strong class="admin-shop-name">${esc(s.name)}</strong>
+  <span class="status ${st.cls}">${st.label}</span>
+  </div>
+  <p class="booking-meta">${esc(s.area)}${s.city? ', ' + esc(s.city) : ''} ·
+  <span class="rating">${Number(s.rating || 0).toFixed(1)} ★</span> (${(s.review_count || 0).toLocaleString('en-IN')}) ·
+  From ${inr(s.starting_price)} · ${svcCount} services</p>
+  <p class="booking-meta">${esc(s.owner_name || '—')} · ${esc(s.phone || '—')}
+  ${phoneDigits? `<a class="admin-contact-btn" href="tel:+91${phoneDigits}">Call</a>` : ''}
+  ${waDigits? `<a class="admin-contact-btn" href="https://wa.me/91${waDigits}" target="_blank" rel="noopener">WhatsApp</a>` : ''}</p>
+  <p class="admin-shop-counts">
+  <span class="count-pill${todayBk? ' has' : ''}">Today: ${todayBk} booking${todayBk === 1? '' : 's'}</span>
+  <span class="count-pill">Total: ${allBk.length}${adminData.bookings.length >= 500? ' (latest 500)' : ''}</span>
+  </p>
+  <div class="booking-actions">${adminActionButtons(s)}</div>
+  </div>
   </article>`;
 }
 function adminShopMatches(s, q) {
   if (!q) return true;
   return [s.name, s.area, s.city, s.owner_name, s.phone, s.whatsapp]
-    .some(v => String(v || '').toLowerCase().includes(q));
+ .some(v => String(v || '').toLowerCase().includes(q));
 }
 function renderAdminShopsTab() {
   if (!adminData) return;
   const q = adminSearch.trim().toLowerCase();
   /* Pending section: prominent at the top on the All view.
-     On a specific filter the list itself shows those shops,
-     so the section hides to avoid duplicate cards. */
+  On a specific filter the list itself shows those shops,
+  so the section hides to avoid duplicate cards. */
   const showPending = adminFilter === 'all';
-  $('pendingSection').hidden = !showPending;
+  $('pendingSection').hidden =!showPending;
   if (showPending) {
-    const pending = adminData.pending.filter(s => adminShopMatches(s, q));
-    $('pendingList').innerHTML = pending.length
-      ? pending.map(adminShopCard).join('')
-      : `<div class="empty"><div class="empty-ico">✓</div><h3>All caught up</h3><p>No pending studio applications right now.</p></div>`;
-    bindAdminButtons($('pendingList'));
+  const pending = adminData.pending.filter(s => adminShopMatches(s, q));
+  $('pendingList').innerHTML = pending.length
+ ? pending.map(adminShopCard).join('')
+  : `<div class="empty"><div class="empty-ico">✓</div><h3>All caught up</h3><p>No pending studio applications right now.</p></div>`;
+  bindAdminButtons($('pendingList'));
   }
   const search = $('adminSearch');
-  if (search.value !== adminSearch) search.value = adminSearch;
+  if (search.value!== adminSearch) search.value = adminSearch;
   renderAdminChips();
   const list = adminData.studios.filter(s => {
-    if (adminFilter === 'all' && s.status === 'pending') return false; /* shown above */
-    if (adminFilter !== 'all' && s.status !== adminFilter) return false;
-    return adminShopMatches(s, q);
+  if (adminFilter === 'all' && s.status === 'pending') return false; /* shown above */
+  if (adminFilter!== 'all' && s.status!== adminFilter) return false;
+  return adminShopMatches(s, q);
   });
-  $('allStudiosHead').textContent = adminFilter === 'all' ? 'All shops' :
-    (ADMIN_FILTERS.find(([k]) => k === adminFilter) || ['', 'Shops'])[1] + ' shops';
+  $('allStudiosHead').textContent = adminFilter === 'all'? 'All shops' :
+  (ADMIN_FILTERS.find(([k]) => k === adminFilter) || ['', 'Shops'])[1] + ' shops';
   $('allStudios').innerHTML = list.length
-    ? list.map(adminShopCard).join('')
-    : `<div class="empty"><div class="empty-ico">🔍</div><h3>No shops found</h3><p>${q ? 'Try a different search.' : 'No shops in this group yet.'}</p></div>`;
+ ? list.map(adminShopCard).join('')
+  : `<div class="empty"><div class="empty-ico">M</div><h3>No shops found</h3><p>${q? 'Try a different search.' : 'No shops in this group yet.'}</p></div>`;
   bindAdminButtons($('allStudios'));
 }
 function renderAdminChips() {
   const wrap = $('adminChips');
   if (!adminData) { wrap.innerHTML = ''; return; }
   wrap.innerHTML = ADMIN_FILTERS.map(([key, label]) => {
-    const count = key === 'all'
-      ? adminData.studios.length
-      : adminData.studios.filter(s => s.status === key).length;
-    return `<button class="filter-chip${adminFilter === key ? ' is-active' : ''}" data-admin-filter="${key}">${label}<span class="chip-count">${count}</span></button>`;
+  const count = key === 'all'
+ ? adminData.studios.length
+  : adminData.studios.filter(s => s.status === key).length;
+  return `<button class="filter-chip${adminFilter === key? ' is-active' : ''}" data-admin-filter="${key}">${label}<span class="chip-count">${count}</span></button>`;
   }).join('');
   wrap.querySelectorAll('[data-admin-filter]').forEach(btn =>
-    btn.addEventListener('click', () => {
-      adminFilter = btn.dataset.adminFilter;
-      renderAdminShopsTab();
-    }));
+  btn.addEventListener('click', () => {
+  adminFilter = btn.dataset.adminFilter;
+  renderAdminShopsTab();
+  }));
 }
 /* ----- Bookings tab (BookMyShow ticket style) ----- */
 function adminBookingInFilter(b, filter) {
@@ -1807,155 +1807,155 @@ function adminBookingInFilter(b, filter) {
 function adminBookingMatches(b, q) {
   if (!q) return true;
   return [b.customer_name, b.customer_mobile, b.booking_code,
-    b.studios ? b.studios.name : '', b.studios ? b.studios.area : '',
-    bookingServiceNames(b)]
-    .some(v => String(v || '').toLowerCase().includes(q));
+  b.studios? b.studios.name : '', b.studios? b.studios.area : '',
+  bookingServiceNames(b)]
+ .some(v => String(v || '').toLowerCase().includes(q));
 }
 function adminBookingCard(b) {
   const st = adminBookingStatus(b);
   const today = adminToday();
   const d = new Date(b.booking_date + 'T00:00:00');
-  const dayLabel = b.booking_date === today ? 'Today'
-    : b.booking_date === adminDatePlus(1) ? 'Tomorrow'
-    : d.toLocaleDateString('en-IN', { weekday: 'short' });
+  const dayLabel = b.booking_date === today? 'Today'
+  : b.booking_date === adminDatePlus(1)? 'Tomorrow'
+  : d.toLocaleDateString('en-IN', { weekday: 'short' });
   const dateLabel = d.toLocaleDateString('en-IN', { day: 'numeric', month: 'short' });
   const phoneDigits = digits10(b.customer_mobile);
   const cancellable = b.status === 'confirmed' && b.booking_date >= today;
   return `<article class="admin-ticket ${esc(b.status)}">
-    <div class="admin-ticket-when">
-      <small>${esc(dayLabel)}</small>
-      <strong>${esc(dateLabel)}</strong>
-      <span>${esc(fmtTime(b.slot_time))}</span>
-      <small>${esc(bookingDuration(b))} mins</small>
-    </div>
-    <div class="admin-ticket-main">
-      <div class="booking-head" style="margin-bottom:2px">
-        <strong class="admin-ticket-shop">${esc(b.studios ? b.studios.name : 'Studio')}${b.studios && b.studios.area ? ' · ' + esc(b.studios.area) : ''}</strong>
-        <span class="status ${st.cls}">${st.label}</span>
-      </div>
-      <p class="booking-meta">✂ ${esc(bookingServiceNames(b))} · ${esc(bookingTimeRange(b))}</p>
-      ${bookingServicesDetailHtml(b)}
-      <p class="booking-meta">👤 ${esc(b.customer_name)}${b.booked_for_name ? ` · 👨‍👩‍👦 For <strong>${esc(b.booked_for_name)}</strong>` : ''} · 📞 ${esc(b.customer_mobile)}${b.customer_is_new ? ' <span class="new-customer-badge">🆕 New customer</span>' : ''}
-        ${phoneDigits ? `<a class="admin-contact-btn" href="tel:+91${phoneDigits}">Call</a> <a class="admin-contact-btn" href="https://wa.me/91${phoneDigits}" target="_blank" rel="noopener">WhatsApp</a>` : ''}</p>
-      <p class="booking-meta">💈 Barber: ${esc(b.barbers ? b.barbers.name : 'Any barber')} · 🎟 ${esc(b.booking_code)} · <strong class="admin-ticket-amount">${inr(b.price)}</strong> <span>(pay at shop)</span></p>
-      ${b.customer_note ? `<p class="booking-note">📝 Customer note: ${esc(b.customer_note)}</p>` : ''}
-      ${b.partner_message ? `<p class="booking-note">💬 Studio message: ${esc(b.partner_message)}</p>` : ''}
-      ${b.status === 'cancelled' && cancelReasonLabel(b) ? `<p class="booking-meta cancel-reason">${esc(cancelReasonLabel(b))}</p>` : ''}
-      ${cancellable ? `<div class="booking-actions"><button class="btn btn-danger btn-sm" data-admin-cancel="${b.id}">Cancel booking</button></div>` : ''}
-    </div>
+  <div class="admin-ticket-when">
+  <small>${esc(dayLabel)}</small>
+  <strong>${esc(dateLabel)}</strong>
+  <span>${esc(fmtTime(b.slot_time))}</span>
+  <small>${esc(bookingDuration(b))} mins</small>
+  </div>
+  <div class="admin-ticket-main">
+  <div class="booking-head" style="margin-bottom:2px">
+  <strong class="admin-ticket-shop">${esc(b.studios? b.studios.name : 'Studio')}${b.studios && b.studios.area? ' · ' + esc(b.studios.area) : ''}</strong>
+  <span class="status ${st.cls}">${st.label}</span>
+  </div>
+  <p class="booking-meta">${esc(bookingServiceNames(b))} · ${esc(bookingTimeRange(b))}</p>
+  ${bookingServicesDetailHtml(b)}
+  <p class="booking-meta">${esc(b.customer_name)}${b.booked_for_name? ` · For <strong>${esc(b.booked_for_name)}</strong>` : ''} · ${esc(b.customer_mobile)}${b.customer_is_new? ' <span class="new-customer-badge">New customer</span>' : ''}
+  ${phoneDigits? `<a class="admin-contact-btn" href="tel:+91${phoneDigits}">Call</a> <a class="admin-contact-btn" href="https://wa.me/91${phoneDigits}" target="_blank" rel="noopener">WhatsApp</a>` : ''}</p>
+  <p class="booking-meta">Barber: ${esc(b.barbers? b.barbers.name : 'Any barber')} · ${esc(b.booking_code)} · <strong class="admin-ticket-amount">${inr(b.price)}</strong> <span>(pay at shop)</span></p>
+  ${b.customer_note? `<p class="booking-note">Customer note: ${esc(b.customer_note)}</p>` : ''}
+  ${b.partner_message? `<p class="booking-note">Studio message: ${esc(b.partner_message)}</p>` : ''}
+  ${b.status === 'cancelled' && cancelReasonLabel(b)? `<p class="booking-meta cancel-reason">${esc(cancelReasonLabel(b))}</p>` : ''}
+  ${cancellable? `<div class="booking-actions"><button class="btn btn-danger btn-sm" data-admin-cancel="${b.id}">Cancel booking</button></div>` : ''}
+  </div>
   </article>`;
 }
 function renderAdminBookingChips() {
   const wrap = $('adminBookingChips');
   if (!adminData) { wrap.innerHTML = ''; return; }
   wrap.innerHTML = ADMIN_BOOKING_FILTERS.map(([key, label]) => {
-    const count = adminData.bookings.filter(b => adminBookingInFilter(b, key)).length;
-    return `<button class="filter-chip${adminBookingFilter === key ? ' is-active' : ''}" data-admin-booking-filter="${key}">${label}<span class="chip-count">${count}</span></button>`;
+  const count = adminData.bookings.filter(b => adminBookingInFilter(b, key)).length;
+  return `<button class="filter-chip${adminBookingFilter === key? ' is-active' : ''}" data-admin-booking-filter="${key}">${label}<span class="chip-count">${count}</span></button>`;
   }).join('');
   wrap.querySelectorAll('[data-admin-booking-filter]').forEach(btn =>
-    btn.addEventListener('click', () => {
-      adminBookingFilter = btn.dataset.adminBookingFilter;
-      renderAdminBookingsTab();
-    }));
+  btn.addEventListener('click', () => {
+  adminBookingFilter = btn.dataset.adminBookingFilter;
+  renderAdminBookingsTab();
+  }));
 }
 function renderAdminBookingsTab() {
   if (!adminData) return;
   const search = $('adminBookingSearch');
-  if (search.value !== adminBookingSearch) search.value = adminBookingSearch;
+  if (search.value!== adminBookingSearch) search.value = adminBookingSearch;
   renderAdminBookingChips();
   const q = adminBookingSearch.trim().toLowerCase();
   const asc = adminBookingFilter === 'today' || adminBookingFilter === 'upcoming';
   const list = adminData.bookings
-    .filter(b => adminBookingInFilter(b, adminBookingFilter) && adminBookingMatches(b, q))
-    .sort((a, b) => {
-      const ka = `${a.booking_date} ${a.slot_time}`;
-      const kb = `${b.booking_date} ${b.slot_time}`;
-      return asc ? ka.localeCompare(kb) : kb.localeCompare(ka);
-    });
+ .filter(b => adminBookingInFilter(b, adminBookingFilter) && adminBookingMatches(b, q))
+ .sort((a, b) => {
+  const ka = `${a.booking_date} ${a.slot_time}`;
+  const kb = `${b.booking_date} ${b.slot_time}`;
+  return asc? ka.localeCompare(kb) : kb.localeCompare(ka);
+  });
   const emptyText = {
-    today: ['No bookings today', 'New customer bookings for today will appear here.'],
-    upcoming: ['No upcoming bookings', 'Confirmed bookings from today onwards will appear here.'],
-    completed: ['No completed bookings', 'Bookings marked Complete by shops will appear here.'],
-    cancelled: ['No cancelled bookings', 'Cancelled bookings will appear here.'],
-    no_show: ['No no-shows', 'Customers who did not come will appear here.'],
-    all: ['No bookings yet', 'Book a slot on the customer site to see it here.']
+  today: ['No bookings today', 'New customer bookings for today will appear here.'],
+  upcoming: ['No upcoming bookings', 'Confirmed bookings from today onwards will appear here.'],
+  completed: ['No completed bookings', 'Bookings marked Complete by shops will appear here.'],
+  cancelled: ['No cancelled bookings', 'Cancelled bookings will appear here.'],
+  no_show: ['No no-shows', 'Customers who did not come will appear here.'],
+  all: ['No bookings yet', 'Book a slot on the customer site to see it here.']
   }[adminBookingFilter];
   if (!list.length) {
-    $('adminBookings').innerHTML =
-      `<div class="empty"><div class="empty-ico">🎟</div><h3>${q ? 'No bookings found' : emptyText[0]}</h3><p>${q ? 'Try a different search.' : emptyText[1]}</p></div>`;
+  $('adminBookings').innerHTML =
+  `<div class="empty"><div class="empty-ico">M</div><h3>${q? 'No bookings found' : emptyText[0]}</h3><p>${q? 'Try a different search.' : emptyText[1]}</p></div>`;
   } else if (asc) {
-    /* Group by day: Today / Tomorrow / date (BookMyShow style). */
-    const groups = [];
-    list.forEach(b => {
-      const last = groups[groups.length - 1];
-      if (last && last.date === b.booking_date) last.items.push(b);
-      else groups.push({ date: b.booking_date, items: [b] });
-    });
-    $('adminBookings').innerHTML = groups.map(g => {
-      const label = g.date === adminToday() ? 'Today'
-        : g.date === adminDatePlus(1) ? 'Tomorrow'
-        : fmtDate(g.date);
-      return `<h3 class="admin-day-head">${esc(label)} <span>· ${g.items.length} booking${g.items.length === 1 ? '' : 's'}</span></h3>` +
-        g.items.map(adminBookingCard).join('');
-    }).join('');
+  /* Group by day: Today / Tomorrow / date (BookMyShow style). */
+  const groups = [];
+  list.forEach(b => {
+  const last = groups[groups.length - 1];
+  if (last && last.date === b.booking_date) last.items.push(b);
+  else groups.push({ date: b.booking_date, items: [b] });
+  });
+  $('adminBookings').innerHTML = groups.map(g => {
+  const label = g.date === adminToday()? 'Today'
+  : g.date === adminDatePlus(1)? 'Tomorrow'
+  : fmtDate(g.date);
+  return `<h3 class="admin-day-head">${esc(label)} <span>· ${g.items.length} booking${g.items.length === 1? '' : 's'}</span></h3>` +
+  g.items.map(adminBookingCard).join('');
+  }).join('');
   } else {
-    $('adminBookings').innerHTML = list.map(adminBookingCard).join('');
+  $('adminBookings').innerHTML = list.map(adminBookingCard).join('');
   }
   $('adminBookingsNote').textContent = adminData.bookings.length >= 500
-    ? 'Showing the latest 500 bookings. Older bookings are not loaded here.'
-    : '';
+ ? 'Showing the latest 500 bookings. Older bookings are not loaded here.'
+  : '';
   $('adminBookings').querySelectorAll('[data-admin-cancel]').forEach(btn =>
-    btn.addEventListener('click', () => openAdminCancelModal(btn.dataset.adminCancel)));
+  btn.addEventListener('click', () => openAdminCancelModal(btn.dataset.adminCancel)));
 }
 /* Admin cancel uses the same RPC as partners; the server lets
-   admin cancel without the partner 3-per-day limit. */
+  admin cancel without the partner 3-per-day limit. */
 function openAdminCancelModal(bookingId) {
   const b = adminData && adminData.bookings.find(x => x.id === bookingId);
   if (!b) return;
   openModal(`
-    <div class="modal-head">
-      <div><h3>Cancel this booking?</h3>
-      <p>${esc(b.studios ? b.studios.name : 'Studio')} · ${esc(bookingServiceNames(b))} · ${fmtDate(b.booking_date)} ${esc(bookingTimeRange(b))} · ${esc(b.customer_name)}</p></div>
-      <button class="sheet-close" data-close-modal aria-label="Close">✕</button>
-    </div>
-    <div class="warn-box">⚠ The customer will see this booking as cancelled and the slot will open again.</div>
-    <label>Reason *
-      <select id="adminCancelReason">
-        <option value="shop_closed">Shop closed</option>
-        <option value="barber_unavailable">Barber unavailable</option>
-        <option value="customer_request">Customer requested</option>
-        <option value="other">Other</option>
-      </select></label>
-    <label>Note (optional)<textarea id="adminCancelNote" maxlength="200" rows="2" placeholder="Anything the customer should know?"></textarea></label>
-    <div class="modal-actions">
-      <button class="btn btn-ghost" data-close-modal>Keep booking</button>
-      <button class="btn btn-danger-solid" id="adminConfirmCancelBtn">Yes, cancel booking</button>
-    </div>`);
+  <div class="modal-head">
+  <div><h3>Cancel this booking?</h3>
+  <p>${esc(b.studios? b.studios.name : 'Studio')} · ${esc(bookingServiceNames(b))} · ${fmtDate(b.booking_date)} ${esc(bookingTimeRange(b))} · ${esc(b.customer_name)}</p></div>
+  <button class="sheet-close" data-close-modal aria-label="Close">✕</button>
+  </div>
+  <div class="warn-box">The customer will see this booking as cancelled and the slot will open again.</div>
+  <label>Reason *
+  <select id="adminCancelReason">
+  <option value="shop_closed">Shop closed</option>
+  <option value="barber_unavailable">Barber unavailable</option>
+  <option value="customer_request">Customer requested</option>
+  <option value="other">Other</option>
+  </select></label>
+  <label>Note (optional)<textarea id="adminCancelNote" maxlength="200" rows="2" placeholder="Anything the customer should know?"></textarea></label>
+  <div class="modal-actions">
+  <button class="btn btn-ghost" data-close-modal>Keep booking</button>
+  <button class="btn btn-danger-solid" id="adminConfirmCancelBtn">Yes, cancel booking</button>
+  </div>`);
   $('adminConfirmCancelBtn').addEventListener('click', async (ev) => {
-    if (hasContactInfo($('adminCancelNote').value.trim())) { toast(CONTACT_MSG); return; }
-    const done = busy(ev.target, 'Cancelling…');
-    try {
-      const { error } = await sb.rpc('partner_cancel_booking', {
-        p_booking_id: b.id,
-        p_reason: $('adminCancelReason').value,
-        p_note: $('adminCancelNote').value.trim() || null
-      });
-      if (error) throw error;
-      closeModal();
-      await refreshAdmin();
-      toast('Booking cancelled');
-    } catch (e) {
-      if (/contact_info_not_allowed/.test(String(e && e.message || ''))) toast(CONTACT_MSG);
-      else if (isMissingBackend(e)) toast(MIGRATION_MSG);
-      else if (/booking_not_cancellable/.test(String(e && e.message || ''))) toast('This booking cannot be cancelled now (maybe already cancelled or past).');
-      else toast('Could not cancel — please try again.');
-    } finally { done(); }
+  if (hasContactInfo($('adminCancelNote').value.trim())) { toast(CONTACT_MSG); return; }
+  const done = busy(ev.target, 'Cancelling…');
+  try {
+  const { error } = await sb.rpc('partner_cancel_booking', {
+  p_booking_id: b.id,
+  p_reason: $('adminCancelReason').value,
+  p_note: $('adminCancelNote').value.trim() || null
+  });
+  if (error) throw error;
+  closeModal();
+  await refreshAdmin();
+  toast('Booking cancelled');
+  } catch (e) {
+  if (/contact_info_not_allowed/.test(String(e && e.message || ''))) toast(CONTACT_MSG);
+  else if (isMissingBackend(e)) toast(MIGRATION_MSG);
+  else if (/booking_not_cancellable/.test(String(e && e.message || ''))) toast('This booking cannot be cancelled now (maybe already cancelled or past).');
+  else toast('Could not cancel — please try again.');
+  } finally { done(); }
   });
 }
 
 /* ----- Feedback tab (customer "Tell us anything") ----- */
 const ADMIN_FEEDBACK_FILTERS = [
-  ['all', 'All'], ['new', '🆕 New'], ['seen', '👀 Seen'], ['resolved', '✓ Resolved']
+  ['all', 'All'], ['new', 'New'], ['seen', 'Seen'], ['resolved', '✓ Resolved']
 ];
 const FEEDBACK_CATEGORY_LABELS = {
   booking_issue: 'Booking issue', studio_issue: 'Studio issue',
@@ -1966,44 +1966,44 @@ function renderAdminFeedbackChips() {
   if (!adminData) { wrap.innerHTML = ''; return; }
   const all = adminData.feedback || [];
   wrap.innerHTML = ADMIN_FEEDBACK_FILTERS.map(([key, label]) => {
-    const count = key === 'all' ? all.length
-      : all.filter(f => f.status === key).length;
-    return `<button class="filter-chip${adminFeedbackFilter === key ? ' is-active' : ''}" data-admin-feedback-filter="${key}">${label}<span class="chip-count">${count}</span></button>`;
+  const count = key === 'all'? all.length
+  : all.filter(f => f.status === key).length;
+  return `<button class="filter-chip${adminFeedbackFilter === key? ' is-active' : ''}" data-admin-feedback-filter="${key}">${label}<span class="chip-count">${count}</span></button>`;
   }).join('');
   wrap.querySelectorAll('[data-admin-feedback-filter]').forEach(btn =>
-    btn.addEventListener('click', () => {
-      adminFeedbackFilter = btn.dataset.adminFeedbackFilter;
-      renderAdminFeedbackTab();
-    }));
+  btn.addEventListener('click', () => {
+  adminFeedbackFilter = btn.dataset.adminFeedbackFilter;
+  renderAdminFeedbackTab();
+  }));
 }
 function adminFeedbackCard(f) {
   const phoneDigits = digits10(f.customer_mobile);
-  const statusLabel = f.status === 'resolved' ? '✓ Resolved'
-    : f.status === 'seen' ? '👀 Seen' : '🆕 New';
-  const statusCls = f.status === 'resolved' ? 'completed' : 'confirmed';
+  const statusLabel = f.status === 'resolved'? '✓ Resolved'
+  : f.status === 'seen'? 'Seen' : 'New';
+  const statusCls = f.status === 'resolved'? 'completed' : 'confirmed';
   const when = f.created_at
-    ? new Date(f.created_at).toLocaleString('en-IN',
-        { day: 'numeric', month: 'short', hour: 'numeric', minute: '2-digit' })
-    : '';
+ ? new Date(f.created_at).toLocaleString('en-IN',
+  { day: 'numeric', month: 'short', hour: 'numeric', minute: '2-digit' })
+  : '';
   return `<article class="booking-card feedback-admin-card" data-feedback-card="${esc(f.id)}">
-    <div class="booking-head">
-      <strong>${esc(FEEDBACK_CATEGORY_LABELS[f.category] || 'Other')}${f.app_rating ? ' · ' + esc(String(f.app_rating)) + '★ app' : ''}</strong>
-      <span class="status ${statusCls}">${statusLabel}</span>
-    </div>
-    <p class="feedback-message">${esc(f.message)}</p>
-    <p class="booking-meta">👤 ${esc(f.customer_name || 'Guest')}${f.customer_mobile ? ' · 📞 ' + esc(f.customer_mobile) : ' · no mobile given'}${f.customer_id ? '' : ' · guest'}
-      ${phoneDigits ? `<a class="admin-contact-btn" href="tel:+91${phoneDigits}">Call</a> <a class="admin-contact-btn" href="https://wa.me/91${phoneDigits}" target="_blank" rel="noopener">WhatsApp</a>` : ''}</p>
-    <p class="booking-meta">${f.booking_code ? '🎟 Booking ID ' + esc(f.booking_code) + ' · ' : ''}${esc(when)}</p>
-    ${f.admin_reply ? `<p class="booking-note">💬 Your reply: ${esc(f.admin_reply)}</p>` : ''}
-    <label class="feedback-reply-label">Reply to customer ${f.customer_id ? '(shows in their My Bookings)' : '(guest — reply is saved, call/WhatsApp to reach them)'}
-      <textarea data-feedback-reply maxlength="1000" rows="2" placeholder="Write a helpful reply…">${esc(f.admin_reply || '')}</textarea>
-    </label>
-    <small class="err" data-feedback-err></small>
-    <div class="booking-actions">
-      ${f.status === 'new' ? `<button class="btn btn-ghost btn-sm" data-feedback-status="seen" data-feedback-id="${esc(f.id)}">👀 Mark seen</button>` : ''}
-      <button class="btn btn-gold btn-sm" data-feedback-status="resolved" data-feedback-id="${esc(f.id)}">✓ Reply &amp; resolve</button>
-      ${f.status !== 'resolved' ? `<button class="btn btn-ghost btn-sm" data-feedback-status="resolved" data-feedback-noreply="1" data-feedback-id="${esc(f.id)}">Resolve without reply</button>` : ''}
-    </div>
+  <div class="booking-head">
+  <strong>${esc(FEEDBACK_CATEGORY_LABELS[f.category] || 'Other')}${f.app_rating? ' · ' + esc(String(f.app_rating)) + '★ app' : ''}</strong>
+  <span class="status ${statusCls}">${statusLabel}</span>
+  </div>
+  <p class="feedback-message">${esc(f.message)}</p>
+  <p class="booking-meta">${esc(f.customer_name || 'Guest')}${f.customer_mobile? ' · ' + esc(f.customer_mobile) : ' · no mobile given'}${f.customer_id? '' : ' · guest'}
+  ${phoneDigits? `<a class="admin-contact-btn" href="tel:+91${phoneDigits}">Call</a> <a class="admin-contact-btn" href="https://wa.me/91${phoneDigits}" target="_blank" rel="noopener">WhatsApp</a>` : ''}</p>
+  <p class="booking-meta">${f.booking_code? 'Booking ID ' + esc(f.booking_code) + ' · ' : ''}${esc(when)}</p>
+  ${f.admin_reply? `<p class="booking-note">Your reply: ${esc(f.admin_reply)}</p>` : ''}
+  <label class="feedback-reply-label">Reply to customer ${f.customer_id? '(shows in their My Bookings)' : '(guest — reply is saved, call/WhatsApp to reach them)'}
+  <textarea data-feedback-reply maxlength="1000" rows="2" placeholder="Write a helpful reply…">${esc(f.admin_reply || '')}</textarea>
+  </label>
+  <small class="err" data-feedback-err></small>
+  <div class="booking-actions">
+  ${f.status === 'new'? `<button class="btn btn-ghost btn-sm" data-feedback-status="seen" data-feedback-id="${esc(f.id)}">Mark seen</button>` : ''}
+  <button class="btn btn-gold btn-sm" data-feedback-status="resolved" data-feedback-id="${esc(f.id)}">✓ Reply &amp; resolve</button>
+  ${f.status!== 'resolved'? `<button class="btn btn-ghost btn-sm" data-feedback-status="resolved" data-feedback-noreply="1" data-feedback-id="${esc(f.id)}">Resolve without reply</button>` : ''}
+  </div>
   </article>`;
 }
 function renderAdminFeedbackTab() {
@@ -2011,112 +2011,112 @@ function renderAdminFeedbackTab() {
   renderAdminFeedbackChips();
   const all = adminData.feedback || [];
   if (adminData.feedbackMissing) {
-    $('adminFeedback').innerHTML = `<div class="empty"><div class="empty-ico">💬</div>
-      <h3>Feedback is not live yet</h3>
-      <p>Run the feedback upgrade (supabase/feedback.sql), then customer feedback will appear here.</p></div>`;
-    return;
+  $('adminFeedback').innerHTML = `<div class="empty"><div class="empty-ico">M</div>
+  <h3>Feedback is not live yet</h3>
+  <p>Run the feedback upgrade (supabase/feedback.sql), then customer feedback will appear here.</p></div>`;
+  return;
   }
-  const list = adminFeedbackFilter === 'all' ? all
-    : all.filter(f => f.status === adminFeedbackFilter);
+  const list = adminFeedbackFilter === 'all'? all
+  : all.filter(f => f.status === adminFeedbackFilter);
   $('adminFeedback').innerHTML = list.length
-    ? list.map(adminFeedbackCard).join('')
-    : `<div class="empty"><div class="empty-ico">💬</div>
-        <h3>${adminFeedbackFilter === 'new' ? 'No new feedback' : 'No feedback here yet'}</h3>
-        <p>When a customer taps "Tell us anything", their message will appear here.</p></div>`;
+ ? list.map(adminFeedbackCard).join('')
+  : `<div class="empty"><div class="empty-ico">M</div>
+  <h3>${adminFeedbackFilter === 'new'? 'No new feedback' : 'No feedback here yet'}</h3>
+  <p>When a customer taps "Tell us anything", their message will appear here.</p></div>`;
   $('adminFeedback').querySelectorAll('[data-feedback-status]').forEach(btn =>
-    btn.addEventListener('click', () => setFeedbackStatus(btn)));
+  btn.addEventListener('click', () => setFeedbackStatus(btn)));
 }
 async function setFeedbackStatus(btn) {
   const card = btn.closest('[data-feedback-card]');
-  const replyEl = card ? card.querySelector('[data-feedback-reply]') : null;
-  const err = card ? card.querySelector('[data-feedback-err]') : null;
+  const replyEl = card? card.querySelector('[data-feedback-reply]') : null;
+  const err = card? card.querySelector('[data-feedback-err]') : null;
   const status = btn.dataset.feedbackStatus;
-  const reply = btn.dataset.feedbackNoreply ? null
-    : (replyEl ? replyEl.value.trim().slice(0, 1000) : '');
-  if (status === 'resolved' && !btn.dataset.feedbackNoreply && !reply) {
-    if (err) err.textContent = 'Write a reply first, or use "Resolve without reply".';
-    if (replyEl) replyEl.focus();
-    return;
+  const reply = btn.dataset.feedbackNoreply? null
+  : (replyEl? replyEl.value.trim().slice(0, 1000) : '');
+  if (status === 'resolved' &&!btn.dataset.feedbackNoreply &&!reply) {
+  if (err) err.textContent = 'Write a reply first, or use "Resolve without reply".';
+  if (replyEl) replyEl.focus();
+  return;
   }
   if (reply && hasContactInfo(reply)) {
-    if (err) err.textContent = CONTACT_MSG;
-    return;
+  if (err) err.textContent = CONTACT_MSG;
+  return;
   }
   const done = busy(btn, 'Saving…');
   try {
-    const { error } = await sb.rpc('admin_set_feedback_status', {
-      p_feedback_id: btn.dataset.feedbackId,
-      p_status: status,
-      p_admin_reply: reply || null
-    });
-    if (error) throw error;
-    toast(status === 'resolved' ? 'Feedback resolved ✓' : 'Marked as seen 👀');
-    await refreshAdmin();
+  const { error } = await sb.rpc('admin_set_feedback_status', {
+  p_feedback_id: btn.dataset.feedbackId,
+  p_status: status,
+  p_admin_reply: reply || null
+  });
+  if (error) throw error;
+  toast(status === 'resolved'? 'Feedback resolved ✓' : 'Marked as seen ');
+  await refreshAdmin();
   } catch (e) {
-    const msg = String((e && e.message) || '');
-    if (err) err.textContent = msg.includes('contact_info_not_allowed') ? CONTACT_MSG
-      : isMissingBackend(e) ? MIGRATION_MSG
-      : 'Could not save — please try again.';
+  const msg = String((e && e.message) || '');
+  if (err) err.textContent = msg.includes('contact_info_not_allowed')? CONTACT_MSG
+  : isMissingBackend(e)? MIGRATION_MSG
+  : 'Could not save — please try again.';
   } finally { done(); }
 }
 /* ----- Blocked tab ----- */
 function renderAdminBlockedTab() {
   if (!adminData) return;
   const blockedList = adminData.blockedCustomers || [];
-  $('blockedCustomers').innerHTML = blockedList.length ? blockedList.map(c => `
-    <article class="booking-card cancelled">
-      <div class="booking-head"><strong>${esc(c.name || 'Customer')} · 📞 ${esc(c.mobile || '—')}</strong>
-      <span class="status cancelled">Blocked</span></div>
-      <p class="booking-meta">${esc(String(c.no_show_count || 0))} no-show(s) · blocked until ${esc(fmtDate(String(c.blocked_until).slice(0, 10)))}</p>
-      <div class="booking-actions">
-        <button class="btn btn-gold btn-sm" data-unblock="${esc(c.profile_id || '')}" data-unblock-mobile="${esc(c.mobile || '')}">Unblock customer</button>
-      </div>
-    </article>`).join('')
-    : `<div class="empty"><div class="empty-ico">✓</div><h3>No blocked customers</h3><p>2 no-shows will block a customer automatically for 30 days.</p></div>`;
+  $('blockedCustomers').innerHTML = blockedList.length? blockedList.map(c => `
+  <article class="booking-card cancelled">
+  <div class="booking-head"><strong>${esc(c.name || 'Customer')} · ${esc(c.mobile || '—')}</strong>
+  <span class="status cancelled">Blocked</span></div>
+  <p class="booking-meta">${esc(String(c.no_show_count || 0))} no-show(s) · blocked until ${esc(fmtDate(String(c.blocked_until).slice(0, 10)))}</p>
+  <div class="booking-actions">
+  <button class="btn btn-gold btn-sm" data-unblock="${esc(c.profile_id || '')}" data-unblock-mobile="${esc(c.mobile || '')}">Unblock customer</button>
+  </div>
+  </article>`).join('')
+  : `<div class="empty"><div class="empty-ico">✓</div><h3>No blocked customers</h3><p>2 no-shows will block a customer automatically for 30 days.</p></div>`;
   $('blockedCustomers').querySelectorAll('[data-unblock]').forEach(btn =>
-    btn.addEventListener('click', async () => {
-      if (!window.confirm('Unblock this customer? They can book again immediately.')) return;
-      const done = busy(btn, 'Unblocking…');
-      try {
-        const { error } = await sb.rpc('admin_unblock_customer', {
-          p_profile_id: btn.dataset.unblock || null,
-          p_mobile: btn.dataset.unblockMobile || null
-        });
-        if (error) throw error;
-        toast('Customer unblocked ✓');
-        await refreshAdmin();
-      } catch (e) {
-        if (isMissingBackend(e)) toast(MIGRATION_MSG);
-        else toast('Could not unblock — please try again.');
-      } finally { done(); }
-    }));
+  btn.addEventListener('click', async () => {
+  if (!window.confirm('Unblock this customer? They can book again immediately.')) return;
+  const done = busy(btn, 'Unblocking…');
+  try {
+  const { error } = await sb.rpc('admin_unblock_customer', {
+  p_profile_id: btn.dataset.unblock || null,
+  p_mobile: btn.dataset.unblockMobile || null
+  });
+  if (error) throw error;
+  toast('Customer unblocked ✓');
+  await refreshAdmin();
+  } catch (e) {
+  if (isMissingBackend(e)) toast(MIGRATION_MSG);
+  else toast('Could not unblock — please try again.');
+  } finally { done(); }
+  }));
 }
 async function renderAdmin() {
   if (!isAdmin()) {
-    $('adminStats').innerHTML = '';
-    setAdminTab('shops');
-    $('pendingSection').hidden = false;
-    $('pendingList').innerHTML = `
-      <div class="empty"><div class="empty-ico">🔒</div>
-      <h3>Admin access only</h3><p>This section is only for the platform admin.</p></div>`;
-    $('adminChips').innerHTML = '';
-    $('allStudios').innerHTML = '';
-    $('adminBookings').innerHTML = '';
-    $('adminBookingChips').innerHTML = '';
-    $('adminFeedback').innerHTML = '';
-    $('adminFeedbackChips').innerHTML = '';
-    $('blockedCustomers').innerHTML = '';
-    return;
+  $('adminStats').innerHTML = '';
+  setAdminTab('shops');
+  $('pendingSection').hidden = false;
+  $('pendingList').innerHTML = `
+  <div class="empty"><div class="empty-ico">M</div>
+  <h3>Admin access only</h3><p>This section is only for the platform admin.</p></div>`;
+  $('adminChips').innerHTML = '';
+  $('allStudios').innerHTML = '';
+  $('adminBookings').innerHTML = '';
+  $('adminBookingChips').innerHTML = '';
+  $('adminFeedback').innerHTML = '';
+  $('adminFeedbackChips').innerHTML = '';
+  $('blockedCustomers').innerHTML = '';
+  return;
   }
   if (!adminData) {
-    $('adminStats').innerHTML = skeletonPanels(1);
-    $('pendingList').innerHTML = skeletonPanels(2);
-    $('allStudios').innerHTML = skeletonPanels(2);
-    $('adminBookings').innerHTML = skeletonPanels(2);
-    $('adminFeedback').innerHTML = skeletonPanels(2);
-    $('blockedCustomers').innerHTML = skeletonPanels(1);
-    await loadAdminData();
-    if (!adminData) return;
+  $('adminStats').innerHTML = skeletonPanels(1);
+  $('pendingList').innerHTML = skeletonPanels(2);
+  $('allStudios').innerHTML = skeletonPanels(2);
+  $('adminBookings').innerHTML = skeletonPanels(2);
+  $('adminFeedback').innerHTML = skeletonPanels(2);
+  $('blockedCustomers').innerHTML = skeletonPanels(1);
+  await loadAdminData();
+  if (!adminData) return;
   }
   setAdminTab(adminTab);
   renderAdminStats();
@@ -2136,39 +2136,39 @@ async function refreshAdmin() {
   refreshChrome();
 }
 /* Keep current bookings current: while the admin view is open
-   and visible, reload every 45s (skipped while a modal is open
-   or a refresh is already running). Search text, tab and
-   filters are kept across re-renders. */
+  and visible, reload every 45s (skipped while a modal is open
+  or a refresh is already running). Search text, tab and
+  filters are kept across re-renders. */
 let adminPollStarted = false;
 function startAdminPoll() {
   if (adminPollStarted) return;
   adminPollStarted = true;
   setInterval(async () => {
-    if (adminRefreshing || !isAdmin() || !adminData) return;
-    if (!$('view-admin').classList.contains('is-active')) return;
-    if (document.hidden || $('modalRoot').innerHTML) return;
-    adminRefreshing = true;
-    try {
-      await loadAdminData();
-      if (adminData && $('view-admin').classList.contains('is-active')) {
-        renderAdminStats();
-        renderAdminShopsTab();
-        renderAdminBookingsTab();
-        /* Never wipe a reply Hari is typing. */
-        if (!document.activeElement ||
-            !document.activeElement.closest ||
-            !document.activeElement.closest('#adminPanelFeedback')) {
-          renderAdminFeedbackTab();
-        }
-        renderAdminBlockedTab();
-        if (adminTab === 'report' &&
-            (!document.activeElement || document.activeElement.id !== 'adminReportDate')) {
-          loadAdminReport().then(renderAdminReportTab);
-        }
-        refreshChrome();
-      }
-    } catch (e) { /* next poll retries */ }
-    finally { adminRefreshing = false; }
+  if (adminRefreshing ||!isAdmin() ||!adminData) return;
+  if (!$('view-admin').classList.contains('is-active')) return;
+  if (document.hidden || $('modalRoot').innerHTML) return;
+  adminRefreshing = true;
+  try {
+  await loadAdminData();
+  if (adminData && $('view-admin').classList.contains('is-active')) {
+  renderAdminStats();
+  renderAdminShopsTab();
+  renderAdminBookingsTab();
+  /* Never wipe a reply Hari is typing. */
+  if (!document.activeElement ||
+ !document.activeElement.closest ||
+ !document.activeElement.closest('#adminPanelFeedback')) {
+  renderAdminFeedbackTab();
+  }
+  renderAdminBlockedTab();
+  if (adminTab === 'report' &&
+  (!document.activeElement || document.activeElement.id!== 'adminReportDate')) {
+  loadAdminReport().then(renderAdminReportTab);
+  }
+  refreshChrome();
+  }
+  } catch (e) { /* next poll retries */ }
+  finally { adminRefreshing = false; }
   }, 45000);
 }
 
@@ -2178,18 +2178,18 @@ async function setStatus(studioId, status, btn) {
   const { error } = await sb.rpc('set_studio_status', { p_studio_id: studioId, p_status: status });
   done();
   if (error) {
-    const msg = String(error.message || '');
-    if (/admin_only/.test(msg)) toast('Admin access only — your account is not admin yet.');
-    else if (status === 'suspended' && (isMissingBackend(error) || /check|violates/i.test(msg))) toast(MIGRATION_MSG);
-    else if (isMissingBackend(error)) toast(MIGRATION_MSG);
-    else toast('Could not update — please try again.');
-    return;
+  const msg = String(error.message || '');
+  if (/admin_only/.test(msg)) toast('Admin access only — your account is not admin yet.');
+  else if (status === 'suspended' && (isMissingBackend(error) || /check|violates/i.test(msg))) toast(MIGRATION_MSG);
+  else if (isMissingBackend(error)) toast(MIGRATION_MSG);
+  else toast('Could not update — please try again.');
+  return;
   }
   closeModal();
   await refreshAdmin();
-  toast(status === 'approved' ? 'Studio is now live on the customer site 🎉'
-    : status === 'suspended' ? 'Studio suspended — customers cannot book it now'
-    : 'Application rejected');
+  toast(status === 'approved'? 'Studio is now live on the customer site '
+  : status === 'suspended'? 'Studio suspended — customers cannot book it now'
+  : 'Application rejected');
 }
 
 /* Admin studio detail modal (view + edit + remove). */
@@ -2198,7 +2198,7 @@ function openAdminStudio(studioId) {
   if (!s) return;
   const st = studioStatus(s);
   const gallery = studioGallery(s);
-  const photos = gallery.length ? gallery : [s.image_url || DEFAULT_PHOTO];
+  const photos = gallery.length? gallery : [s.image_url || DEFAULT_PHOTO];
   const services = (adminData.services[s.id] || []).filter(x => x.is_active);
   const barbers = (adminData.barbers[s.id] || []).filter(x => x.is_active);
   const bookings = adminStudioBookings(s.id);
@@ -2206,72 +2206,72 @@ function openAdminStudio(studioId) {
   const waDigits = digits10(s.whatsapp || s.phone);
   const maps = safeHttps(s.maps_url);
   openModal(`
-    <div class="modal-head">
-      <div><h3>${esc(s.name)} <span class="status ${st.cls}">${st.label}</span></h3>
-      <p>${esc(s.area)}${s.city ? ', ' + esc(s.city) : ''} · ${Number(s.rating || 0).toFixed(1)} ★ · ${(s.review_count || 0).toLocaleString('en-IN')} reviews · From ${inr(s.starting_price)}</p></div>
-      <button class="sheet-close" data-close-modal aria-label="Close">✕</button>
-    </div>
-    <div class="detail-gallery">${photos.map((u, i) =>
-      `<img src="${esc(safeImg(u, DEFAULT_PHOTO))}" alt="${esc(s.name)} photo ${i + 1}">`).join('')}</div>
-    <div class="detail-rows">
-      <p>👤 Owner: <strong>${esc(s.owner_name || '—')}</strong></p>
-      <p>📞 Phone: ${phoneDigits ? `<a href="tel:+91${phoneDigits}">${esc(s.phone)}</a>` : esc(s.phone || '—')}
-        ${waDigits ? ` · 💬 <a href="https://wa.me/91${waDigits}" target="_blank" rel="noopener">WhatsApp</a>` : ''}</p>
-      <p>📍 Address: <strong>${esc(s.address)}</strong>${s.pincode ? ' – ' + esc(s.pincode) : ''}</p>
-      ${maps ? `<p>🗺 <a href="${esc(maps)}" target="_blank" rel="noopener">Open in Google Maps</a></p>` : ''}
-      ${(s.latitude != null && s.longitude != null) ? `<p>📌 Location: ${esc(s.latitude)}, ${esc(s.longitude)}</p>` : ''}
-      <p>🕐 Hours: <strong>${esc(s.hours_label || (fmtTime(s.open_time) + ' – ' + fmtTime(s.close_time)))}</strong>${s.weekly_off ? ` · ${esc(cap(s.weekly_off))} off` : ''} · ${s.is_open ? 'Open now (toggle on)' : 'Closed (toggle off)'}</p>
-      ${s.offer_text ? `<p>🎁 Offer: <strong>${esc(s.offer_text)}</strong></p>` : ''}
-      ${s.about ? `<p>ℹ️ ${esc(s.about)}</p>` : ''}
-      <p>🗓 Applied: ${fmtDate(String(s.created_at).slice(0, 10))} · Status: <strong>${esc(s.status)}</strong></p>
-    </div>
-    <h4 class="form-section">Services (${services.length})</h4>
-    ${services.length ? `<ul class="mini-list">${services.map(x =>
-      `<li><strong>${esc(x.name)}</strong><span>${inr(x.price)} · ${x.duration_min} mins</span></li>`).join('')}</ul>`
-      : '<p style="color:var(--muted)">No services yet.</p>'}
-    <h4 class="form-section">Barbers (${barbers.length})</h4>
-    ${barbers.length ? `<ul class="mini-list">${barbers.map(x =>
-      `<li><strong>${esc(x.name)}</strong><span>${esc(x.role || 'Barber')}</span></li>`).join('')}</ul>`
-      : '<p style="color:var(--muted)">No barbers yet.</p>'}
-    <h4 class="form-section">Bookings (${bookings.length}${adminData.bookings.length >= 500 ? ' in latest 500' : ''})</h4>
-    ${bookings.length ? bookings.slice(0, 5).map(b => `
-      <article class="booking-card ${esc(b.status)}">
-        <div class="booking-head"><strong>${esc(bookingServiceNames(b))} · ${esc(bookingTimeRange(b))}</strong>
-        <span class="status ${esc(b.status)}">${esc(b.status)}</span></div>
-        <p class="booking-meta">${fmtDate(b.booking_date)} · ${esc(b.customer_name)} (${esc(b.customer_mobile)}) · ${inr(b.price)} · ${esc(b.booking_code)}</p>
-        ${b.status === 'cancelled' && cancelReasonLabel(b) ? `<p class="booking-meta cancel-reason">${esc(cancelReasonLabel(b))}</p>` : ''}
-      </article>`).join('')
-      : '<p style="color:var(--muted)">No bookings yet.</p>'}
-    <div class="modal-actions">
-      ${adminActionButtons(s, false).replace(`data-admin-view="${s.id}"`, 'data-close-modal')}
-      <button class="btn btn-ghost" id="adminEditBtn">✏️ Edit studio</button>
-    </div>
-    <h4 class="form-section" style="color:var(--red)">Remove studio</h4>
-    <p style="color:var(--muted);margin-bottom:12px">Permanently removes this studio, its services and barbers. Type the studio name or DELETE to confirm.</p>
-    <label>Type "${esc(s.name)}" or DELETE<input type="text" id="adminDeleteInput" autocomplete="off" placeholder="DELETE"></label>
-    <button class="btn btn-danger-solid btn-block" id="adminDeleteBtn" disabled>Remove studio permanently</button>
+  <div class="modal-head">
+  <div><h3>${esc(s.name)} <span class="status ${st.cls}">${st.label}</span></h3>
+  <p>${esc(s.area)}${s.city? ', ' + esc(s.city) : ''} · ${Number(s.rating || 0).toFixed(1)} ★ · ${(s.review_count || 0).toLocaleString('en-IN')} reviews · From ${inr(s.starting_price)}</p></div>
+  <button class="sheet-close" data-close-modal aria-label="Close">✕</button>
+  </div>
+  <div class="detail-gallery">${photos.map((u, i) =>
+  `<img src="${esc(safeImg(u, DEFAULT_PHOTO))}" alt="${esc(s.name)} photo ${i + 1}">`).join('')}</div>
+  <div class="detail-rows">
+  <p>Owner: <strong>${esc(s.owner_name || '—')}</strong></p>
+  <p>Phone: ${phoneDigits? `<a href="tel:+91${phoneDigits}">${esc(s.phone)}</a>` : esc(s.phone || '—')}
+  ${waDigits? ` · <a href="https://wa.me/91${waDigits}" target="_blank" rel="noopener">WhatsApp</a>` : ''}</p>
+  <p>Address: <strong>${esc(s.address)}</strong>${s.pincode? ' – ' + esc(s.pincode) : ''}</p>
+  ${maps? `<p><a href="${esc(maps)}" target="_blank" rel="noopener">Open in Google Maps</a></p>` : ''}
+  ${(s.latitude!= null && s.longitude!= null)? `<p>Location: ${esc(s.latitude)}, ${esc(s.longitude)}</p>` : ''}
+  <p>Hours: <strong>${esc(s.hours_label || (fmtTime(s.open_time) + ' – ' + fmtTime(s.close_time)))}</strong>${s.weekly_off? ` · ${esc(cap(s.weekly_off))} off` : ''} · ${s.is_open? 'Open now (toggle on)' : 'Closed (toggle off)'}</p>
+  ${s.offer_text? `<p>Offer: <strong>${esc(s.offer_text)}</strong></p>` : ''}
+  ${s.about? `<p>ℹ${esc(s.about)}</p>` : ''}
+  <p>Applied: ${fmtDate(String(s.created_at).slice(0, 10))} · Status: <strong>${esc(s.status)}</strong></p>
+  </div>
+  <h4 class="form-section">Services (${services.length})</h4>
+  ${services.length? `<ul class="mini-list">${services.map(x =>
+  `<li><strong>${esc(x.name)}</strong><span>${inr(x.price)} · ${x.duration_min} mins</span></li>`).join('')}</ul>`
+  : '<p style="color:var(--muted)">No services yet.</p>'}
+  <h4 class="form-section">Barbers (${barbers.length})</h4>
+  ${barbers.length? `<ul class="mini-list">${barbers.map(x =>
+  `<li><strong>${esc(x.name)}</strong><span>${esc(x.role || 'Barber')}</span></li>`).join('')}</ul>`
+  : '<p style="color:var(--muted)">No barbers yet.</p>'}
+  <h4 class="form-section">Bookings (${bookings.length}${adminData.bookings.length >= 500? ' in latest 500' : ''})</h4>
+  ${bookings.length? bookings.slice(0, 5).map(b => `
+  <article class="booking-card ${esc(b.status)}">
+  <div class="booking-head"><strong>${esc(bookingServiceNames(b))} · ${esc(bookingTimeRange(b))}</strong>
+  <span class="status ${esc(b.status)}">${esc(b.status)}</span></div>
+  <p class="booking-meta">${fmtDate(b.booking_date)} · ${esc(b.customer_name)} (${esc(b.customer_mobile)}) · ${inr(b.price)} · ${esc(b.booking_code)}</p>
+  ${b.status === 'cancelled' && cancelReasonLabel(b)? `<p class="booking-meta cancel-reason">${esc(cancelReasonLabel(b))}</p>` : ''}
+  </article>`).join('')
+  : '<p style="color:var(--muted)">No bookings yet.</p>'}
+  <div class="modal-actions">
+  ${adminActionButtons(s, false).replace(`data-admin-view="${s.id}"`, 'data-close-modal')}
+  <button class="btn btn-ghost" id="adminEditBtn">Edit studio</button>
+  </div>
+  <h4 class="form-section" style="color:var(--red)">Remove studio</h4>
+  <p style="color:var(--muted);margin-bottom:12px">Permanently removes this studio, its services and barbers. Type the studio name or DELETE to confirm.</p>
+  <label>Type "${esc(s.name)}" or DELETE<input type="text" id="adminDeleteInput" autocomplete="off" placeholder="DELETE"></label>
+  <button class="btn btn-danger-solid btn-block" id="adminDeleteBtn" disabled>Remove studio permanently</button>
   `, true);
   bindAdminButtons($('modalRoot'));
   $('adminEditBtn').addEventListener('click', () => openAdminEdit(s.id));
   const delInput = $('adminDeleteInput');
   const delBtn = $('adminDeleteBtn');
   delInput.addEventListener('input', () => {
-    const v = delInput.value.trim();
-    delBtn.disabled = !(v === 'DELETE' || v === s.name);
+  const v = delInput.value.trim();
+  delBtn.disabled =!(v === 'DELETE' || v === s.name);
   });
   delBtn.addEventListener('click', async () => {
-    if (!window.confirm(`Really remove "${s.name}" permanently?`)) return;
-    const done = busy(delBtn, 'Removing…');
-    try {
-      const { error } = await sb.rpc('admin_delete_studio', { p_studio_id: s.id });
-      if (error) throw error;
-      closeModal();
-      await refreshAdmin();
-      toast('Studio removed');
-    } catch (e) {
-      if (isMissingBackend(e)) toast(MIGRATION_MSG);
-      else toast('Could not remove studio — please try again.');
-    } finally { done(); }
+  if (!window.confirm(`Really remove "${s.name}" permanently?`)) return;
+  const done = busy(delBtn, 'Removing…');
+  try {
+  const { error } = await sb.rpc('admin_delete_studio', { p_studio_id: s.id });
+  if (error) throw error;
+  closeModal();
+  await refreshAdmin();
+  toast('Studio removed');
+  } catch (e) {
+  if (isMissingBackend(e)) toast(MIGRATION_MSG);
+  else toast('Could not remove studio — please try again.');
+  } finally { done(); }
   });
 }
 
@@ -2281,76 +2281,76 @@ function openAdminEdit(studioId) {
   const f = (field) => `data-admin-edit="${field}"`;
   const timeVal = (t) => String(t || '').slice(0, 5);
   openModal(`
-    <div class="modal-head">
-      <div><h3>Edit studio</h3><p>${esc(s.name)} · ${esc(s.status)}</p></div>
-      <button class="sheet-close" data-close-modal aria-label="Close">✕</button>
-    </div>
-    <div class="form-grid">
-      <label>Studio name *<input type="text" maxlength="80" ${f('name')} value="${esc(s.name)}"></label>
-      <label>Owner name *<input type="text" maxlength="60" ${f('owner_name')} value="${esc(s.owner_name || '')}"></label>
-      <label>Area *<input type="text" maxlength="60" ${f('area')} value="${esc(s.area)}"></label>
-      <label>City *<input type="text" maxlength="60" ${f('city')} value="${esc(s.city || 'Coimbatore')}"></label>
-      <label>Pincode<input type="tel" inputmode="numeric" maxlength="6" ${f('pincode')} value="${esc(s.pincode || '')}"></label>
-      <label>Offer (optional)<input type="text" maxlength="80" ${f('offer_text')} value="${esc(s.offer_text || '')}"></label>
-      <label>Mobile number *<input type="tel" inputmode="numeric" maxlength="10" ${f('phone')} value="${esc(digits10(s.phone))}"></label>
-      <label>WhatsApp number *<input type="tel" inputmode="numeric" maxlength="10" ${f('whatsapp')} value="${esc(digits10(s.whatsapp || s.phone))}"></label>
-      <label>Opening time *<input type="time" ${f('open_time')} value="${esc(timeVal(s.open_time))}"></label>
-      <label>Closing time *<input type="time" ${f('close_time')} value="${esc(timeVal(s.close_time))}"></label>
-      <label>Weekly off day<select ${f('weekly_off')}>${weeklyOffOptions(s.weekly_off || '')}</select></label>
-    </div>
-    <label>Address *<input type="text" maxlength="200" ${f('address')} value="${esc(s.address)}"></label>
-    <label>About (max 500 letters)<textarea maxlength="500" rows="3" ${f('about')}>${esc(s.about || '')}</textarea></label>
-    <label>Google Maps link (optional)<input type="url" maxlength="500" ${f('maps_url')} value="${esc(s.maps_url || '')}"></label>
-    <div class="form-grid">
-      <label>Latitude<input type="text" inputmode="decimal" ${f('latitude')} value="${esc(s.latitude ?? '')}"></label>
-      <label>Longitude<input type="text" inputmode="decimal" ${f('longitude')} value="${esc(s.longitude ?? '')}"></label>
-    </div>
-    <label class="check-row"><input type="checkbox" id="adminEditOpen"${s.is_open ? ' checked' : ''}> Studio open (customers can book)</label>
-    <small class="err" id="adminEditErr" role="alert"></small>
-    <div class="modal-actions">
-      <button class="btn btn-ghost" id="adminEditBack">← Back to details</button>
-      <button class="btn btn-gold" id="adminEditSave">Save changes</button>
-    </div>
+  <div class="modal-head">
+  <div><h3>Edit studio</h3><p>${esc(s.name)} · ${esc(s.status)}</p></div>
+  <button class="sheet-close" data-close-modal aria-label="Close">✕</button>
+  </div>
+  <div class="form-grid">
+  <label>Studio name *<input type="text" maxlength="80" ${f('name')} value="${esc(s.name)}"></label>
+  <label>Owner name *<input type="text" maxlength="60" ${f('owner_name')} value="${esc(s.owner_name || '')}"></label>
+  <label>Area *<input type="text" maxlength="60" ${f('area')} value="${esc(s.area)}"></label>
+  <label>City *<input type="text" maxlength="60" ${f('city')} value="${esc(s.city || 'Coimbatore')}"></label>
+  <label>Pincode<input type="tel" inputmode="numeric" maxlength="6" ${f('pincode')} value="${esc(s.pincode || '')}"></label>
+  <label>Offer (optional)<input type="text" maxlength="80" ${f('offer_text')} value="${esc(s.offer_text || '')}"></label>
+  <label>Mobile number *<input type="tel" inputmode="numeric" maxlength="10" ${f('phone')} value="${esc(digits10(s.phone))}"></label>
+  <label>WhatsApp number *<input type="tel" inputmode="numeric" maxlength="10" ${f('whatsapp')} value="${esc(digits10(s.whatsapp || s.phone))}"></label>
+  <label>Opening time *<input type="time" ${f('open_time')} value="${esc(timeVal(s.open_time))}"></label>
+  <label>Closing time *<input type="time" ${f('close_time')} value="${esc(timeVal(s.close_time))}"></label>
+  <label>Weekly off day<select ${f('weekly_off')}>${weeklyOffOptions(s.weekly_off || '')}</select></label>
+  </div>
+  <label>Address *<input type="text" maxlength="200" ${f('address')} value="${esc(s.address)}"></label>
+  <label>About (max 500 letters)<textarea maxlength="500" rows="3" ${f('about')}>${esc(s.about || '')}</textarea></label>
+  <label>Google Maps link (optional)<input type="url" maxlength="500" ${f('maps_url')} value="${esc(s.maps_url || '')}"></label>
+  <div class="form-grid">
+  <label>Latitude<input type="text" inputmode="decimal" ${f('latitude')} value="${esc(s.latitude?? '')}"></label>
+  <label>Longitude<input type="text" inputmode="decimal" ${f('longitude')} value="${esc(s.longitude?? '')}"></label>
+  </div>
+  <label class="check-row"><input type="checkbox" id="adminEditOpen"${s.is_open? ' checked' : ''}> Studio open (customers can book)</label>
+  <small class="err" id="adminEditErr" role="alert"></small>
+  <div class="modal-actions">
+  <button class="btn btn-ghost" id="adminEditBack">← Back to details</button>
+  <button class="btn btn-gold" id="adminEditSave">Save changes</button>
+  </div>
   `, true);
   $('adminEditBack').addEventListener('click', () => openAdminStudio(s.id));
   $('adminEditSave').addEventListener('click', async (ev) => {
-    const values = {};
-    document.querySelectorAll('[data-admin-edit]').forEach(el => {
-      values[el.dataset.adminEdit] = el.value.trim();
-    });
-    values.phone = digits10(values.phone);
-    values.whatsapp = digits10(values.whatsapp);
-    const errors = validateStudio(values);
-    if (values.offer_text && values.offer_text.length > 80) errors.offer_text = 'Offer must be within 80 letters';
-    if (Object.keys(errors).length) {
-      $('adminEditErr').textContent = Object.values(errors)[0];
-      toast('Please fix: ' + Object.values(errors)[0]);
-      return;
-    }
-    const patch = {
-      ...studioPatch(values),
-      offer_text: values.offer_text || null,
-      is_open: $('adminEditOpen').checked
-    };
-    const done = busy(ev.target, 'Saving…');
-    try {
-      const { error } = await sb.rpc('admin_update_studio', {
-        p_studio_id: s.id, p_patch: patch
-      });
-      if (error) throw error;
-      closeModal();
-      await refreshAdmin();
-      toast('Studio updated');
-    } catch (e) {
-      if (isMissingBackend(e)) toast(MIGRATION_MSG);
-      else toast('Could not save — please try again.');
-    } finally { done(); }
+  const values = {};
+  document.querySelectorAll('[data-admin-edit]').forEach(el => {
+  values[el.dataset.adminEdit] = el.value.trim();
+  });
+  values.phone = digits10(values.phone);
+  values.whatsapp = digits10(values.whatsapp);
+  const errors = validateStudio(values);
+  if (values.offer_text && values.offer_text.length > 80) errors.offer_text = 'Offer must be within 80 letters';
+  if (Object.keys(errors).length) {
+  $('adminEditErr').textContent = Object.values(errors)[0];
+  toast('Please fix: ' + Object.values(errors)[0]);
+  return;
+  }
+  const patch = {
+ ...studioPatch(values),
+  offer_text: values.offer_text || null,
+  is_open: $('adminEditOpen').checked
+  };
+  const done = busy(ev.target, 'Saving…');
+  try {
+  const { error } = await sb.rpc('admin_update_studio', {
+  p_studio_id: s.id, p_patch: patch
+  });
+  if (error) throw error;
+  closeModal();
+  await refreshAdmin();
+  toast('Studio updated');
+  } catch (e) {
+  if (isMissingBackend(e)) toast(MIGRATION_MSG);
+  else toast('Could not save — please try again.');
+  } finally { done(); }
   });
 }
 
 
 /* ---------- Features batch 1: earnings, alert sound,
-   holidays, review replies, poster QR, admin report ---------- */
+  holidays, review replies, poster QR, admin report ---------- */
 const datePlusStr = (ds, days) => {
   const d = new Date(ds + 'T00:00:00Z');
   d.setUTCDate(d.getUTCDate() + days);
@@ -2359,82 +2359,82 @@ const datePlusStr = (ds, days) => {
 function earningsPanelHtml(studio) {
   const today = istDateStr(new Date());
   const done = myBookings.filter(b =>
-    b.studio_id === studio.id && b.status === 'completed');
+  b.studio_id === studio.id && b.status === 'completed');
   const sum = (from) => done.filter(b => b.booking_date >= from &&
-    b.booking_date <= today);
+  b.booking_date <= today);
   const periods = [
-    ['Today', sum(today)],
-    ['Last 7 days', sum(datePlusStr(today, -6))],
-    ['Last 30 days', sum(datePlusStr(today, -29))]
+  ['Today', sum(today)],
+  ['Last 7 days', sum(datePlusStr(today, -6))],
+  ['Last 30 days', sum(datePlusStr(today, -29))]
   ];
   const days = Array.from({ length: 7 }, (_, i) => {
-    const ds = datePlusStr(today, i - 6);
-    const rows = done.filter(b => b.booking_date === ds);
-    return { ds, total: rows.reduce((s, b) => s + (Number(b.price) || 0), 0) };
+  const ds = datePlusStr(today, i - 6);
+  const rows = done.filter(b => b.booking_date === ds);
+  return { ds, total: rows.reduce((s, b) => s + (Number(b.price) || 0), 0) };
   });
-  const max = Math.max(1, ...days.map(d => d.total));
+  const max = Math.max(1,...days.map(d => d.total));
   return `<div class="panel earnings-panel">
-    <h3>💰 Earnings (completed bookings, pay at shop)</h3>
-    <div class="admin-stats">
-      ${periods.map(([label, rows]) => `<div class="admin-stat">
-        <strong>${inr(rows.reduce((s, b) => s + (Number(b.price) || 0), 0))}</strong>
-        <span>${label} · ${rows.length} booking${rows.length === 1 ? '' : 's'}</span>
-      </div>`).join('')}
-    </div>
-    <div class="earn-bars" aria-label="Last 7 days earnings">
-      ${days.map(d => `<div class="earn-bar-wrap">
-        <span class="earn-bar-val">${d.total ? inr(d.total) : ''}</span>
-        <div class="earn-bar" style="height:${Math.max(4, Math.round(d.total / max * 64))}px"></div>
-        <small>${new Date(d.ds + 'T00:00:00Z').toLocaleDateString('en-IN', { weekday: 'short', timeZone: 'UTC' })}</small>
-      </div>`).join('')}
-    </div>
+  <h3>Earnings (completed bookings, pay at shop)</h3>
+  <div class="admin-stats">
+  ${periods.map(([label, rows]) => `<div class="admin-stat">
+  <strong>${inr(rows.reduce((s, b) => s + (Number(b.price) || 0), 0))}</strong>
+  <span>${label} · ${rows.length} booking${rows.length === 1? '' : 's'}</span>
+  </div>`).join('')}
+  </div>
+  <div class="earn-bars" aria-label="Last 7 days earnings">
+  ${days.map(d => `<div class="earn-bar-wrap">
+  <span class="earn-bar-val">${d.total? inr(d.total) : ''}</span>
+  <div class="earn-bar" style="height:${Math.max(4, Math.round(d.total / max * 64))}px"></div>
+  <small>${new Date(d.ds + 'T00:00:00Z').toLocaleDateString('en-IN', { weekday: 'short', timeZone: 'UTC' })}</small>
+  </div>`).join('')}
+  </div>
   </div>`;
 }
 const ALERT_KEY = 'hgp_booking_alert_sound';
 const alertSoundOn = () => {
-  try { return localStorage.getItem(ALERT_KEY) !== 'off'; }
+  try { return localStorage.getItem(ALERT_KEY)!== 'off'; }
   catch (e) { return true; }
 };
 function alertPanelHtml() {
   return `<div class="panel alert-panel">
-    <div>
-      <strong>🔔 New booking alert ${newBookingBadge ? `<span class="nav-badge">${newBookingBadge} new</span>` : ''}</strong>
-      <p style="color:var(--muted);font-size:.9rem;margin:.25rem 0 0">While this dashboard is open, a new booking plays a sound and shows here automatically.</p>
-    </div>
-    <button class="btn btn-ghost btn-sm" id="alertSoundToggle" type="button">${alertSoundOn() ? '🔊 Sound on' : '🔇 Sound off'}</button>
+  <div>
+  <strong>New booking alert ${newBookingBadge? `<span class="nav-badge">${newBookingBadge} new</span>` : ''}</strong>
+  <p style="color:var(--muted);font-size:.9rem;margin:.25rem 0 0">While this dashboard is open, a new booking plays a sound and shows here automatically.</p>
+  </div>
+  <button class="btn btn-ghost btn-sm" id="alertSoundToggle" type="button">${alertSoundOn()? 'Sound on' : 'Sound off'}</button>
   </div>`;
 }
 function playAlertSound() {
   if (!alertSoundOn()) return;
   try {
-    const Ctx = window.AudioContext || window.webkitAudioContext;
-    if (!Ctx) return;
-    const ctx = playAlertSound._ctx || (playAlertSound._ctx = new Ctx());
-    if (ctx.state === 'suspended') ctx.resume();
-    [880, 1174, 880].forEach((freq, i) => {
-      const osc = ctx.createOscillator();
-      const gain = ctx.createGain();
-      osc.frequency.value = freq;
-      osc.type = 'sine';
-      gain.gain.setValueAtTime(0.18, ctx.currentTime + i * 0.18);
-      gain.gain.exponentialRampToValueAtTime(0.001, ctx.currentTime + i * 0.18 + 0.16);
-      osc.connect(gain); gain.connect(ctx.destination);
-      osc.start(ctx.currentTime + i * 0.18);
-      osc.stop(ctx.currentTime + i * 0.18 + 0.17);
-    });
+  const Ctx = window.AudioContext || window.webkitAudioContext;
+  if (!Ctx) return;
+  const ctx = playAlertSound._ctx || (playAlertSound._ctx = new Ctx());
+  if (ctx.state === 'suspended') ctx.resume();
+  [880, 1174, 880].forEach((freq, i) => {
+  const osc = ctx.createOscillator();
+  const gain = ctx.createGain();
+  osc.frequency.value = freq;
+  osc.type = 'sine';
+  gain.gain.setValueAtTime(0.18, ctx.currentTime + i * 0.18);
+  gain.gain.exponentialRampToValueAtTime(0.001, ctx.currentTime + i * 0.18 + 0.16);
+  osc.connect(gain); gain.connect(ctx.destination);
+  osc.start(ctx.currentTime + i * 0.18);
+  osc.stop(ctx.currentTime + i * 0.18 + 0.17);
+  });
   } catch (e) { /* sound blocked until user taps — toast still shows */ }
 }
 function detectNewBookings() {
   const ids = new Set(myBookings.map(b => b.id));
   if (knownBookingIds === null) { knownBookingIds = ids; return; }
   const fresh = myBookings.filter(b =>
-    !knownBookingIds.has(b.id) && b.status === 'confirmed');
+ !knownBookingIds.has(b.id) && b.status === 'confirmed');
   knownBookingIds = ids;
   if (fresh.length) {
-    newBookingBadge += fresh.length;
-    playAlertSound();
-    const b = fresh[0];
-    toast(`🔔 New booking! ${b.customer_name}${b.booked_for_name ? ' for ' + b.booked_for_name : ''} · ${fmtDate(b.booking_date)} ${fmtTime(b.slot_time)} · ${bookingServiceNames(b)}`);
+  newBookingBadge += fresh.length;
+  playAlertSound();
+  const b = fresh[0];
+  toast(`New booking! ${b.customer_name}${b.booked_for_name? ' for ' + b.booked_for_name : ''} · ${fmtDate(b.booking_date)} ${fmtTime(b.slot_time)} · ${bookingServiceNames(b)}`);
   }
 }
 let partnerPollStarted = false;
@@ -2443,74 +2443,74 @@ function startPartnerPoll() {
   if (partnerPollStarted) return;
   partnerPollStarted = true;
   setInterval(async () => {
-    if (partnerRefreshing || !currentUser || !dataLoaded) return;
-    if (!$('view-dashboard').classList.contains('is-active')) return;
-    if (document.hidden || $('modalRoot').innerHTML) return;
-    const ae = document.activeElement;
-    if (ae && /INPUT|TEXTAREA|SELECT/.test(ae.tagName)) return;
-    partnerRefreshing = true;
-    try {
-      const before = newBookingBadge;
-      await loadMyData();
-      if ($('view-dashboard').classList.contains('is-active'))
-        renderDashboard();
-      if (newBookingBadge !== before) refreshChrome();
-    } catch (e) { /* next poll retries */ }
-    finally { partnerRefreshing = false; }
+  if (partnerRefreshing ||!currentUser ||!dataLoaded) return;
+  if (!$('view-dashboard').classList.contains('is-active')) return;
+  if (document.hidden || $('modalRoot').innerHTML) return;
+  const ae = document.activeElement;
+  if (ae && /INPUT|TEXTAREA|SELECT/.test(ae.tagName)) return;
+  partnerRefreshing = true;
+  try {
+  const before = newBookingBadge;
+  await loadMyData();
+  if ($('view-dashboard').classList.contains('is-active'))
+  renderDashboard();
+  if (newBookingBadge!== before) refreshChrome();
+  } catch (e) { /* next poll retries */ }
+  finally { partnerRefreshing = false; }
   }, 45000);
 }
 function holidayPanelHtml(studio) {
   const today = istDateStr(new Date());
   const rows = myHolidays.filter(h => h.studio_id === studio.id &&
-    String(h.holiday_date).slice(0, 10) >= today)
-    .sort((a, b) => String(a.holiday_date).localeCompare(String(b.holiday_date)));
+  String(h.holiday_date).slice(0, 10) >= today)
+ .sort((a, b) => String(a.holiday_date).localeCompare(String(b.holiday_date)));
   return `<div class="panel holiday-panel">
-    <h3>🏖 Holiday mode</h3>
-    <p style="color:var(--muted);font-size:.9rem">Add a closed date — customers cannot book that day and will see “Holiday”. Existing bookings on that date are not cancelled automatically.</p>
-    <div class="add-row">
-      <input type="date" min="${today}" data-holiday-date="${studio.id}" aria-label="Holiday date">
-      <input type="text" maxlength="120" placeholder="Reason (optional, e.g. Pongal)" data-holiday-reason="${studio.id}" aria-label="Holiday reason">
-      <button class="btn btn-gold" data-add-holiday="${studio.id}" type="button">Add holiday</button>
-    </div>
-    ${rows.length ? rows.map(h => `<div class="price-edit-row">
-      <div><strong>${fmtDate(String(h.holiday_date).slice(0, 10))}</strong>
-      ${h.reason ? `<p>${esc(h.reason)}</p>` : ''}</div>
-      <button class="btn btn-ghost btn-sm" data-remove-holiday="${esc(String(h.holiday_date).slice(0, 10))}" data-studio="${studio.id}" type="button">Remove</button>
-    </div>`).join('') : '<p style="color:var(--muted);margin-top:8px">No upcoming holidays.</p>'}
+  <h3>Holiday mode</h3>
+  <p style="color:var(--muted);font-size:.9rem">Add a closed date — customers cannot book that day and will see “Holiday”. Existing bookings on that date are not cancelled automatically.</p>
+  <div class="add-row">
+  <input type="date" min="${today}" data-holiday-date="${studio.id}" aria-label="Holiday date">
+  <input type="text" maxlength="120" placeholder="Reason (optional, e.g. Pongal)" data-holiday-reason="${studio.id}" aria-label="Holiday reason">
+  <button class="btn btn-gold" data-add-holiday="${studio.id}" type="button">Add holiday</button>
+  </div>
+  ${rows.length? rows.map(h => `<div class="price-edit-row">
+  <div><strong>${fmtDate(String(h.holiday_date).slice(0, 10))}</strong>
+  ${h.reason? `<p>${esc(h.reason)}</p>` : ''}</div>
+  <button class="btn btn-ghost btn-sm" data-remove-holiday="${esc(String(h.holiday_date).slice(0, 10))}" data-studio="${studio.id}" type="button">Remove</button>
+  </div>`).join('') : '<p style="color:var(--muted);margin-top:8px">No upcoming holidays.</p>'}
   </div>`;
 }
 async function addHoliday(studioId, btn) {
   const dateEl = document.querySelector(`[data-holiday-date="${studioId}"]`);
   const reasonEl = document.querySelector(`[data-holiday-reason="${studioId}"]`);
-  const date = dateEl ? dateEl.value : '';
-  const reason = reasonEl ? reasonEl.value.trim().slice(0, 120) : '';
+  const date = dateEl? dateEl.value : '';
+  const reason = reasonEl? reasonEl.value.trim().slice(0, 120) : '';
   if (!date) { toast('Pick a holiday date first.'); return; }
   if (reason && hasContactInfo(reason)) { toast(CONTACT_MSG); return; }
   const clash = myBookings.filter(b => b.studio_id === studioId &&
-    b.status === 'confirmed' && b.booking_date === date).length;
-  if (clash && !window.confirm(`You already have ${clash} confirmed booking(s) on ${fmtDate(date)}. Holiday will block NEW bookings only — existing customers are not cancelled. Continue?`)) return;
+  b.status === 'confirmed' && b.booking_date === date).length;
+  if (clash &&!window.confirm(`You already have ${clash} confirmed booking(s) on ${fmtDate(date)}. Holiday will block NEW bookings only — existing customers are not cancelled. Continue?`)) return;
   const done = busy(btn, 'Saving…');
   const { error } = await sb.rpc('set_studio_holiday', {
-    p_studio_id: studioId, p_date: date, p_reason: reason || null
+  p_studio_id: studioId, p_date: date, p_reason: reason || null
   });
   done();
   if (error) {
-    toast(isMissingBackend(error) ? MIGRATION_MSG
-      : /contact_info_not_allowed/.test(String(error.message || '')) ? CONTACT_MSG
-      : 'Could not save holiday — please try again.');
-    return;
+  toast(isMissingBackend(error)? MIGRATION_MSG
+  : /contact_info_not_allowed/.test(String(error.message || ''))? CONTACT_MSG
+  : 'Could not save holiday — please try again.');
+  return;
   }
-  toast('🏖 Holiday added — customers cannot book that date.');
+  toast('Holiday added — customers cannot book that date.');
   await loadMyData();
   renderDashboard();
 }
 async function removeHoliday(studioId, date, btn) {
   const done = busy(btn, 'Removing…');
   const { error } = await sb.rpc('remove_studio_holiday', {
-    p_studio_id: studioId, p_date: date
+  p_studio_id: studioId, p_date: date
   });
   done();
-  if (error) { toast(isMissingBackend(error) ? MIGRATION_MSG : 'Could not remove — please try again.'); return; }
+  if (error) { toast(isMissingBackend(error)? MIGRATION_MSG : 'Could not remove — please try again.'); return; }
   toast('Holiday removed — bookings open for that date.');
   await loadMyData();
   renderDashboard();
@@ -2518,45 +2518,45 @@ async function removeHoliday(studioId, date, btn) {
 function reviewsPanelHtml(studio) {
   const rows = myReviews.filter(r => r.studio_id === studio.id).slice(0, 20);
   return `<div class="panel reviews-panel">
-    <h3>⭐ Customer reviews &amp; replies</h3>
-    ${rows.length ? rows.map(r => `<div class="partner-review">
-      <p><strong>${esc(r.customer_name)}</strong> <span class="rating">${'★'.repeat(r.rating)}${'☆'.repeat(5 - r.rating)}</span>
-      <small style="color:var(--muted)">${r.created_at ? esc(fmtDate(istDateStr(r.created_at))) : ''}</small></p>
-      ${r.review_text ? `<p>${esc(r.review_text)}</p>` : ''}
-      ${r.partner_reply ? `<p class="review-reply">💬 Your reply: ${esc(r.partner_reply)}</p>` : ''}
-      <label class="outcome-msg-label">${r.partner_reply ? 'Edit your reply' : 'Reply to this review'}
-        <textarea rows="2" maxlength="500" data-review-reply="${r.id}" placeholder="e.g. Thank you! Visit again soon.">${esc(r.partner_reply || '')}</textarea></label>
-      <div class="btn-row">
-        <button class="btn btn-gold btn-sm" data-save-reply="${r.id}" type="button">Save reply</button>
-        ${r.partner_reply ? `<button class="btn btn-ghost btn-sm" data-clear-reply="${r.id}" type="button">Remove reply</button>` : ''}
-      </div>
-    </div>`).join('')
-    : '<p style="color:var(--muted)">No reviews yet. After a customer completes a booking, they can review your studio here.</p>'}
+  <h3>Customer reviews &amp; replies</h3>
+  ${rows.length? rows.map(r => `<div class="partner-review">
+  <p><strong>${esc(r.customer_name)}</strong> <span class="rating">${'★'.repeat(r.rating)}${'☆'.repeat(5 - r.rating)}</span>
+  <small style="color:var(--muted)">${r.created_at? esc(fmtDate(istDateStr(r.created_at))) : ''}</small></p>
+  ${r.review_text? `<p>${esc(r.review_text)}</p>` : ''}
+  ${r.partner_reply? `<p class="review-reply">Your reply: ${esc(r.partner_reply)}</p>` : ''}
+  <label class="outcome-msg-label">${r.partner_reply? 'Edit your reply' : 'Reply to this review'}
+  <textarea rows="2" maxlength="500" data-review-reply="${r.id}" placeholder="e.g. Thank you! Visit again soon.">${esc(r.partner_reply || '')}</textarea></label>
+  <div class="btn-row">
+  <button class="btn btn-gold btn-sm" data-save-reply="${r.id}" type="button">Save reply</button>
+  ${r.partner_reply? `<button class="btn btn-ghost btn-sm" data-clear-reply="${r.id}" type="button">Remove reply</button>` : ''}
+  </div>
+  </div>`).join('')
+  : '<p style="color:var(--muted)">No reviews yet. After a customer completes a booking, they can review your studio here.</p>'}
   </div>`;
 }
 async function saveReviewReply(reviewId, btn, clear = false) {
   const el = document.querySelector(`[data-review-reply="${reviewId}"]`);
-  const reply = clear ? '' : (el ? el.value.trim().slice(0, 500) : '');
-  if (!clear && !reply) { toast('Write a reply first.'); return; }
+  const reply = clear? '' : (el? el.value.trim().slice(0, 500) : '');
+  if (!clear &&!reply) { toast('Write a reply first.'); return; }
   if (reply && hasContactInfo(reply)) { toast(CONTACT_MSG); return; }
   const done = busy(btn, 'Saving…');
   const { error } = await sb.rpc('reply_to_review', {
-    p_review_id: reviewId, p_reply: reply || null
+  p_review_id: reviewId, p_reply: reply || null
   });
   done();
   if (error) {
-    toast(isMissingBackend(error) ? MIGRATION_MSG
-      : /contact_info_not_allowed/.test(String(error.message || '')) ? CONTACT_MSG
-      : 'Could not save reply — please try again.');
-    return;
+  toast(isMissingBackend(error)? MIGRATION_MSG
+  : /contact_info_not_allowed/.test(String(error.message || ''))? CONTACT_MSG
+  : 'Could not save reply — please try again.');
+  return;
   }
-  toast(clear ? 'Reply removed.' : '💬 Reply saved — customers can see it.');
+  toast(clear? 'Reply removed.' : 'Reply saved — customers can see it.');
   await loadMyData();
   renderDashboard();
 }
 function customerStudioUrl(studio) {
   const base = window.location.origin +
-    window.location.pathname.replace(/partner\/?$/, '');
+  window.location.pathname.replace(/partner\/?$/, '');
   return base + '?studio=' + encodeURIComponent(studio.slug || studio.id);
 }
 function openPoster(studioId) {
@@ -2565,195 +2565,195 @@ function openPoster(studioId) {
   const url = customerStudioUrl(studio);
   let qrHtml = '';
   try {
-    const qr = qrcode(0, 'M');
-    qr.addData(url);
-    qr.make();
-    qrHtml = qr.createSvgTag({ cellSize: 6, margin: 12, scalable: true });
+  const qr = qrcode(0, 'M');
+  qr.addData(url);
+  qr.make();
+  qrHtml = qr.createSvgTag({ cellSize: 6, margin: 12, scalable: true });
   } catch (e) {
-    qrHtml = '<p>QR could not be generated — share the link below.</p>';
+  qrHtml = '<p>QR could not be generated — share the link below.</p>';
   }
   const root = $('modalRoot');
   root.innerHTML = `<div class="modal-backdrop" data-close-modal>
-    <div class="modal poster-modal" role="dialog" aria-modal="true" aria-label="Shop poster">
-      <button class="modal-close" data-close-modal aria-label="Close">✕</button>
-      <div class="poster" id="posterSheet">
-        <img class="poster-logo" src="logo.svg" alt="Mudizo">
-        <h2>${esc(studio.name)}</h2>
-        <p class="poster-area">📍 ${esc(studio.area)}${studio.city ? ', ' + esc(studio.city) : ''}</p>
-        ${studio.offer_text ? `<p class="poster-offer">🎁 ${esc(studio.offer_text)}</p>` : ''}
-        <div class="poster-qr">${qrHtml}</div>
-        <h3>Scan to book your chair</h3>
-        <p>No waiting in line — pick your time slot on Mudizo.</p>
-        <p class="poster-url">${esc(url)}</p>
-      </div>
-      <div class="btn-row poster-actions">
-        <button class="btn btn-gold" id="posterPrint" type="button">🖨 Print poster</button>
-        <button class="btn btn-ghost" id="posterDownload" type="button">⬇ Download poster</button>
-      </div>
-    </div>
+  <div class="modal poster-modal" role="dialog" aria-modal="true" aria-label="Shop poster">
+  <button class="modal-close" data-close-modal aria-label="Close">✕</button>
+  <div class="poster" id="posterSheet">
+  <img class="poster-logo" src="logo.svg" alt="Mudizo">
+  <h2>${esc(studio.name)}</h2>
+  <p class="poster-area">${esc(studio.area)}${studio.city? ', ' + esc(studio.city) : ''}</p>
+  ${studio.offer_text? `<p class="poster-offer">${esc(studio.offer_text)}</p>` : ''}
+  <div class="poster-qr">${qrHtml}</div>
+  <h3>Scan to book your chair</h3>
+  <p>No waiting in line — pick your time slot on Mudizo.</p>
+  <p class="poster-url">${esc(url)}</p>
+  </div>
+  <div class="btn-row poster-actions">
+  <button class="btn btn-gold" id="posterPrint" type="button">Print poster</button>
+  <button class="btn btn-ghost" id="posterDownload" type="button">Download poster</button>
+  </div>
+  </div>
   </div>`;
   document.body.classList.add('modal-open');
   root.querySelectorAll('[data-close-modal]').forEach(el =>
-    el.addEventListener('click', (ev) => {
-      if (ev.target === el || el.classList.contains('modal-close')) closeModal();
-    }));
+  el.addEventListener('click', (ev) => {
+  if (ev.target === el || el.classList.contains('modal-close')) closeModal();
+  }));
   $('posterPrint').addEventListener('click', () => window.print());
   $('posterDownload').addEventListener('click', () => {
-    const sheet = $('posterSheet');
-    const html = '<!DOCTYPE html><html><head><meta charset="UTF-8">' +
-      '<title>' + esc(studio.name) + ' — Mudizo poster</title>' +
-      '<style>body{font-family:Arial,sans-serif;background:#111;display:grid;place-items:center;min-height:100vh;margin:0}' +
-      '.poster{background:#000;color:#fff;text-align:center;padding:32px;border:3px solid #d9a441;border-radius:24px;max-width:420px}' +
-      '.poster img{width:120px}.poster-qr svg{width:260px;height:260px;background:#fff;border-radius:12px}' +
-      '.poster-url{word-break:break-all;color:#d9a441}</style></head><body>' +
-      sheet.outerHTML.replace('src="logo.svg"',
-        'src="' + window.location.origin +
-        window.location.pathname.replace(/partner\/?$/, 'partner/') + 'logo.svg"') +
-      '</body></html>';
-    const a = document.createElement('a');
-    a.href = URL.createObjectURL(new Blob([html], { type: 'text/html' }));
-    a.download = 'mudizo-poster-' + (studio.slug || 'studio') + '.html';
-    a.click();
-    setTimeout(() => URL.revokeObjectURL(a.href), 4000);
+  const sheet = $('posterSheet');
+  const html = '<!DOCTYPE html><html><head><meta charset="UTF-8">' +
+  '<title>' + esc(studio.name) + ' — Mudizo poster</title>' +
+  '<style>body{font-family:Arial,sans-serif;background:#111;display:grid;place-items:center;min-height:100vh;margin:0}' +
+  '.poster{background:#000;color:#fff;text-align:center;padding:32px;border:3px solid #d9a441;border-radius:24px;max-width:420px}' +
+  '.poster img{width:120px}.poster-qr svg{width:260px;height:260px;background:#fff;border-radius:12px}' +
+  '.poster-url{word-break:break-all;color:#d9a441}</style></head><body>' +
+  sheet.outerHTML.replace('src="logo.svg"',
+  'src="' + window.location.origin +
+  window.location.pathname.replace(/partner\/?$/, 'partner/') + 'logo.svg"') +
+  '</body></html>';
+  const a = document.createElement('a');
+  a.href = URL.createObjectURL(new Blob([html], { type: 'text/html' }));
+  a.download = 'mudizo-poster-' + (studio.slug || 'studio') + '.html';
+  a.click();
+  setTimeout(() => URL.revokeObjectURL(a.href), 4000);
   });
 }
 function bindFeaturePanels(body) {
   const toggle = $('alertSoundToggle');
   if (toggle) toggle.addEventListener('click', () => {
-    try {
-      localStorage.setItem(ALERT_KEY, alertSoundOn() ? 'off' : 'on');
-    } catch (e) { /* ignore */ }
-    if (alertSoundOn()) playAlertSound();
-    renderDashboard();
+  try {
+  localStorage.setItem(ALERT_KEY, alertSoundOn()? 'off' : 'on');
+  } catch (e) { /* ignore */ }
+  if (alertSoundOn()) playAlertSound();
+  renderDashboard();
   });
   body.querySelectorAll('[data-barber-filter]').forEach(btn =>
-    btn.addEventListener('click', () => {
-      partnerBarberFilter[btn.dataset.studio] = btn.dataset.barberFilter;
-      renderDashboard();
-    }));
+  btn.addEventListener('click', () => {
+  partnerBarberFilter[btn.dataset.studio] = btn.dataset.barberFilter;
+  renderDashboard();
+  }));
   body.querySelectorAll('[data-add-holiday]').forEach(btn =>
-    btn.addEventListener('click', () => addHoliday(btn.dataset.addHoliday, btn)));
+  btn.addEventListener('click', () => addHoliday(btn.dataset.addHoliday, btn)));
   body.querySelectorAll('[data-remove-holiday]').forEach(btn =>
-    btn.addEventListener('click', () =>
-      removeHoliday(btn.dataset.studio, btn.dataset.removeHoliday, btn)));
+  btn.addEventListener('click', () =>
+  removeHoliday(btn.dataset.studio, btn.dataset.removeHoliday, btn)));
   body.querySelectorAll('[data-save-reply]').forEach(btn =>
-    btn.addEventListener('click', () => saveReviewReply(btn.dataset.saveReply, btn)));
+  btn.addEventListener('click', () => saveReviewReply(btn.dataset.saveReply, btn)));
   body.querySelectorAll('[data-clear-reply]').forEach(btn =>
-    btn.addEventListener('click', () => saveReviewReply(btn.dataset.clearReply, btn, true)));
+  btn.addEventListener('click', () => saveReviewReply(btn.dataset.clearReply, btn, true)));
   body.querySelectorAll('[data-poster]').forEach(btn =>
-    btn.addEventListener('click', () => openPoster(btn.dataset.poster)));
+  btn.addEventListener('click', () => openPoster(btn.dataset.poster)));
 }
 /* ----- Admin daily report + top studios ----- */
 async function loadAdminReport() {
-  if (!sb || !isAdmin()) return;
+  if (!sb ||!isAdmin()) return;
   if (!adminReportDate) adminReportDate = adminToday();
   const [rep, top] = await Promise.all([
-    sb.rpc('admin_daily_report', { p_date: adminReportDate }),
-    sb.rpc('admin_top_studios', { p_days: 30 })
+  sb.rpc('admin_daily_report', { p_date: adminReportDate }),
+  sb.rpc('admin_top_studios', { p_days: 30 })
   ]);
-  adminReportMissing = !!(rep.error && isMissingBackend(rep.error));
-  adminReport = (!rep.error && rep.data) ? rep.data : null;
-  adminTopStudios = (!top.error && top.data) ? top.data : null;
+  adminReportMissing =!!(rep.error && isMissingBackend(rep.error));
+  adminReport = (!rep.error && rep.data)? rep.data : null;
+  adminTopStudios = (!top.error && top.data)? top.data : null;
 }
 function adminReportText(r) {
   if (!r) return '';
   const top = r.top_studio
-    ? `${r.top_studio.name} (${r.top_studio.bookings} bookings, ${inr(r.top_studio.revenue)})`
-    : '—';
+ ? `${r.top_studio.name} (${r.top_studio.bookings} bookings, ${inr(r.top_studio.revenue)})`
+  : '—';
   return [
-    `📊 Mudizo daily report — ${fmtDate(r.date)}`,
-    `🎟 Bookings: ${r.bookings} (confirmed ${r.confirmed}, completed ${r.completed}, cancelled ${r.cancelled}, no-show ${r.no_show})`,
-    `💵 Income value: ${inr(r.income)} (completed ${inr(r.completed_income)}) — pay at shop`,
-    `🏪 Shops: ${r.live_shops} live, ${r.pending_shops} pending, ${r.new_shops} new today`,
-    `💬 Feedback: ${r.feedback} today, ${r.new_feedback} waiting`,
-    `⭐ Reviews today: ${r.reviews}`,
-    `🏆 Top studio: ${top}`
+  `Mudizo daily report — ${fmtDate(r.date)}`,
+  `Bookings: ${r.bookings} (confirmed ${r.confirmed}, completed ${r.completed}, cancelled ${r.cancelled}, no-show ${r.no_show})`,
+  `Income value: ${inr(r.income)} (completed ${inr(r.completed_income)}) — pay at shop`,
+  `Shops: ${r.live_shops} live, ${r.pending_shops} pending, ${r.new_shops} new today`,
+  `Feedback: ${r.feedback} today, ${r.new_feedback} waiting`,
+  `Reviews today: ${r.reviews}`,
+  `Top studio: ${top}`
   ].join('\n');
 }
 function renderAdminReportTab() {
   const wrap = $('adminReport');
   const topWrap = $('adminTopStudios');
-  if (!wrap || !isAdmin()) return;
+  if (!wrap ||!isAdmin()) return;
   if (!adminReportDate) adminReportDate = adminToday();
-  if (adminReport === null && !adminReportMissing) {
-    wrap.innerHTML = skeletonPanels(1);
-    loadAdminReport().then(renderAdminReportTab);
-  } else if (adminReportMissing || !adminReport) {
-    wrap.innerHTML = `<div class="empty"><div class="empty-ico">📊</div>
-      <h3>Daily report not live yet</h3><p>${esc(MIGRATION_MSG)}</p></div>`;
+  if (adminReport === null &&!adminReportMissing) {
+  wrap.innerHTML = skeletonPanels(1);
+  loadAdminReport().then(renderAdminReportTab);
+  } else if (adminReportMissing ||!adminReport) {
+  wrap.innerHTML = `<div class="empty"><div class="empty-ico">M</div>
+  <h3>Daily report not live yet</h3><p>${esc(MIGRATION_MSG)}</p></div>`;
   } else {
-    const r = adminReport;
-    const stat = (v, label) => `<div class="admin-stat"><strong>${v}</strong><span>${label}</span></div>`;
-    wrap.innerHTML = `
-      <div class="admin-toolbar report-toolbar">
-        <label>Report date
-          <input type="date" id="adminReportDate" value="${esc(adminReportDate)}" max="${esc(adminToday())}">
-        </label>
-        <button class="btn btn-gold btn-sm" id="adminReportCopy" type="button">📋 Copy summary</button>
-        <button class="btn btn-ghost btn-sm" id="adminReportShare" type="button">💬 Share on WhatsApp</button>
-      </div>
-      <div class="admin-stats">
-        ${stat(r.bookings, '🎟 Bookings')}
-        ${stat(r.confirmed, 'Confirmed')}
-        ${stat(r.completed, '✓ Completed')}
-        ${stat(r.cancelled, 'Cancelled')}
-        ${stat(r.no_show, 'No-show')}
-        ${stat(inr(r.income), '💵 Income value (pay at shop)')}
-        ${stat(inr(r.completed_income), 'Completed income')}
-        ${stat(r.new_shops, '🏪 New shops')}
-        ${stat(r.live_shops, 'Live shops')}
-        ${stat(r.pending_shops, '⏳ Pending shops')}
-        ${stat(r.feedback, '💬 Feedback today')}
-        ${stat(r.new_feedback, 'Feedback waiting')}
-        ${stat(r.reviews, '⭐ Reviews today')}
-      </div>
-      <p class="report-top">🏆 Top studio today: ${r.top_studio
-        ? `<strong>${esc(r.top_studio.name)}</strong> · ${r.top_studio.bookings} bookings · ${inr(r.top_studio.revenue)}`
-        : 'No bookings on this date yet.'}</p>
-      <pre class="report-text">${esc(adminReportText(r))}</pre>`;
-    $('adminReportDate').addEventListener('change', async (ev) => {
-      adminReportDate = ev.target.value || adminToday();
-      adminReport = null;
-      renderAdminReportTab();
-    });
-    $('adminReportCopy').addEventListener('click', async () => {
-      const text = adminReportText(adminReport);
-      try {
-        await navigator.clipboard.writeText(text);
-        toast('📋 Daily report copied — paste it anywhere.');
-      } catch (e) {
-        const ta = document.createElement('textarea');
-        ta.value = text;
-        document.body.appendChild(ta);
-        ta.select();
-        try { document.execCommand('copy'); toast('📋 Daily report copied.'); }
-        catch (e2) { toast('Copy failed — select the report text manually.'); }
-        ta.remove();
-      }
-    });
-    $('adminReportShare').addEventListener('click', () => {
-      window.open('https://wa.me/?text=' +
-        encodeURIComponent(adminReportText(adminReport)), '_blank', 'noopener');
-    });
+  const r = adminReport;
+  const stat = (v, label) => `<div class="admin-stat"><strong>${v}</strong><span>${label}</span></div>`;
+  wrap.innerHTML = `
+  <div class="admin-toolbar report-toolbar">
+  <label>Report date
+  <input type="date" id="adminReportDate" value="${esc(adminReportDate)}" max="${esc(adminToday())}">
+  </label>
+  <button class="btn btn-gold btn-sm" id="adminReportCopy" type="button">Copy summary</button>
+  <button class="btn btn-ghost btn-sm" id="adminReportShare" type="button">Share on WhatsApp</button>
+  </div>
+  <div class="admin-stats">
+  ${stat(r.bookings, 'Bookings')}
+  ${stat(r.confirmed, 'Confirmed')}
+  ${stat(r.completed, '✓ Completed')}
+  ${stat(r.cancelled, 'Cancelled')}
+  ${stat(r.no_show, 'No-show')}
+  ${stat(inr(r.income), 'Income value (pay at shop)')}
+  ${stat(inr(r.completed_income), 'Completed income')}
+  ${stat(r.new_shops, 'New shops')}
+  ${stat(r.live_shops, 'Live shops')}
+  ${stat(r.pending_shops, '⏳ Pending shops')}
+  ${stat(r.feedback, 'Feedback today')}
+  ${stat(r.new_feedback, 'Feedback waiting')}
+  ${stat(r.reviews, 'Reviews today')}
+  </div>
+  <p class="report-top">Top studio today: ${r.top_studio
+ ? `<strong>${esc(r.top_studio.name)}</strong> · ${r.top_studio.bookings} bookings · ${inr(r.top_studio.revenue)}`
+  : 'No bookings on this date yet.'}</p>
+  <pre class="report-text">${esc(adminReportText(r))}</pre>`;
+  $('adminReportDate').addEventListener('change', async (ev) => {
+  adminReportDate = ev.target.value || adminToday();
+  adminReport = null;
+  renderAdminReportTab();
+  });
+  $('adminReportCopy').addEventListener('click', async () => {
+  const text = adminReportText(adminReport);
+  try {
+  await navigator.clipboard.writeText(text);
+  toast('Daily report copied — paste it anywhere.');
+  } catch (e) {
+  const ta = document.createElement('textarea');
+  ta.value = text;
+  document.body.appendChild(ta);
+  ta.select();
+  try { document.execCommand('copy'); toast('Daily report copied.'); }
+  catch (e2) { toast('Copy failed — select the report text manually.'); }
+  ta.remove();
+  }
+  });
+  $('adminReportShare').addEventListener('click', () => {
+  window.open('https://wa.me/?text=' +
+  encodeURIComponent(adminReportText(adminReport)), '_blank', 'noopener');
+  });
   }
   if (!topWrap) return;
   if (adminTopStudios === null) {
-    topWrap.innerHTML = adminReportMissing
-      ? '<p style="color:var(--muted)">Top studios appear after the upgrade.</p>'
-      : skeletonPanels(1);
-    return;
+  topWrap.innerHTML = adminReportMissing
+ ? '<p style="color:var(--muted)">Top studios appear after the upgrade.</p>'
+  : skeletonPanels(1);
+  return;
   }
   topWrap.innerHTML = adminTopStudios.length
-    ? adminTopStudios.map((s, i) => `<article class="admin-shop-card">
-        <div class="admin-shop-main">
-          <div class="booking-head" style="margin-bottom:2px">
-            <strong class="admin-shop-name">${i + 1}. ${esc(s.name)}</strong>
-            <span class="rating">${Number(s.rating || 0).toFixed(1)} ★</span>
-          </div>
-          <p class="booking-meta">📍 ${esc(s.area || '')} · 🎟 ${s.bookings} bookings · ✓ ${s.completed} completed · 💵 ${inr(s.revenue)} · ${(s.review_count || 0)} reviews</p>
-        </div>
-      </article>`).join('')
-    : '<p style="color:var(--muted)">No live studios yet.</p>';
+ ? adminTopStudios.map((s, i) => `<article class="admin-shop-card">
+  <div class="admin-shop-main">
+  <div class="booking-head" style="margin-bottom:2px">
+  <strong class="admin-shop-name">${i + 1}. ${esc(s.name)}</strong>
+  <span class="rating">${Number(s.rating || 0).toFixed(1)} ★</span>
+  </div>
+  <p class="booking-meta">${esc(s.area || '')} · ${s.bookings} bookings · ✓ ${s.completed} completed · ${inr(s.revenue)} · ${(s.review_count || 0)} reviews</p>
+  </div>
+  </article>`).join('')
+  : '<p style="color:var(--muted)">No live studios yet.</p>';
 }
 
 
@@ -2767,11 +2767,11 @@ function renderAdminReportTab() {
 // URL: http://www.d-project.com/
 //
 // Licensed under the MIT license:
-//  http://www.opensource.org/licenses/mit-license.php
+// http://www.opensource.org/licenses/mit-license.php
 //
 // The word 'QR Code' is registered trademark of
 // DENSO WAVE INCORPORATED
-//  http://www.denso-wave.com/qrcode/faqpatent-e.html
+// http://www.denso-wave.com/qrcode/faqpatent-e.html
 //
 //---------------------------------------------------------------------
 
@@ -2782,712 +2782,712 @@ var qrcode = function() {
   //---------------------------------------------------------------------
 
   /**
-   * qrcode
-   * @param typeNumber 1 to 40
-   * @param errorCorrectionLevel 'L','M','Q','H'
-   */
+  * qrcode
+  * @param typeNumber 1 to 40
+  * @param errorCorrectionLevel 'L','M','Q','H'
+  */
   var qrcode = function(typeNumber, errorCorrectionLevel) {
 
-    var PAD0 = 0xEC;
-    var PAD1 = 0x11;
-
-    var _typeNumber = typeNumber;
-    var _errorCorrectionLevel = QRErrorCorrectionLevel[errorCorrectionLevel];
-    var _modules = null;
-    var _moduleCount = 0;
-    var _dataCache = null;
-    var _dataList = [];
+  var PAD0 = 0xEC;
+  var PAD1 = 0x11;
+
+  var _typeNumber = typeNumber;
+  var _errorCorrectionLevel = QRErrorCorrectionLevel[errorCorrectionLevel];
+  var _modules = null;
+  var _moduleCount = 0;
+  var _dataCache = null;
+  var _dataList = [];
 
-    var _this = {};
+  var _this = {};
 
-    var makeImpl = function(test, maskPattern) {
+  var makeImpl = function(test, maskPattern) {
 
-      _moduleCount = _typeNumber * 4 + 17;
-      _modules = function(moduleCount) {
-        var modules = new Array(moduleCount);
-        for (var row = 0; row < moduleCount; row += 1) {
-          modules[row] = new Array(moduleCount);
-          for (var col = 0; col < moduleCount; col += 1) {
-            modules[row][col] = null;
-          }
-        }
-        return modules;
-      }(_moduleCount);
+  _moduleCount = _typeNumber * 4 + 17;
+  _modules = function(moduleCount) {
+  var modules = new Array(moduleCount);
+  for (var row = 0; row < moduleCount; row += 1) {
+  modules[row] = new Array(moduleCount);
+  for (var col = 0; col < moduleCount; col += 1) {
+  modules[row][col] = null;
+  }
+  }
+  return modules;
+  }(_moduleCount);
 
-      setupPositionProbePattern(0, 0);
-      setupPositionProbePattern(_moduleCount - 7, 0);
-      setupPositionProbePattern(0, _moduleCount - 7);
-      setupPositionAdjustPattern();
-      setupTimingPattern();
-      setupTypeInfo(test, maskPattern);
+  setupPositionProbePattern(0, 0);
+  setupPositionProbePattern(_moduleCount - 7, 0);
+  setupPositionProbePattern(0, _moduleCount - 7);
+  setupPositionAdjustPattern();
+  setupTimingPattern();
+  setupTypeInfo(test, maskPattern);
 
-      if (_typeNumber >= 7) {
-        setupTypeNumber(test);
-      }
+  if (_typeNumber >= 7) {
+  setupTypeNumber(test);
+  }
 
-      if (_dataCache == null) {
-        _dataCache = createData(_typeNumber, _errorCorrectionLevel, _dataList);
-      }
+  if (_dataCache == null) {
+  _dataCache = createData(_typeNumber, _errorCorrectionLevel, _dataList);
+  }
 
-      mapData(_dataCache, maskPattern);
-    };
+  mapData(_dataCache, maskPattern);
+  };
 
-    var setupPositionProbePattern = function(row, col) {
+  var setupPositionProbePattern = function(row, col) {
 
-      for (var r = -1; r <= 7; r += 1) {
+  for (var r = -1; r <= 7; r += 1) {
 
-        if (row + r <= -1 || _moduleCount <= row + r) continue;
+  if (row + r <= -1 || _moduleCount <= row + r) continue;
 
-        for (var c = -1; c <= 7; c += 1) {
+  for (var c = -1; c <= 7; c += 1) {
 
-          if (col + c <= -1 || _moduleCount <= col + c) continue;
+  if (col + c <= -1 || _moduleCount <= col + c) continue;
 
-          if ( (0 <= r && r <= 6 && (c == 0 || c == 6) )
-              || (0 <= c && c <= 6 && (r == 0 || r == 6) )
-              || (2 <= r && r <= 4 && 2 <= c && c <= 4) ) {
-            _modules[row + r][col + c] = true;
-          } else {
-            _modules[row + r][col + c] = false;
-          }
-        }
-      }
-    };
+  if ( (0 <= r && r <= 6 && (c == 0 || c == 6) )
+  || (0 <= c && c <= 6 && (r == 0 || r == 6) )
+  || (2 <= r && r <= 4 && 2 <= c && c <= 4) ) {
+  _modules[row + r][col + c] = true;
+  } else {
+  _modules[row + r][col + c] = false;
+  }
+  }
+  }
+  };
 
-    var getBestMaskPattern = function() {
+  var getBestMaskPattern = function() {
 
-      var minLostPoint = 0;
-      var pattern = 0;
+  var minLostPoint = 0;
+  var pattern = 0;
 
-      for (var i = 0; i < 8; i += 1) {
+  for (var i = 0; i < 8; i += 1) {
 
-        makeImpl(true, i);
+  makeImpl(true, i);
 
-        var lostPoint = QRUtil.getLostPoint(_this);
+  var lostPoint = QRUtil.getLostPoint(_this);
 
-        if (i == 0 || minLostPoint > lostPoint) {
-          minLostPoint = lostPoint;
-          pattern = i;
-        }
-      }
+  if (i == 0 || minLostPoint > lostPoint) {
+  minLostPoint = lostPoint;
+  pattern = i;
+  }
+  }
 
-      return pattern;
-    };
+  return pattern;
+  };
 
-    var setupTimingPattern = function() {
+  var setupTimingPattern = function() {
 
-      for (var r = 8; r < _moduleCount - 8; r += 1) {
-        if (_modules[r][6] != null) {
-          continue;
-        }
-        _modules[r][6] = (r % 2 == 0);
-      }
+  for (var r = 8; r < _moduleCount - 8; r += 1) {
+  if (_modules[r][6]!= null) {
+  continue;
+  }
+  _modules[r][6] = (r % 2 == 0);
+  }
 
-      for (var c = 8; c < _moduleCount - 8; c += 1) {
-        if (_modules[6][c] != null) {
-          continue;
-        }
-        _modules[6][c] = (c % 2 == 0);
-      }
-    };
+  for (var c = 8; c < _moduleCount - 8; c += 1) {
+  if (_modules[6][c]!= null) {
+  continue;
+  }
+  _modules[6][c] = (c % 2 == 0);
+  }
+  };
 
-    var setupPositionAdjustPattern = function() {
+  var setupPositionAdjustPattern = function() {
 
-      var pos = QRUtil.getPatternPosition(_typeNumber);
+  var pos = QRUtil.getPatternPosition(_typeNumber);
 
-      for (var i = 0; i < pos.length; i += 1) {
+  for (var i = 0; i < pos.length; i += 1) {
 
-        for (var j = 0; j < pos.length; j += 1) {
+  for (var j = 0; j < pos.length; j += 1) {
 
-          var row = pos[i];
-          var col = pos[j];
+  var row = pos[i];
+  var col = pos[j];
 
-          if (_modules[row][col] != null) {
-            continue;
-          }
+  if (_modules[row][col]!= null) {
+  continue;
+  }
 
-          for (var r = -2; r <= 2; r += 1) {
+  for (var r = -2; r <= 2; r += 1) {
 
-            for (var c = -2; c <= 2; c += 1) {
+  for (var c = -2; c <= 2; c += 1) {
 
-              if (r == -2 || r == 2 || c == -2 || c == 2
-                  || (r == 0 && c == 0) ) {
-                _modules[row + r][col + c] = true;
-              } else {
-                _modules[row + r][col + c] = false;
-              }
-            }
-          }
-        }
-      }
-    };
+  if (r == -2 || r == 2 || c == -2 || c == 2
+  || (r == 0 && c == 0) ) {
+  _modules[row + r][col + c] = true;
+  } else {
+  _modules[row + r][col + c] = false;
+  }
+  }
+  }
+  }
+  }
+  };
 
-    var setupTypeNumber = function(test) {
+  var setupTypeNumber = function(test) {
 
-      var bits = QRUtil.getBCHTypeNumber(_typeNumber);
+  var bits = QRUtil.getBCHTypeNumber(_typeNumber);
 
-      for (var i = 0; i < 18; i += 1) {
-        var mod = (!test && ( (bits >> i) & 1) == 1);
-        _modules[Math.floor(i / 3)][i % 3 + _moduleCount - 8 - 3] = mod;
-      }
+  for (var i = 0; i < 18; i += 1) {
+  var mod = (!test && ( (bits >> i) & 1) == 1);
+  _modules[Math.floor(i / 3)][i % 3 + _moduleCount - 8 - 3] = mod;
+  }
 
-      for (var i = 0; i < 18; i += 1) {
-        var mod = (!test && ( (bits >> i) & 1) == 1);
-        _modules[i % 3 + _moduleCount - 8 - 3][Math.floor(i / 3)] = mod;
-      }
-    };
+  for (var i = 0; i < 18; i += 1) {
+  var mod = (!test && ( (bits >> i) & 1) == 1);
+  _modules[i % 3 + _moduleCount - 8 - 3][Math.floor(i / 3)] = mod;
+  }
+  };
 
-    var setupTypeInfo = function(test, maskPattern) {
+  var setupTypeInfo = function(test, maskPattern) {
 
-      var data = (_errorCorrectionLevel << 3) | maskPattern;
-      var bits = QRUtil.getBCHTypeInfo(data);
+  var data = (_errorCorrectionLevel << 3) | maskPattern;
+  var bits = QRUtil.getBCHTypeInfo(data);
 
-      // vertical
-      for (var i = 0; i < 15; i += 1) {
+  // vertical
+  for (var i = 0; i < 15; i += 1) {
 
-        var mod = (!test && ( (bits >> i) & 1) == 1);
+  var mod = (!test && ( (bits >> i) & 1) == 1);
 
-        if (i < 6) {
-          _modules[i][8] = mod;
-        } else if (i < 8) {
-          _modules[i + 1][8] = mod;
-        } else {
-          _modules[_moduleCount - 15 + i][8] = mod;
-        }
-      }
+  if (i < 6) {
+  _modules[i][8] = mod;
+  } else if (i < 8) {
+  _modules[i + 1][8] = mod;
+  } else {
+  _modules[_moduleCount - 15 + i][8] = mod;
+  }
+  }
 
-      // horizontal
-      for (var i = 0; i < 15; i += 1) {
+  // horizontal
+  for (var i = 0; i < 15; i += 1) {
 
-        var mod = (!test && ( (bits >> i) & 1) == 1);
+  var mod = (!test && ( (bits >> i) & 1) == 1);
 
-        if (i < 8) {
-          _modules[8][_moduleCount - i - 1] = mod;
-        } else if (i < 9) {
-          _modules[8][15 - i - 1 + 1] = mod;
-        } else {
-          _modules[8][15 - i - 1] = mod;
-        }
-      }
+  if (i < 8) {
+  _modules[8][_moduleCount - i - 1] = mod;
+  } else if (i < 9) {
+  _modules[8][15 - i - 1 + 1] = mod;
+  } else {
+  _modules[8][15 - i - 1] = mod;
+  }
+  }
 
-      // fixed module
-      _modules[_moduleCount - 8][8] = (!test);
-    };
+  // fixed module
+  _modules[_moduleCount - 8][8] = (!test);
+  };
 
-    var mapData = function(data, maskPattern) {
+  var mapData = function(data, maskPattern) {
 
-      var inc = -1;
-      var row = _moduleCount - 1;
-      var bitIndex = 7;
-      var byteIndex = 0;
-      var maskFunc = QRUtil.getMaskFunction(maskPattern);
+  var inc = -1;
+  var row = _moduleCount - 1;
+  var bitIndex = 7;
+  var byteIndex = 0;
+  var maskFunc = QRUtil.getMaskFunction(maskPattern);
 
-      for (var col = _moduleCount - 1; col > 0; col -= 2) {
+  for (var col = _moduleCount - 1; col > 0; col -= 2) {
 
-        if (col == 6) col -= 1;
+  if (col == 6) col -= 1;
 
-        while (true) {
+  while (true) {
 
-          for (var c = 0; c < 2; c += 1) {
+  for (var c = 0; c < 2; c += 1) {
 
-            if (_modules[row][col - c] == null) {
+  if (_modules[row][col - c] == null) {
 
-              var dark = false;
+  var dark = false;
 
-              if (byteIndex < data.length) {
-                dark = ( ( (data[byteIndex] >>> bitIndex) & 1) == 1);
-              }
+  if (byteIndex < data.length) {
+  dark = ( ( (data[byteIndex] >>> bitIndex) & 1) == 1);
+  }
 
-              var mask = maskFunc(row, col - c);
+  var mask = maskFunc(row, col - c);
 
-              if (mask) {
-                dark = !dark;
-              }
+  if (mask) {
+  dark =!dark;
+  }
 
-              _modules[row][col - c] = dark;
-              bitIndex -= 1;
+  _modules[row][col - c] = dark;
+  bitIndex -= 1;
 
-              if (bitIndex == -1) {
-                byteIndex += 1;
-                bitIndex = 7;
-              }
-            }
-          }
+  if (bitIndex == -1) {
+  byteIndex += 1;
+  bitIndex = 7;
+  }
+  }
+  }
 
-          row += inc;
+  row += inc;
 
-          if (row < 0 || _moduleCount <= row) {
-            row -= inc;
-            inc = -inc;
-            break;
-          }
-        }
-      }
-    };
+  if (row < 0 || _moduleCount <= row) {
+  row -= inc;
+  inc = -inc;
+  break;
+  }
+  }
+  }
+  };
 
-    var createBytes = function(buffer, rsBlocks) {
+  var createBytes = function(buffer, rsBlocks) {
 
-      var offset = 0;
+  var offset = 0;
 
-      var maxDcCount = 0;
-      var maxEcCount = 0;
+  var maxDcCount = 0;
+  var maxEcCount = 0;
 
-      var dcdata = new Array(rsBlocks.length);
-      var ecdata = new Array(rsBlocks.length);
+  var dcdata = new Array(rsBlocks.length);
+  var ecdata = new Array(rsBlocks.length);
 
-      for (var r = 0; r < rsBlocks.length; r += 1) {
+  for (var r = 0; r < rsBlocks.length; r += 1) {
 
-        var dcCount = rsBlocks[r].dataCount;
-        var ecCount = rsBlocks[r].totalCount - dcCount;
+  var dcCount = rsBlocks[r].dataCount;
+  var ecCount = rsBlocks[r].totalCount - dcCount;
 
-        maxDcCount = Math.max(maxDcCount, dcCount);
-        maxEcCount = Math.max(maxEcCount, ecCount);
+  maxDcCount = Math.max(maxDcCount, dcCount);
+  maxEcCount = Math.max(maxEcCount, ecCount);
 
-        dcdata[r] = new Array(dcCount);
+  dcdata[r] = new Array(dcCount);
 
-        for (var i = 0; i < dcdata[r].length; i += 1) {
-          dcdata[r][i] = 0xff & buffer.getBuffer()[i + offset];
-        }
-        offset += dcCount;
+  for (var i = 0; i < dcdata[r].length; i += 1) {
+  dcdata[r][i] = 0xff & buffer.getBuffer()[i + offset];
+  }
+  offset += dcCount;
 
-        var rsPoly = QRUtil.getErrorCorrectPolynomial(ecCount);
-        var rawPoly = qrPolynomial(dcdata[r], rsPoly.getLength() - 1);
+  var rsPoly = QRUtil.getErrorCorrectPolynomial(ecCount);
+  var rawPoly = qrPolynomial(dcdata[r], rsPoly.getLength() - 1);
 
-        var modPoly = rawPoly.mod(rsPoly);
-        ecdata[r] = new Array(rsPoly.getLength() - 1);
-        for (var i = 0; i < ecdata[r].length; i += 1) {
-          var modIndex = i + modPoly.getLength() - ecdata[r].length;
-          ecdata[r][i] = (modIndex >= 0)? modPoly.getAt(modIndex) : 0;
-        }
-      }
+  var modPoly = rawPoly.mod(rsPoly);
+  ecdata[r] = new Array(rsPoly.getLength() - 1);
+  for (var i = 0; i < ecdata[r].length; i += 1) {
+  var modIndex = i + modPoly.getLength() - ecdata[r].length;
+  ecdata[r][i] = (modIndex >= 0)? modPoly.getAt(modIndex) : 0;
+  }
+  }
 
-      var totalCodeCount = 0;
-      for (var i = 0; i < rsBlocks.length; i += 1) {
-        totalCodeCount += rsBlocks[i].totalCount;
-      }
+  var totalCodeCount = 0;
+  for (var i = 0; i < rsBlocks.length; i += 1) {
+  totalCodeCount += rsBlocks[i].totalCount;
+  }
 
-      var data = new Array(totalCodeCount);
-      var index = 0;
+  var data = new Array(totalCodeCount);
+  var index = 0;
 
-      for (var i = 0; i < maxDcCount; i += 1) {
-        for (var r = 0; r < rsBlocks.length; r += 1) {
-          if (i < dcdata[r].length) {
-            data[index] = dcdata[r][i];
-            index += 1;
-          }
-        }
-      }
-
-      for (var i = 0; i < maxEcCount; i += 1) {
-        for (var r = 0; r < rsBlocks.length; r += 1) {
-          if (i < ecdata[r].length) {
-            data[index] = ecdata[r][i];
-            index += 1;
-          }
-        }
-      }
-
-      return data;
-    };
-
-    var createData = function(typeNumber, errorCorrectionLevel, dataList) {
-
-      var rsBlocks = QRRSBlock.getRSBlocks(typeNumber, errorCorrectionLevel);
-
-      var buffer = qrBitBuffer();
-
-      for (var i = 0; i < dataList.length; i += 1) {
-        var data = dataList[i];
-        buffer.put(data.getMode(), 4);
-        buffer.put(data.getLength(), QRUtil.getLengthInBits(data.getMode(), typeNumber) );
-        data.write(buffer);
-      }
-
-      // calc num max data.
-      var totalDataCount = 0;
-      for (var i = 0; i < rsBlocks.length; i += 1) {
-        totalDataCount += rsBlocks[i].dataCount;
-      }
-
-      if (buffer.getLengthInBits() > totalDataCount * 8) {
-        throw 'code length overflow. ('
-          + buffer.getLengthInBits()
-          + '>'
-          + totalDataCount * 8
-          + ')';
-      }
-
-      // end code
-      if (buffer.getLengthInBits() + 4 <= totalDataCount * 8) {
-        buffer.put(0, 4);
-      }
+  for (var i = 0; i < maxDcCount; i += 1) {
+  for (var r = 0; r < rsBlocks.length; r += 1) {
+  if (i < dcdata[r].length) {
+  data[index] = dcdata[r][i];
+  index += 1;
+  }
+  }
+  }
+
+  for (var i = 0; i < maxEcCount; i += 1) {
+  for (var r = 0; r < rsBlocks.length; r += 1) {
+  if (i < ecdata[r].length) {
+  data[index] = ecdata[r][i];
+  index += 1;
+  }
+  }
+  }
+
+  return data;
+  };
+
+  var createData = function(typeNumber, errorCorrectionLevel, dataList) {
+
+  var rsBlocks = QRRSBlock.getRSBlocks(typeNumber, errorCorrectionLevel);
+
+  var buffer = qrBitBuffer();
+
+  for (var i = 0; i < dataList.length; i += 1) {
+  var data = dataList[i];
+  buffer.put(data.getMode(), 4);
+  buffer.put(data.getLength(), QRUtil.getLengthInBits(data.getMode(), typeNumber) );
+  data.write(buffer);
+  }
+
+  // calc num max data.
+  var totalDataCount = 0;
+  for (var i = 0; i < rsBlocks.length; i += 1) {
+  totalDataCount += rsBlocks[i].dataCount;
+  }
+
+  if (buffer.getLengthInBits() > totalDataCount * 8) {
+  throw 'code length overflow. ('
+  + buffer.getLengthInBits()
+  + '>'
+  + totalDataCount * 8
+  + ')';
+  }
+
+  // end code
+  if (buffer.getLengthInBits() + 4 <= totalDataCount * 8) {
+  buffer.put(0, 4);
+  }
 
-      // padding
-      while (buffer.getLengthInBits() % 8 != 0) {
-        buffer.putBit(false);
-      }
-
-      // padding
-      while (true) {
+  // padding
+  while (buffer.getLengthInBits() % 8!= 0) {
+  buffer.putBit(false);
+  }
+
+  // padding
+  while (true) {
 
-        if (buffer.getLengthInBits() >= totalDataCount * 8) {
-          break;
-        }
-        buffer.put(PAD0, 8);
-
-        if (buffer.getLengthInBits() >= totalDataCount * 8) {
-          break;
-        }
-        buffer.put(PAD1, 8);
-      }
-
-      return createBytes(buffer, rsBlocks);
-    };
-
-    _this.addData = function(data, mode) {
-
-      mode = mode || 'Byte';
-
-      var newData = null;
-
-      switch(mode) {
-      case 'Numeric' :
-        newData = qrNumber(data);
-        break;
-      case 'Alphanumeric' :
-        newData = qrAlphaNum(data);
-        break;
-      case 'Byte' :
-        newData = qr8BitByte(data);
-        break;
-      case 'Kanji' :
-        newData = qrKanji(data);
-        break;
-      default :
-        throw 'mode:' + mode;
-      }
-
-      _dataList.push(newData);
-      _dataCache = null;
-    };
-
-    _this.isDark = function(row, col) {
-      if (row < 0 || _moduleCount <= row || col < 0 || _moduleCount <= col) {
-        throw row + ',' + col;
-      }
-      return _modules[row][col];
-    };
-
-    _this.getModuleCount = function() {
-      return _moduleCount;
-    };
-
-    _this.make = function() {
-      if (_typeNumber < 1) {
-        var typeNumber = 1;
-
-        for (; typeNumber < 40; typeNumber++) {
-          var rsBlocks = QRRSBlock.getRSBlocks(typeNumber, _errorCorrectionLevel);
-          var buffer = qrBitBuffer();
-
-          for (var i = 0; i < _dataList.length; i++) {
-            var data = _dataList[i];
-            buffer.put(data.getMode(), 4);
-            buffer.put(data.getLength(), QRUtil.getLengthInBits(data.getMode(), typeNumber) );
-            data.write(buffer);
-          }
-
-          var totalDataCount = 0;
-          for (var i = 0; i < rsBlocks.length; i++) {
-            totalDataCount += rsBlocks[i].dataCount;
-          }
-
-          if (buffer.getLengthInBits() <= totalDataCount * 8) {
-            break;
-          }
-        }
-
-        _typeNumber = typeNumber;
-      }
-
-      makeImpl(false, getBestMaskPattern() );
-    };
-
-    _this.createTableTag = function(cellSize, margin) {
-
-      cellSize = cellSize || 2;
-      margin = (typeof margin == 'undefined')? cellSize * 4 : margin;
-
-      var qrHtml = '';
-
-      qrHtml += '<table style="';
-      qrHtml += ' border-width: 0px; border-style: none;';
-      qrHtml += ' border-collapse: collapse;';
-      qrHtml += ' padding: 0px; margin: ' + margin + 'px;';
-      qrHtml += '">';
-      qrHtml += '<tbody>';
-
-      for (var r = 0; r < _this.getModuleCount(); r += 1) {
-
-        qrHtml += '<tr>';
-
-        for (var c = 0; c < _this.getModuleCount(); c += 1) {
-          qrHtml += '<td style="';
-          qrHtml += ' border-width: 0px; border-style: none;';
-          qrHtml += ' border-collapse: collapse;';
-          qrHtml += ' padding: 0px; margin: 0px;';
-          qrHtml += ' width: ' + cellSize + 'px;';
-          qrHtml += ' height: ' + cellSize + 'px;';
-          qrHtml += ' background-color: ';
-          qrHtml += _this.isDark(r, c)? '#000000' : '#ffffff';
-          qrHtml += ';';
-          qrHtml += '"/>';
-        }
-
-        qrHtml += '</tr>';
-      }
-
-      qrHtml += '</tbody>';
-      qrHtml += '</table>';
-
-      return qrHtml;
-    };
-
-    _this.createSvgTag = function(cellSize, margin, alt, title) {
-
-      var opts = {};
-      if (typeof arguments[0] == 'object') {
-        // Called by options.
-        opts = arguments[0];
-        // overwrite cellSize and margin.
-        cellSize = opts.cellSize;
-        margin = opts.margin;
-        alt = opts.alt;
-        title = opts.title;
-      }
-
-      cellSize = cellSize || 2;
-      margin = (typeof margin == 'undefined')? cellSize * 4 : margin;
-
-      // Compose alt property surrogate
-      alt = (typeof alt === 'string') ? {text: alt} : alt || {};
-      alt.text = alt.text || null;
-      alt.id = (alt.text) ? alt.id || 'qrcode-description' : null;
-
-      // Compose title property surrogate
-      title = (typeof title === 'string') ? {text: title} : title || {};
-      title.text = title.text || null;
-      title.id = (title.text) ? title.id || 'qrcode-title' : null;
-
-      var size = _this.getModuleCount() * cellSize + margin * 2;
-      var c, mc, r, mr, qrSvg='', rect;
-
-      rect = 'l' + cellSize + ',0 0,' + cellSize +
-        ' -' + cellSize + ',0 0,-' + cellSize + 'z ';
-
-      qrSvg += '<svg version="1.1" xmlns="http://www.w3.org/2000/svg"';
-      qrSvg += !opts.scalable ? ' width="' + size + 'px" height="' + size + 'px"' : '';
-      qrSvg += ' viewBox="0 0 ' + size + ' ' + size + '" ';
-      qrSvg += ' preserveAspectRatio="xMinYMin meet"';
-      qrSvg += (title.text || alt.text) ? ' role="img" aria-labelledby="' +
-          escapeXml([title.id, alt.id].join(' ').trim() ) + '"' : '';
-      qrSvg += '>';
-      qrSvg += (title.text) ? '<title id="' + escapeXml(title.id) + '">' +
-          escapeXml(title.text) + '</title>' : '';
-      qrSvg += (alt.text) ? '<description id="' + escapeXml(alt.id) + '">' +
-          escapeXml(alt.text) + '</description>' : '';
-      qrSvg += '<rect width="100%" height="100%" fill="white" cx="0" cy="0"/>';
-      qrSvg += '<path d="';
-
-      for (r = 0; r < _this.getModuleCount(); r += 1) {
-        mr = r * cellSize + margin;
-        for (c = 0; c < _this.getModuleCount(); c += 1) {
-          if (_this.isDark(r, c) ) {
-            mc = c*cellSize+margin;
-            qrSvg += 'M' + mc + ',' + mr + rect;
-          }
-        }
-      }
-
-      qrSvg += '" stroke="transparent" fill="black"/>';
-      qrSvg += '</svg>';
-
-      return qrSvg;
-    };
-
-    _this.createDataURL = function(cellSize, margin) {
-
-      cellSize = cellSize || 2;
-      margin = (typeof margin == 'undefined')? cellSize * 4 : margin;
-
-      var size = _this.getModuleCount() * cellSize + margin * 2;
-      var min = margin;
-      var max = size - margin;
-
-      return createDataURL(size, size, function(x, y) {
-        if (min <= x && x < max && min <= y && y < max) {
-          var c = Math.floor( (x - min) / cellSize);
-          var r = Math.floor( (y - min) / cellSize);
-          return _this.isDark(r, c)? 0 : 1;
-        } else {
-          return 1;
-        }
-      } );
-    };
-
-    _this.createImgTag = function(cellSize, margin, alt) {
-
-      cellSize = cellSize || 2;
-      margin = (typeof margin == 'undefined')? cellSize * 4 : margin;
-
-      var size = _this.getModuleCount() * cellSize + margin * 2;
-
-      var img = '';
-      img += '<img';
-      img += '\u0020src="';
-      img += _this.createDataURL(cellSize, margin);
-      img += '"';
-      img += '\u0020width="';
-      img += size;
-      img += '"';
-      img += '\u0020height="';
-      img += size;
-      img += '"';
-      if (alt) {
-        img += '\u0020alt="';
-        img += escapeXml(alt);
-        img += '"';
-      }
-      img += '/>';
-
-      return img;
-    };
-
-    var escapeXml = function(s) {
-      var escaped = '';
-      for (var i = 0; i < s.length; i += 1) {
-        var c = s.charAt(i);
-        switch(c) {
-        case '<': escaped += '&lt;'; break;
-        case '>': escaped += '&gt;'; break;
-        case '&': escaped += '&amp;'; break;
-        case '"': escaped += '&quot;'; break;
-        default : escaped += c; break;
-        }
-      }
-      return escaped;
-    };
-
-    var _createHalfASCII = function(margin) {
-      var cellSize = 1;
-      margin = (typeof margin == 'undefined')? cellSize * 2 : margin;
-
-      var size = _this.getModuleCount() * cellSize + margin * 2;
-      var min = margin;
-      var max = size - margin;
-
-      var y, x, r1, r2, p;
-
-      var blocks = {
-        '██': '█',
-        '█ ': '▀',
-        ' █': '▄',
-        '  ': ' '
-      };
-
-      var blocksLastLineNoMargin = {
-        '██': '▀',
-        '█ ': '▀',
-        ' █': ' ',
-        '  ': ' '
-      };
-
-      var ascii = '';
-      for (y = 0; y < size; y += 2) {
-        r1 = Math.floor((y - min) / cellSize);
-        r2 = Math.floor((y + 1 - min) / cellSize);
-        for (x = 0; x < size; x += 1) {
-          p = '█';
-
-          if (min <= x && x < max && min <= y && y < max && _this.isDark(r1, Math.floor((x - min) / cellSize))) {
-            p = ' ';
-          }
-
-          if (min <= x && x < max && min <= y+1 && y+1 < max && _this.isDark(r2, Math.floor((x - min) / cellSize))) {
-            p += ' ';
-          }
-          else {
-            p += '█';
-          }
-
-          // Output 2 characters per pixel, to create full square. 1 character per pixels gives only half width of square.
-          ascii += (margin < 1 && y+1 >= max) ? blocksLastLineNoMargin[p] : blocks[p];
-        }
-
-        ascii += '\n';
-      }
-
-      if (size % 2 && margin > 0) {
-        return ascii.substring(0, ascii.length - size - 1) + Array(size+1).join('▀');
-      }
-
-      return ascii.substring(0, ascii.length-1);
-    };
-
-    _this.createASCII = function(cellSize, margin) {
-      cellSize = cellSize || 1;
-
-      if (cellSize < 2) {
-        return _createHalfASCII(margin);
-      }
-
-      cellSize -= 1;
-      margin = (typeof margin == 'undefined')? cellSize * 2 : margin;
-
-      var size = _this.getModuleCount() * cellSize + margin * 2;
-      var min = margin;
-      var max = size - margin;
-
-      var y, x, r, p;
-
-      var white = Array(cellSize+1).join('██');
-      var black = Array(cellSize+1).join('  ');
-
-      var ascii = '';
-      var line = '';
-      for (y = 0; y < size; y += 1) {
-        r = Math.floor( (y - min) / cellSize);
-        line = '';
-        for (x = 0; x < size; x += 1) {
-          p = 1;
-
-          if (min <= x && x < max && min <= y && y < max && _this.isDark(r, Math.floor((x - min) / cellSize))) {
-            p = 0;
-          }
-
-          // Output 2 characters per pixel, to create full square. 1 character per pixels gives only half width of square.
-          line += p ? white : black;
-        }
-
-        for (r = 0; r < cellSize; r += 1) {
-          ascii += line + '\n';
-        }
-      }
-
-      return ascii.substring(0, ascii.length-1);
-    };
-
-    _this.renderTo2dContext = function(context, cellSize) {
-      cellSize = cellSize || 2;
-      var length = _this.getModuleCount();
-      for (var row = 0; row < length; row++) {
-        for (var col = 0; col < length; col++) {
-          context.fillStyle = _this.isDark(row, col) ? 'black' : 'white';
-          context.fillRect(col * cellSize, row * cellSize, cellSize, cellSize);
-        }
-      }
-    }
-
-    return _this;
+  if (buffer.getLengthInBits() >= totalDataCount * 8) {
+  break;
+  }
+  buffer.put(PAD0, 8);
+
+  if (buffer.getLengthInBits() >= totalDataCount * 8) {
+  break;
+  }
+  buffer.put(PAD1, 8);
+  }
+
+  return createBytes(buffer, rsBlocks);
+  };
+
+  _this.addData = function(data, mode) {
+
+  mode = mode || 'Byte';
+
+  var newData = null;
+
+  switch(mode) {
+  case 'Numeric' :
+  newData = qrNumber(data);
+  break;
+  case 'Alphanumeric' :
+  newData = qrAlphaNum(data);
+  break;
+  case 'Byte' :
+  newData = qr8BitByte(data);
+  break;
+  case 'Kanji' :
+  newData = qrKanji(data);
+  break;
+  default :
+  throw 'mode:' + mode;
+  }
+
+  _dataList.push(newData);
+  _dataCache = null;
+  };
+
+  _this.isDark = function(row, col) {
+  if (row < 0 || _moduleCount <= row || col < 0 || _moduleCount <= col) {
+  throw row + ',' + col;
+  }
+  return _modules[row][col];
+  };
+
+  _this.getModuleCount = function() {
+  return _moduleCount;
+  };
+
+  _this.make = function() {
+  if (_typeNumber < 1) {
+  var typeNumber = 1;
+
+  for (; typeNumber < 40; typeNumber++) {
+  var rsBlocks = QRRSBlock.getRSBlocks(typeNumber, _errorCorrectionLevel);
+  var buffer = qrBitBuffer();
+
+  for (var i = 0; i < _dataList.length; i++) {
+  var data = _dataList[i];
+  buffer.put(data.getMode(), 4);
+  buffer.put(data.getLength(), QRUtil.getLengthInBits(data.getMode(), typeNumber) );
+  data.write(buffer);
+  }
+
+  var totalDataCount = 0;
+  for (var i = 0; i < rsBlocks.length; i++) {
+  totalDataCount += rsBlocks[i].dataCount;
+  }
+
+  if (buffer.getLengthInBits() <= totalDataCount * 8) {
+  break;
+  }
+  }
+
+  _typeNumber = typeNumber;
+  }
+
+  makeImpl(false, getBestMaskPattern() );
+  };
+
+  _this.createTableTag = function(cellSize, margin) {
+
+  cellSize = cellSize || 2;
+  margin = (typeof margin == 'undefined')? cellSize * 4 : margin;
+
+  var qrHtml = '';
+
+  qrHtml += '<table style="';
+  qrHtml += ' border-width: 0px; border-style: none;';
+  qrHtml += ' border-collapse: collapse;';
+  qrHtml += ' padding: 0px; margin: ' + margin + 'px;';
+  qrHtml += '">';
+  qrHtml += '<tbody>';
+
+  for (var r = 0; r < _this.getModuleCount(); r += 1) {
+
+  qrHtml += '<tr>';
+
+  for (var c = 0; c < _this.getModuleCount(); c += 1) {
+  qrHtml += '<td style="';
+  qrHtml += ' border-width: 0px; border-style: none;';
+  qrHtml += ' border-collapse: collapse;';
+  qrHtml += ' padding: 0px; margin: 0px;';
+  qrHtml += ' width: ' + cellSize + 'px;';
+  qrHtml += ' height: ' + cellSize + 'px;';
+  qrHtml += ' background-color: ';
+  qrHtml += _this.isDark(r, c)? '#000000' : '#ffffff';
+  qrHtml += ';';
+  qrHtml += '"/>';
+  }
+
+  qrHtml += '</tr>';
+  }
+
+  qrHtml += '</tbody>';
+  qrHtml += '</table>';
+
+  return qrHtml;
+  };
+
+  _this.createSvgTag = function(cellSize, margin, alt, title) {
+
+  var opts = {};
+  if (typeof arguments[0] == 'object') {
+  // Called by options.
+  opts = arguments[0];
+  // overwrite cellSize and margin.
+  cellSize = opts.cellSize;
+  margin = opts.margin;
+  alt = opts.alt;
+  title = opts.title;
+  }
+
+  cellSize = cellSize || 2;
+  margin = (typeof margin == 'undefined')? cellSize * 4 : margin;
+
+  // Compose alt property surrogate
+  alt = (typeof alt === 'string')? {text: alt} : alt || {};
+  alt.text = alt.text || null;
+  alt.id = (alt.text)? alt.id || 'qrcode-description' : null;
+
+  // Compose title property surrogate
+  title = (typeof title === 'string')? {text: title} : title || {};
+  title.text = title.text || null;
+  title.id = (title.text)? title.id || 'qrcode-title' : null;
+
+  var size = _this.getModuleCount() * cellSize + margin * 2;
+  var c, mc, r, mr, qrSvg='', rect;
+
+  rect = 'l' + cellSize + ',0 0,' + cellSize +
+  ' -' + cellSize + ',0 0,-' + cellSize + 'z ';
+
+  qrSvg += '<svg version="1.1" xmlns="http://www.w3.org/2000/svg"';
+  qrSvg +=!opts.scalable? ' width="' + size + 'px" height="' + size + 'px"' : '';
+  qrSvg += ' viewBox="0 0 ' + size + ' ' + size + '" ';
+  qrSvg += ' preserveAspectRatio="xMinYMin meet"';
+  qrSvg += (title.text || alt.text)? ' role="img" aria-labelledby="' +
+  escapeXml([title.id, alt.id].join(' ').trim() ) + '"' : '';
+  qrSvg += '>';
+  qrSvg += (title.text)? '<title id="' + escapeXml(title.id) + '">' +
+  escapeXml(title.text) + '</title>' : '';
+  qrSvg += (alt.text)? '<description id="' + escapeXml(alt.id) + '">' +
+  escapeXml(alt.text) + '</description>' : '';
+  qrSvg += '<rect width="100%" height="100%" fill="white" cx="0" cy="0"/>';
+  qrSvg += '<path d="';
+
+  for (r = 0; r < _this.getModuleCount(); r += 1) {
+  mr = r * cellSize + margin;
+  for (c = 0; c < _this.getModuleCount(); c += 1) {
+  if (_this.isDark(r, c) ) {
+  mc = c*cellSize+margin;
+  qrSvg += 'M' + mc + ',' + mr + rect;
+  }
+  }
+  }
+
+  qrSvg += '" stroke="transparent" fill="black"/>';
+  qrSvg += '</svg>';
+
+  return qrSvg;
+  };
+
+  _this.createDataURL = function(cellSize, margin) {
+
+  cellSize = cellSize || 2;
+  margin = (typeof margin == 'undefined')? cellSize * 4 : margin;
+
+  var size = _this.getModuleCount() * cellSize + margin * 2;
+  var min = margin;
+  var max = size - margin;
+
+  return createDataURL(size, size, function(x, y) {
+  if (min <= x && x < max && min <= y && y < max) {
+  var c = Math.floor( (x - min) / cellSize);
+  var r = Math.floor( (y - min) / cellSize);
+  return _this.isDark(r, c)? 0 : 1;
+  } else {
+  return 1;
+  }
+  } );
+  };
+
+  _this.createImgTag = function(cellSize, margin, alt) {
+
+  cellSize = cellSize || 2;
+  margin = (typeof margin == 'undefined')? cellSize * 4 : margin;
+
+  var size = _this.getModuleCount() * cellSize + margin * 2;
+
+  var img = '';
+  img += '<img';
+  img += '\u0020src="';
+  img += _this.createDataURL(cellSize, margin);
+  img += '"';
+  img += '\u0020width="';
+  img += size;
+  img += '"';
+  img += '\u0020height="';
+  img += size;
+  img += '"';
+  if (alt) {
+  img += '\u0020alt="';
+  img += escapeXml(alt);
+  img += '"';
+  }
+  img += '/>';
+
+  return img;
+  };
+
+  var escapeXml = function(s) {
+  var escaped = '';
+  for (var i = 0; i < s.length; i += 1) {
+  var c = s.charAt(i);
+  switch(c) {
+  case '<': escaped += '&lt;'; break;
+  case '>': escaped += '&gt;'; break;
+  case '&': escaped += '&amp;'; break;
+  case '"': escaped += '&quot;'; break;
+  default : escaped += c; break;
+  }
+  }
+  return escaped;
+  };
+
+  var _createHalfASCII = function(margin) {
+  var cellSize = 1;
+  margin = (typeof margin == 'undefined')? cellSize * 2 : margin;
+
+  var size = _this.getModuleCount() * cellSize + margin * 2;
+  var min = margin;
+  var max = size - margin;
+
+  var y, x, r1, r2, p;
+
+  var blocks = {
+  '██': '█',
+  '█ ': '▀',
+  ' █': '▄',
+  ' ': ' '
+  };
+
+  var blocksLastLineNoMargin = {
+  '██': '▀',
+  '█ ': '▀',
+  ' █': ' ',
+  ' ': ' '
+  };
+
+  var ascii = '';
+  for (y = 0; y < size; y += 2) {
+  r1 = Math.floor((y - min) / cellSize);
+  r2 = Math.floor((y + 1 - min) / cellSize);
+  for (x = 0; x < size; x += 1) {
+  p = '█';
+
+  if (min <= x && x < max && min <= y && y < max && _this.isDark(r1, Math.floor((x - min) / cellSize))) {
+  p = ' ';
+  }
+
+  if (min <= x && x < max && min <= y+1 && y+1 < max && _this.isDark(r2, Math.floor((x - min) / cellSize))) {
+  p += ' ';
+  }
+  else {
+  p += '█';
+  }
+
+  // Output 2 characters per pixel, to create full square. 1 character per pixels gives only half width of square.
+  ascii += (margin < 1 && y+1 >= max)? blocksLastLineNoMargin[p] : blocks[p];
+  }
+
+  ascii += '\n';
+  }
+
+  if (size % 2 && margin > 0) {
+  return ascii.substring(0, ascii.length - size - 1) + Array(size+1).join('▀');
+  }
+
+  return ascii.substring(0, ascii.length-1);
+  };
+
+  _this.createASCII = function(cellSize, margin) {
+  cellSize = cellSize || 1;
+
+  if (cellSize < 2) {
+  return _createHalfASCII(margin);
+  }
+
+  cellSize -= 1;
+  margin = (typeof margin == 'undefined')? cellSize * 2 : margin;
+
+  var size = _this.getModuleCount() * cellSize + margin * 2;
+  var min = margin;
+  var max = size - margin;
+
+  var y, x, r, p;
+
+  var white = Array(cellSize+1).join('██');
+  var black = Array(cellSize+1).join(' ');
+
+  var ascii = '';
+  var line = '';
+  for (y = 0; y < size; y += 1) {
+  r = Math.floor( (y - min) / cellSize);
+  line = '';
+  for (x = 0; x < size; x += 1) {
+  p = 1;
+
+  if (min <= x && x < max && min <= y && y < max && _this.isDark(r, Math.floor((x - min) / cellSize))) {
+  p = 0;
+  }
+
+  // Output 2 characters per pixel, to create full square. 1 character per pixels gives only half width of square.
+  line += p? white : black;
+  }
+
+  for (r = 0; r < cellSize; r += 1) {
+  ascii += line + '\n';
+  }
+  }
+
+  return ascii.substring(0, ascii.length-1);
+  };
+
+  _this.renderTo2dContext = function(context, cellSize) {
+  cellSize = cellSize || 2;
+  var length = _this.getModuleCount();
+  for (var row = 0; row < length; row++) {
+  for (var col = 0; col < length; col++) {
+  context.fillStyle = _this.isDark(row, col)? 'black' : 'white';
+  context.fillRect(col * cellSize, row * cellSize, cellSize, cellSize);
+  }
+  }
+  }
+
+  return _this;
   };
 
   //---------------------------------------------------------------------
@@ -3495,14 +3495,14 @@ var qrcode = function() {
   //---------------------------------------------------------------------
 
   qrcode.stringToBytesFuncs = {
-    'default' : function(s) {
-      var bytes = [];
-      for (var i = 0; i < s.length; i += 1) {
-        var c = s.charCodeAt(i);
-        bytes.push(c & 0xff);
-      }
-      return bytes;
-    }
+  'default' : function(s) {
+  var bytes = [];
+  for (var i = 0; i < s.length; i += 1) {
+  var c = s.charCodeAt(i);
+  bytes.push(c & 0xff);
+  }
+  return bytes;
+  }
   };
 
   qrcode.stringToBytes = qrcode.stringToBytesFuncs['default'];
@@ -3512,69 +3512,69 @@ var qrcode = function() {
   //---------------------------------------------------------------------
 
   /**
-   * @param unicodeData base64 string of byte array.
-   * [16bit Unicode],[16bit Bytes], ...
-   * @param numChars
-   */
+  * @param unicodeData base64 string of byte array.
+  * [16bit Unicode],[16bit Bytes],...
+  * @param numChars
+  */
   qrcode.createStringToBytes = function(unicodeData, numChars) {
 
-    // create conversion map.
+  // create conversion map.
 
-    var unicodeMap = function() {
+  var unicodeMap = function() {
 
-      var bin = base64DecodeInputStream(unicodeData);
-      var read = function() {
-        var b = bin.read();
-        if (b == -1) throw 'eof';
-        return b;
-      };
+  var bin = base64DecodeInputStream(unicodeData);
+  var read = function() {
+  var b = bin.read();
+  if (b == -1) throw 'eof';
+  return b;
+  };
 
-      var count = 0;
-      var unicodeMap = {};
-      while (true) {
-        var b0 = bin.read();
-        if (b0 == -1) break;
-        var b1 = read();
-        var b2 = read();
-        var b3 = read();
-        var k = String.fromCharCode( (b0 << 8) | b1);
-        var v = (b2 << 8) | b3;
-        unicodeMap[k] = v;
-        count += 1;
-      }
-      if (count != numChars) {
-        throw count + ' != ' + numChars;
-      }
+  var count = 0;
+  var unicodeMap = {};
+  while (true) {
+  var b0 = bin.read();
+  if (b0 == -1) break;
+  var b1 = read();
+  var b2 = read();
+  var b3 = read();
+  var k = String.fromCharCode( (b0 << 8) | b1);
+  var v = (b2 << 8) | b3;
+  unicodeMap[k] = v;
+  count += 1;
+  }
+  if (count!= numChars) {
+  throw count + '!= ' + numChars;
+  }
 
-      return unicodeMap;
-    }();
+  return unicodeMap;
+  }();
 
-    var unknownChar = '?'.charCodeAt(0);
+  var unknownChar = '?'.charCodeAt(0);
 
-    return function(s) {
-      var bytes = [];
-      for (var i = 0; i < s.length; i += 1) {
-        var c = s.charCodeAt(i);
-        if (c < 128) {
-          bytes.push(c);
-        } else {
-          var b = unicodeMap[s.charAt(i)];
-          if (typeof b == 'number') {
-            if ( (b & 0xff) == b) {
-              // 1byte
-              bytes.push(b);
-            } else {
-              // 2bytes
-              bytes.push(b >>> 8);
-              bytes.push(b & 0xff);
-            }
-          } else {
-            bytes.push(unknownChar);
-          }
-        }
-      }
-      return bytes;
-    };
+  return function(s) {
+  var bytes = [];
+  for (var i = 0; i < s.length; i += 1) {
+  var c = s.charCodeAt(i);
+  if (c < 128) {
+  bytes.push(c);
+  } else {
+  var b = unicodeMap[s.charAt(i)];
+  if (typeof b == 'number') {
+  if ( (b & 0xff) == b) {
+  // 1byte
+  bytes.push(b);
+  } else {
+  // 2bytes
+  bytes.push(b >>> 8);
+  bytes.push(b & 0xff);
+  }
+  } else {
+  bytes.push(unknownChar);
+  }
+  }
+  }
+  return bytes;
+  };
   };
 
   //---------------------------------------------------------------------
@@ -3582,10 +3582,10 @@ var qrcode = function() {
   //---------------------------------------------------------------------
 
   var QRMode = {
-    MODE_NUMBER :    1 << 0,
-    MODE_ALPHA_NUM : 1 << 1,
-    MODE_8BIT_BYTE : 1 << 2,
-    MODE_KANJI :     1 << 3
+  MODE_NUMBER : 1 << 0,
+  MODE_ALPHA_NUM : 1 << 1,
+  MODE_8BIT_BYTE : 1 << 2,
+  MODE_KANJI : 1 << 3
   };
 
   //---------------------------------------------------------------------
@@ -3593,10 +3593,10 @@ var qrcode = function() {
   //---------------------------------------------------------------------
 
   var QRErrorCorrectionLevel = {
-    L : 1,
-    M : 0,
-    Q : 3,
-    H : 2
+  L : 1,
+  M : 0,
+  Q : 3,
+  H : 2
   };
 
   //---------------------------------------------------------------------
@@ -3604,14 +3604,14 @@ var qrcode = function() {
   //---------------------------------------------------------------------
 
   var QRMaskPattern = {
-    PATTERN000 : 0,
-    PATTERN001 : 1,
-    PATTERN010 : 2,
-    PATTERN011 : 3,
-    PATTERN100 : 4,
-    PATTERN101 : 5,
-    PATTERN110 : 6,
-    PATTERN111 : 7
+  PATTERN000 : 0,
+  PATTERN001 : 1,
+  PATTERN010 : 2,
+  PATTERN011 : 3,
+  PATTERN100 : 4,
+  PATTERN101 : 5,
+  PATTERN110 : 6,
+  PATTERN111 : 7
   };
 
   //---------------------------------------------------------------------
@@ -3620,269 +3620,269 @@ var qrcode = function() {
 
   var QRUtil = function() {
 
-    var PATTERN_POSITION_TABLE = [
-      [],
-      [6, 18],
-      [6, 22],
-      [6, 26],
-      [6, 30],
-      [6, 34],
-      [6, 22, 38],
-      [6, 24, 42],
-      [6, 26, 46],
-      [6, 28, 50],
-      [6, 30, 54],
-      [6, 32, 58],
-      [6, 34, 62],
-      [6, 26, 46, 66],
-      [6, 26, 48, 70],
-      [6, 26, 50, 74],
-      [6, 30, 54, 78],
-      [6, 30, 56, 82],
-      [6, 30, 58, 86],
-      [6, 34, 62, 90],
-      [6, 28, 50, 72, 94],
-      [6, 26, 50, 74, 98],
-      [6, 30, 54, 78, 102],
-      [6, 28, 54, 80, 106],
-      [6, 32, 58, 84, 110],
-      [6, 30, 58, 86, 114],
-      [6, 34, 62, 90, 118],
-      [6, 26, 50, 74, 98, 122],
-      [6, 30, 54, 78, 102, 126],
-      [6, 26, 52, 78, 104, 130],
-      [6, 30, 56, 82, 108, 134],
-      [6, 34, 60, 86, 112, 138],
-      [6, 30, 58, 86, 114, 142],
-      [6, 34, 62, 90, 118, 146],
-      [6, 30, 54, 78, 102, 126, 150],
-      [6, 24, 50, 76, 102, 128, 154],
-      [6, 28, 54, 80, 106, 132, 158],
-      [6, 32, 58, 84, 110, 136, 162],
-      [6, 26, 54, 82, 110, 138, 166],
-      [6, 30, 58, 86, 114, 142, 170]
-    ];
-    var G15 = (1 << 10) | (1 << 8) | (1 << 5) | (1 << 4) | (1 << 2) | (1 << 1) | (1 << 0);
-    var G18 = (1 << 12) | (1 << 11) | (1 << 10) | (1 << 9) | (1 << 8) | (1 << 5) | (1 << 2) | (1 << 0);
-    var G15_MASK = (1 << 14) | (1 << 12) | (1 << 10) | (1 << 4) | (1 << 1);
+  var PATTERN_POSITION_TABLE = [
+  [],
+  [6, 18],
+  [6, 22],
+  [6, 26],
+  [6, 30],
+  [6, 34],
+  [6, 22, 38],
+  [6, 24, 42],
+  [6, 26, 46],
+  [6, 28, 50],
+  [6, 30, 54],
+  [6, 32, 58],
+  [6, 34, 62],
+  [6, 26, 46, 66],
+  [6, 26, 48, 70],
+  [6, 26, 50, 74],
+  [6, 30, 54, 78],
+  [6, 30, 56, 82],
+  [6, 30, 58, 86],
+  [6, 34, 62, 90],
+  [6, 28, 50, 72, 94],
+  [6, 26, 50, 74, 98],
+  [6, 30, 54, 78, 102],
+  [6, 28, 54, 80, 106],
+  [6, 32, 58, 84, 110],
+  [6, 30, 58, 86, 114],
+  [6, 34, 62, 90, 118],
+  [6, 26, 50, 74, 98, 122],
+  [6, 30, 54, 78, 102, 126],
+  [6, 26, 52, 78, 104, 130],
+  [6, 30, 56, 82, 108, 134],
+  [6, 34, 60, 86, 112, 138],
+  [6, 30, 58, 86, 114, 142],
+  [6, 34, 62, 90, 118, 146],
+  [6, 30, 54, 78, 102, 126, 150],
+  [6, 24, 50, 76, 102, 128, 154],
+  [6, 28, 54, 80, 106, 132, 158],
+  [6, 32, 58, 84, 110, 136, 162],
+  [6, 26, 54, 82, 110, 138, 166],
+  [6, 30, 58, 86, 114, 142, 170]
+  ];
+  var G15 = (1 << 10) | (1 << 8) | (1 << 5) | (1 << 4) | (1 << 2) | (1 << 1) | (1 << 0);
+  var G18 = (1 << 12) | (1 << 11) | (1 << 10) | (1 << 9) | (1 << 8) | (1 << 5) | (1 << 2) | (1 << 0);
+  var G15_MASK = (1 << 14) | (1 << 12) | (1 << 10) | (1 << 4) | (1 << 1);
 
-    var _this = {};
+  var _this = {};
 
-    var getBCHDigit = function(data) {
-      var digit = 0;
-      while (data != 0) {
-        digit += 1;
-        data >>>= 1;
-      }
-      return digit;
-    };
+  var getBCHDigit = function(data) {
+  var digit = 0;
+  while (data!= 0) {
+  digit += 1;
+  data >>>= 1;
+  }
+  return digit;
+  };
 
-    _this.getBCHTypeInfo = function(data) {
-      var d = data << 10;
-      while (getBCHDigit(d) - getBCHDigit(G15) >= 0) {
-        d ^= (G15 << (getBCHDigit(d) - getBCHDigit(G15) ) );
-      }
-      return ( (data << 10) | d) ^ G15_MASK;
-    };
+  _this.getBCHTypeInfo = function(data) {
+  var d = data << 10;
+  while (getBCHDigit(d) - getBCHDigit(G15) >= 0) {
+  d ^= (G15 << (getBCHDigit(d) - getBCHDigit(G15) ) );
+  }
+  return ( (data << 10) | d) ^ G15_MASK;
+  };
 
-    _this.getBCHTypeNumber = function(data) {
-      var d = data << 12;
-      while (getBCHDigit(d) - getBCHDigit(G18) >= 0) {
-        d ^= (G18 << (getBCHDigit(d) - getBCHDigit(G18) ) );
-      }
-      return (data << 12) | d;
-    };
+  _this.getBCHTypeNumber = function(data) {
+  var d = data << 12;
+  while (getBCHDigit(d) - getBCHDigit(G18) >= 0) {
+  d ^= (G18 << (getBCHDigit(d) - getBCHDigit(G18) ) );
+  }
+  return (data << 12) | d;
+  };
 
-    _this.getPatternPosition = function(typeNumber) {
-      return PATTERN_POSITION_TABLE[typeNumber - 1];
-    };
+  _this.getPatternPosition = function(typeNumber) {
+  return PATTERN_POSITION_TABLE[typeNumber - 1];
+  };
 
-    _this.getMaskFunction = function(maskPattern) {
+  _this.getMaskFunction = function(maskPattern) {
 
-      switch (maskPattern) {
+  switch (maskPattern) {
 
-      case QRMaskPattern.PATTERN000 :
-        return function(i, j) { return (i + j) % 2 == 0; };
-      case QRMaskPattern.PATTERN001 :
-        return function(i, j) { return i % 2 == 0; };
-      case QRMaskPattern.PATTERN010 :
-        return function(i, j) { return j % 3 == 0; };
-      case QRMaskPattern.PATTERN011 :
-        return function(i, j) { return (i + j) % 3 == 0; };
-      case QRMaskPattern.PATTERN100 :
-        return function(i, j) { return (Math.floor(i / 2) + Math.floor(j / 3) ) % 2 == 0; };
-      case QRMaskPattern.PATTERN101 :
-        return function(i, j) { return (i * j) % 2 + (i * j) % 3 == 0; };
-      case QRMaskPattern.PATTERN110 :
-        return function(i, j) { return ( (i * j) % 2 + (i * j) % 3) % 2 == 0; };
-      case QRMaskPattern.PATTERN111 :
-        return function(i, j) { return ( (i * j) % 3 + (i + j) % 2) % 2 == 0; };
+  case QRMaskPattern.PATTERN000 :
+  return function(i, j) { return (i + j) % 2 == 0; };
+  case QRMaskPattern.PATTERN001 :
+  return function(i, j) { return i % 2 == 0; };
+  case QRMaskPattern.PATTERN010 :
+  return function(i, j) { return j % 3 == 0; };
+  case QRMaskPattern.PATTERN011 :
+  return function(i, j) { return (i + j) % 3 == 0; };
+  case QRMaskPattern.PATTERN100 :
+  return function(i, j) { return (Math.floor(i / 2) + Math.floor(j / 3) ) % 2 == 0; };
+  case QRMaskPattern.PATTERN101 :
+  return function(i, j) { return (i * j) % 2 + (i * j) % 3 == 0; };
+  case QRMaskPattern.PATTERN110 :
+  return function(i, j) { return ( (i * j) % 2 + (i * j) % 3) % 2 == 0; };
+  case QRMaskPattern.PATTERN111 :
+  return function(i, j) { return ( (i * j) % 3 + (i + j) % 2) % 2 == 0; };
 
-      default :
-        throw 'bad maskPattern:' + maskPattern;
-      }
-    };
+  default :
+  throw 'bad maskPattern:' + maskPattern;
+  }
+  };
 
-    _this.getErrorCorrectPolynomial = function(errorCorrectLength) {
-      var a = qrPolynomial([1], 0);
-      for (var i = 0; i < errorCorrectLength; i += 1) {
-        a = a.multiply(qrPolynomial([1, QRMath.gexp(i)], 0) );
-      }
-      return a;
-    };
+  _this.getErrorCorrectPolynomial = function(errorCorrectLength) {
+  var a = qrPolynomial([1], 0);
+  for (var i = 0; i < errorCorrectLength; i += 1) {
+  a = a.multiply(qrPolynomial([1, QRMath.gexp(i)], 0) );
+  }
+  return a;
+  };
 
-    _this.getLengthInBits = function(mode, type) {
+  _this.getLengthInBits = function(mode, type) {
 
-      if (1 <= type && type < 10) {
+  if (1 <= type && type < 10) {
 
-        // 1 - 9
+  // 1 - 9
 
-        switch(mode) {
-        case QRMode.MODE_NUMBER    : return 10;
-        case QRMode.MODE_ALPHA_NUM : return 9;
-        case QRMode.MODE_8BIT_BYTE : return 8;
-        case QRMode.MODE_KANJI     : return 8;
-        default :
-          throw 'mode:' + mode;
-        }
+  switch(mode) {
+  case QRMode.MODE_NUMBER : return 10;
+  case QRMode.MODE_ALPHA_NUM : return 9;
+  case QRMode.MODE_8BIT_BYTE : return 8;
+  case QRMode.MODE_KANJI : return 8;
+  default :
+  throw 'mode:' + mode;
+  }
 
-      } else if (type < 27) {
+  } else if (type < 27) {
 
-        // 10 - 26
+  // 10 - 26
 
-        switch(mode) {
-        case QRMode.MODE_NUMBER    : return 12;
-        case QRMode.MODE_ALPHA_NUM : return 11;
-        case QRMode.MODE_8BIT_BYTE : return 16;
-        case QRMode.MODE_KANJI     : return 10;
-        default :
-          throw 'mode:' + mode;
-        }
+  switch(mode) {
+  case QRMode.MODE_NUMBER : return 12;
+  case QRMode.MODE_ALPHA_NUM : return 11;
+  case QRMode.MODE_8BIT_BYTE : return 16;
+  case QRMode.MODE_KANJI : return 10;
+  default :
+  throw 'mode:' + mode;
+  }
 
-      } else if (type < 41) {
+  } else if (type < 41) {
 
-        // 27 - 40
+  // 27 - 40
 
-        switch(mode) {
-        case QRMode.MODE_NUMBER    : return 14;
-        case QRMode.MODE_ALPHA_NUM : return 13;
-        case QRMode.MODE_8BIT_BYTE : return 16;
-        case QRMode.MODE_KANJI     : return 12;
-        default :
-          throw 'mode:' + mode;
-        }
+  switch(mode) {
+  case QRMode.MODE_NUMBER : return 14;
+  case QRMode.MODE_ALPHA_NUM : return 13;
+  case QRMode.MODE_8BIT_BYTE : return 16;
+  case QRMode.MODE_KANJI : return 12;
+  default :
+  throw 'mode:' + mode;
+  }
 
-      } else {
-        throw 'type:' + type;
-      }
-    };
+  } else {
+  throw 'type:' + type;
+  }
+  };
 
-    _this.getLostPoint = function(qrcode) {
+  _this.getLostPoint = function(qrcode) {
 
-      var moduleCount = qrcode.getModuleCount();
+  var moduleCount = qrcode.getModuleCount();
 
-      var lostPoint = 0;
+  var lostPoint = 0;
 
-      // LEVEL1
+  // LEVEL1
 
-      for (var row = 0; row < moduleCount; row += 1) {
-        for (var col = 0; col < moduleCount; col += 1) {
+  for (var row = 0; row < moduleCount; row += 1) {
+  for (var col = 0; col < moduleCount; col += 1) {
 
-          var sameCount = 0;
-          var dark = qrcode.isDark(row, col);
+  var sameCount = 0;
+  var dark = qrcode.isDark(row, col);
 
-          for (var r = -1; r <= 1; r += 1) {
+  for (var r = -1; r <= 1; r += 1) {
 
-            if (row + r < 0 || moduleCount <= row + r) {
-              continue;
-            }
+  if (row + r < 0 || moduleCount <= row + r) {
+  continue;
+  }
 
-            for (var c = -1; c <= 1; c += 1) {
+  for (var c = -1; c <= 1; c += 1) {
 
-              if (col + c < 0 || moduleCount <= col + c) {
-                continue;
-              }
+  if (col + c < 0 || moduleCount <= col + c) {
+  continue;
+  }
 
-              if (r == 0 && c == 0) {
-                continue;
-              }
+  if (r == 0 && c == 0) {
+  continue;
+  }
 
-              if (dark == qrcode.isDark(row + r, col + c) ) {
-                sameCount += 1;
-              }
-            }
-          }
+  if (dark == qrcode.isDark(row + r, col + c) ) {
+  sameCount += 1;
+  }
+  }
+  }
 
-          if (sameCount > 5) {
-            lostPoint += (3 + sameCount - 5);
-          }
-        }
-      };
+  if (sameCount > 5) {
+  lostPoint += (3 + sameCount - 5);
+  }
+  }
+  };
 
-      // LEVEL2
+  // LEVEL2
 
-      for (var row = 0; row < moduleCount - 1; row += 1) {
-        for (var col = 0; col < moduleCount - 1; col += 1) {
-          var count = 0;
-          if (qrcode.isDark(row, col) ) count += 1;
-          if (qrcode.isDark(row + 1, col) ) count += 1;
-          if (qrcode.isDark(row, col + 1) ) count += 1;
-          if (qrcode.isDark(row + 1, col + 1) ) count += 1;
-          if (count == 0 || count == 4) {
-            lostPoint += 3;
-          }
-        }
-      }
+  for (var row = 0; row < moduleCount - 1; row += 1) {
+  for (var col = 0; col < moduleCount - 1; col += 1) {
+  var count = 0;
+  if (qrcode.isDark(row, col) ) count += 1;
+  if (qrcode.isDark(row + 1, col) ) count += 1;
+  if (qrcode.isDark(row, col + 1) ) count += 1;
+  if (qrcode.isDark(row + 1, col + 1) ) count += 1;
+  if (count == 0 || count == 4) {
+  lostPoint += 3;
+  }
+  }
+  }
 
-      // LEVEL3
+  // LEVEL3
 
-      for (var row = 0; row < moduleCount; row += 1) {
-        for (var col = 0; col < moduleCount - 6; col += 1) {
-          if (qrcode.isDark(row, col)
-              && !qrcode.isDark(row, col + 1)
-              &&  qrcode.isDark(row, col + 2)
-              &&  qrcode.isDark(row, col + 3)
-              &&  qrcode.isDark(row, col + 4)
-              && !qrcode.isDark(row, col + 5)
-              &&  qrcode.isDark(row, col + 6) ) {
-            lostPoint += 40;
-          }
-        }
-      }
+  for (var row = 0; row < moduleCount; row += 1) {
+  for (var col = 0; col < moduleCount - 6; col += 1) {
+  if (qrcode.isDark(row, col)
+  &&!qrcode.isDark(row, col + 1)
+  && qrcode.isDark(row, col + 2)
+  && qrcode.isDark(row, col + 3)
+  && qrcode.isDark(row, col + 4)
+  &&!qrcode.isDark(row, col + 5)
+  && qrcode.isDark(row, col + 6) ) {
+  lostPoint += 40;
+  }
+  }
+  }
 
-      for (var col = 0; col < moduleCount; col += 1) {
-        for (var row = 0; row < moduleCount - 6; row += 1) {
-          if (qrcode.isDark(row, col)
-              && !qrcode.isDark(row + 1, col)
-              &&  qrcode.isDark(row + 2, col)
-              &&  qrcode.isDark(row + 3, col)
-              &&  qrcode.isDark(row + 4, col)
-              && !qrcode.isDark(row + 5, col)
-              &&  qrcode.isDark(row + 6, col) ) {
-            lostPoint += 40;
-          }
-        }
-      }
+  for (var col = 0; col < moduleCount; col += 1) {
+  for (var row = 0; row < moduleCount - 6; row += 1) {
+  if (qrcode.isDark(row, col)
+  &&!qrcode.isDark(row + 1, col)
+  && qrcode.isDark(row + 2, col)
+  && qrcode.isDark(row + 3, col)
+  && qrcode.isDark(row + 4, col)
+  &&!qrcode.isDark(row + 5, col)
+  && qrcode.isDark(row + 6, col) ) {
+  lostPoint += 40;
+  }
+  }
+  }
 
-      // LEVEL4
+  // LEVEL4
 
-      var darkCount = 0;
+  var darkCount = 0;
 
-      for (var col = 0; col < moduleCount; col += 1) {
-        for (var row = 0; row < moduleCount; row += 1) {
-          if (qrcode.isDark(row, col) ) {
-            darkCount += 1;
-          }
-        }
-      }
+  for (var col = 0; col < moduleCount; col += 1) {
+  for (var row = 0; row < moduleCount; row += 1) {
+  if (qrcode.isDark(row, col) ) {
+  darkCount += 1;
+  }
+  }
+  }
 
-      var ratio = Math.abs(100 * darkCount / moduleCount / moduleCount - 50) / 5;
-      lostPoint += ratio * 10;
+  var ratio = Math.abs(100 * darkCount / moduleCount / moduleCount - 50) / 5;
+  lostPoint += ratio * 10;
 
-      return lostPoint;
-    };
+  return lostPoint;
+  };
 
-    return _this;
+  return _this;
   }();
 
   //---------------------------------------------------------------------
@@ -3891,48 +3891,48 @@ var qrcode = function() {
 
   var QRMath = function() {
 
-    var EXP_TABLE = new Array(256);
-    var LOG_TABLE = new Array(256);
+  var EXP_TABLE = new Array(256);
+  var LOG_TABLE = new Array(256);
 
-    // initialize tables
-    for (var i = 0; i < 8; i += 1) {
-      EXP_TABLE[i] = 1 << i;
-    }
-    for (var i = 8; i < 256; i += 1) {
-      EXP_TABLE[i] = EXP_TABLE[i - 4]
-        ^ EXP_TABLE[i - 5]
-        ^ EXP_TABLE[i - 6]
-        ^ EXP_TABLE[i - 8];
-    }
-    for (var i = 0; i < 255; i += 1) {
-      LOG_TABLE[EXP_TABLE[i] ] = i;
-    }
+  // initialize tables
+  for (var i = 0; i < 8; i += 1) {
+  EXP_TABLE[i] = 1 << i;
+  }
+  for (var i = 8; i < 256; i += 1) {
+  EXP_TABLE[i] = EXP_TABLE[i - 4]
+  ^ EXP_TABLE[i - 5]
+  ^ EXP_TABLE[i - 6]
+  ^ EXP_TABLE[i - 8];
+  }
+  for (var i = 0; i < 255; i += 1) {
+  LOG_TABLE[EXP_TABLE[i] ] = i;
+  }
 
-    var _this = {};
+  var _this = {};
 
-    _this.glog = function(n) {
+  _this.glog = function(n) {
 
-      if (n < 1) {
-        throw 'glog(' + n + ')';
-      }
+  if (n < 1) {
+  throw 'glog(' + n + ')';
+  }
 
-      return LOG_TABLE[n];
-    };
+  return LOG_TABLE[n];
+  };
 
-    _this.gexp = function(n) {
+  _this.gexp = function(n) {
 
-      while (n < 0) {
-        n += 255;
-      }
+  while (n < 0) {
+  n += 255;
+  }
 
-      while (n >= 256) {
-        n -= 255;
-      }
+  while (n >= 256) {
+  n -= 255;
+  }
 
-      return EXP_TABLE[n];
-    };
+  return EXP_TABLE[n];
+  };
 
-    return _this;
+  return _this;
   }();
 
   //---------------------------------------------------------------------
@@ -3941,67 +3941,67 @@ var qrcode = function() {
 
   function qrPolynomial(num, shift) {
 
-    if (typeof num.length == 'undefined') {
-      throw num.length + '/' + shift;
-    }
+  if (typeof num.length == 'undefined') {
+  throw num.length + '/' + shift;
+  }
 
-    var _num = function() {
-      var offset = 0;
-      while (offset < num.length && num[offset] == 0) {
-        offset += 1;
-      }
-      var _num = new Array(num.length - offset + shift);
-      for (var i = 0; i < num.length - offset; i += 1) {
-        _num[i] = num[i + offset];
-      }
-      return _num;
-    }();
+  var _num = function() {
+  var offset = 0;
+  while (offset < num.length && num[offset] == 0) {
+  offset += 1;
+  }
+  var _num = new Array(num.length - offset + shift);
+  for (var i = 0; i < num.length - offset; i += 1) {
+  _num[i] = num[i + offset];
+  }
+  return _num;
+  }();
 
-    var _this = {};
+  var _this = {};
 
-    _this.getAt = function(index) {
-      return _num[index];
-    };
+  _this.getAt = function(index) {
+  return _num[index];
+  };
 
-    _this.getLength = function() {
-      return _num.length;
-    };
+  _this.getLength = function() {
+  return _num.length;
+  };
 
-    _this.multiply = function(e) {
+  _this.multiply = function(e) {
 
-      var num = new Array(_this.getLength() + e.getLength() - 1);
+  var num = new Array(_this.getLength() + e.getLength() - 1);
 
-      for (var i = 0; i < _this.getLength(); i += 1) {
-        for (var j = 0; j < e.getLength(); j += 1) {
-          num[i + j] ^= QRMath.gexp(QRMath.glog(_this.getAt(i) ) + QRMath.glog(e.getAt(j) ) );
-        }
-      }
+  for (var i = 0; i < _this.getLength(); i += 1) {
+  for (var j = 0; j < e.getLength(); j += 1) {
+  num[i + j] ^= QRMath.gexp(QRMath.glog(_this.getAt(i) ) + QRMath.glog(e.getAt(j) ) );
+  }
+  }
 
-      return qrPolynomial(num, 0);
-    };
+  return qrPolynomial(num, 0);
+  };
 
-    _this.mod = function(e) {
+  _this.mod = function(e) {
 
-      if (_this.getLength() - e.getLength() < 0) {
-        return _this;
-      }
+  if (_this.getLength() - e.getLength() < 0) {
+  return _this;
+  }
 
-      var ratio = QRMath.glog(_this.getAt(0) ) - QRMath.glog(e.getAt(0) );
+  var ratio = QRMath.glog(_this.getAt(0) ) - QRMath.glog(e.getAt(0) );
 
-      var num = new Array(_this.getLength() );
-      for (var i = 0; i < _this.getLength(); i += 1) {
-        num[i] = _this.getAt(i);
-      }
+  var num = new Array(_this.getLength() );
+  for (var i = 0; i < _this.getLength(); i += 1) {
+  num[i] = _this.getAt(i);
+  }
 
-      for (var i = 0; i < e.getLength(); i += 1) {
-        num[i] ^= QRMath.gexp(QRMath.glog(e.getAt(i) ) + ratio);
-      }
+  for (var i = 0; i < e.getLength(); i += 1) {
+  num[i] ^= QRMath.gexp(QRMath.glog(e.getAt(i) ) + ratio);
+  }
 
-      // recursive call
-      return qrPolynomial(num, 0).mod(e);
-    };
+  // recursive call
+  return qrPolynomial(num, 0).mod(e);
+  };
 
-    return _this;
+  return _this;
   };
 
   //---------------------------------------------------------------------
@@ -4010,307 +4010,307 @@ var qrcode = function() {
 
   var QRRSBlock = function() {
 
-    var RS_BLOCK_TABLE = [
+  var RS_BLOCK_TABLE = [
 
-      // L
-      // M
-      // Q
-      // H
+  // L
+  // M
+  // Q
+  // H
 
-      // 1
-      [1, 26, 19],
-      [1, 26, 16],
-      [1, 26, 13],
-      [1, 26, 9],
+  // 1
+  [1, 26, 19],
+  [1, 26, 16],
+  [1, 26, 13],
+  [1, 26, 9],
 
-      // 2
-      [1, 44, 34],
-      [1, 44, 28],
-      [1, 44, 22],
-      [1, 44, 16],
+  // 2
+  [1, 44, 34],
+  [1, 44, 28],
+  [1, 44, 22],
+  [1, 44, 16],
 
-      // 3
-      [1, 70, 55],
-      [1, 70, 44],
-      [2, 35, 17],
-      [2, 35, 13],
+  // 3
+  [1, 70, 55],
+  [1, 70, 44],
+  [2, 35, 17],
+  [2, 35, 13],
 
-      // 4
-      [1, 100, 80],
-      [2, 50, 32],
-      [2, 50, 24],
-      [4, 25, 9],
+  // 4
+  [1, 100, 80],
+  [2, 50, 32],
+  [2, 50, 24],
+  [4, 25, 9],
 
-      // 5
-      [1, 134, 108],
-      [2, 67, 43],
-      [2, 33, 15, 2, 34, 16],
-      [2, 33, 11, 2, 34, 12],
+  // 5
+  [1, 134, 108],
+  [2, 67, 43],
+  [2, 33, 15, 2, 34, 16],
+  [2, 33, 11, 2, 34, 12],
 
-      // 6
-      [2, 86, 68],
-      [4, 43, 27],
-      [4, 43, 19],
-      [4, 43, 15],
+  // 6
+  [2, 86, 68],
+  [4, 43, 27],
+  [4, 43, 19],
+  [4, 43, 15],
 
-      // 7
-      [2, 98, 78],
-      [4, 49, 31],
-      [2, 32, 14, 4, 33, 15],
-      [4, 39, 13, 1, 40, 14],
+  // 7
+  [2, 98, 78],
+  [4, 49, 31],
+  [2, 32, 14, 4, 33, 15],
+  [4, 39, 13, 1, 40, 14],
 
-      // 8
-      [2, 121, 97],
-      [2, 60, 38, 2, 61, 39],
-      [4, 40, 18, 2, 41, 19],
-      [4, 40, 14, 2, 41, 15],
+  // 8
+  [2, 121, 97],
+  [2, 60, 38, 2, 61, 39],
+  [4, 40, 18, 2, 41, 19],
+  [4, 40, 14, 2, 41, 15],
 
-      // 9
-      [2, 146, 116],
-      [3, 58, 36, 2, 59, 37],
-      [4, 36, 16, 4, 37, 17],
-      [4, 36, 12, 4, 37, 13],
+  // 9
+  [2, 146, 116],
+  [3, 58, 36, 2, 59, 37],
+  [4, 36, 16, 4, 37, 17],
+  [4, 36, 12, 4, 37, 13],
 
-      // 10
-      [2, 86, 68, 2, 87, 69],
-      [4, 69, 43, 1, 70, 44],
-      [6, 43, 19, 2, 44, 20],
-      [6, 43, 15, 2, 44, 16],
+  // 10
+  [2, 86, 68, 2, 87, 69],
+  [4, 69, 43, 1, 70, 44],
+  [6, 43, 19, 2, 44, 20],
+  [6, 43, 15, 2, 44, 16],
 
-      // 11
-      [4, 101, 81],
-      [1, 80, 50, 4, 81, 51],
-      [4, 50, 22, 4, 51, 23],
-      [3, 36, 12, 8, 37, 13],
+  // 11
+  [4, 101, 81],
+  [1, 80, 50, 4, 81, 51],
+  [4, 50, 22, 4, 51, 23],
+  [3, 36, 12, 8, 37, 13],
 
-      // 12
-      [2, 116, 92, 2, 117, 93],
-      [6, 58, 36, 2, 59, 37],
-      [4, 46, 20, 6, 47, 21],
-      [7, 42, 14, 4, 43, 15],
+  // 12
+  [2, 116, 92, 2, 117, 93],
+  [6, 58, 36, 2, 59, 37],
+  [4, 46, 20, 6, 47, 21],
+  [7, 42, 14, 4, 43, 15],
 
-      // 13
-      [4, 133, 107],
-      [8, 59, 37, 1, 60, 38],
-      [8, 44, 20, 4, 45, 21],
-      [12, 33, 11, 4, 34, 12],
+  // 13
+  [4, 133, 107],
+  [8, 59, 37, 1, 60, 38],
+  [8, 44, 20, 4, 45, 21],
+  [12, 33, 11, 4, 34, 12],
 
-      // 14
-      [3, 145, 115, 1, 146, 116],
-      [4, 64, 40, 5, 65, 41],
-      [11, 36, 16, 5, 37, 17],
-      [11, 36, 12, 5, 37, 13],
+  // 14
+  [3, 145, 115, 1, 146, 116],
+  [4, 64, 40, 5, 65, 41],
+  [11, 36, 16, 5, 37, 17],
+  [11, 36, 12, 5, 37, 13],
 
-      // 15
-      [5, 109, 87, 1, 110, 88],
-      [5, 65, 41, 5, 66, 42],
-      [5, 54, 24, 7, 55, 25],
-      [11, 36, 12, 7, 37, 13],
+  // 15
+  [5, 109, 87, 1, 110, 88],
+  [5, 65, 41, 5, 66, 42],
+  [5, 54, 24, 7, 55, 25],
+  [11, 36, 12, 7, 37, 13],
 
-      // 16
-      [5, 122, 98, 1, 123, 99],
-      [7, 73, 45, 3, 74, 46],
-      [15, 43, 19, 2, 44, 20],
-      [3, 45, 15, 13, 46, 16],
+  // 16
+  [5, 122, 98, 1, 123, 99],
+  [7, 73, 45, 3, 74, 46],
+  [15, 43, 19, 2, 44, 20],
+  [3, 45, 15, 13, 46, 16],
 
-      // 17
-      [1, 135, 107, 5, 136, 108],
-      [10, 74, 46, 1, 75, 47],
-      [1, 50, 22, 15, 51, 23],
-      [2, 42, 14, 17, 43, 15],
+  // 17
+  [1, 135, 107, 5, 136, 108],
+  [10, 74, 46, 1, 75, 47],
+  [1, 50, 22, 15, 51, 23],
+  [2, 42, 14, 17, 43, 15],
 
-      // 18
-      [5, 150, 120, 1, 151, 121],
-      [9, 69, 43, 4, 70, 44],
-      [17, 50, 22, 1, 51, 23],
-      [2, 42, 14, 19, 43, 15],
+  // 18
+  [5, 150, 120, 1, 151, 121],
+  [9, 69, 43, 4, 70, 44],
+  [17, 50, 22, 1, 51, 23],
+  [2, 42, 14, 19, 43, 15],
 
-      // 19
-      [3, 141, 113, 4, 142, 114],
-      [3, 70, 44, 11, 71, 45],
-      [17, 47, 21, 4, 48, 22],
-      [9, 39, 13, 16, 40, 14],
+  // 19
+  [3, 141, 113, 4, 142, 114],
+  [3, 70, 44, 11, 71, 45],
+  [17, 47, 21, 4, 48, 22],
+  [9, 39, 13, 16, 40, 14],
 
-      // 20
-      [3, 135, 107, 5, 136, 108],
-      [3, 67, 41, 13, 68, 42],
-      [15, 54, 24, 5, 55, 25],
-      [15, 43, 15, 10, 44, 16],
+  // 20
+  [3, 135, 107, 5, 136, 108],
+  [3, 67, 41, 13, 68, 42],
+  [15, 54, 24, 5, 55, 25],
+  [15, 43, 15, 10, 44, 16],
 
-      // 21
-      [4, 144, 116, 4, 145, 117],
-      [17, 68, 42],
-      [17, 50, 22, 6, 51, 23],
-      [19, 46, 16, 6, 47, 17],
+  // 21
+  [4, 144, 116, 4, 145, 117],
+  [17, 68, 42],
+  [17, 50, 22, 6, 51, 23],
+  [19, 46, 16, 6, 47, 17],
 
-      // 22
-      [2, 139, 111, 7, 140, 112],
-      [17, 74, 46],
-      [7, 54, 24, 16, 55, 25],
-      [34, 37, 13],
+  // 22
+  [2, 139, 111, 7, 140, 112],
+  [17, 74, 46],
+  [7, 54, 24, 16, 55, 25],
+  [34, 37, 13],
 
-      // 23
-      [4, 151, 121, 5, 152, 122],
-      [4, 75, 47, 14, 76, 48],
-      [11, 54, 24, 14, 55, 25],
-      [16, 45, 15, 14, 46, 16],
+  // 23
+  [4, 151, 121, 5, 152, 122],
+  [4, 75, 47, 14, 76, 48],
+  [11, 54, 24, 14, 55, 25],
+  [16, 45, 15, 14, 46, 16],
 
-      // 24
-      [6, 147, 117, 4, 148, 118],
-      [6, 73, 45, 14, 74, 46],
-      [11, 54, 24, 16, 55, 25],
-      [30, 46, 16, 2, 47, 17],
+  // 24
+  [6, 147, 117, 4, 148, 118],
+  [6, 73, 45, 14, 74, 46],
+  [11, 54, 24, 16, 55, 25],
+  [30, 46, 16, 2, 47, 17],
 
-      // 25
-      [8, 132, 106, 4, 133, 107],
-      [8, 75, 47, 13, 76, 48],
-      [7, 54, 24, 22, 55, 25],
-      [22, 45, 15, 13, 46, 16],
+  // 25
+  [8, 132, 106, 4, 133, 107],
+  [8, 75, 47, 13, 76, 48],
+  [7, 54, 24, 22, 55, 25],
+  [22, 45, 15, 13, 46, 16],
 
-      // 26
-      [10, 142, 114, 2, 143, 115],
-      [19, 74, 46, 4, 75, 47],
-      [28, 50, 22, 6, 51, 23],
-      [33, 46, 16, 4, 47, 17],
+  // 26
+  [10, 142, 114, 2, 143, 115],
+  [19, 74, 46, 4, 75, 47],
+  [28, 50, 22, 6, 51, 23],
+  [33, 46, 16, 4, 47, 17],
 
-      // 27
-      [8, 152, 122, 4, 153, 123],
-      [22, 73, 45, 3, 74, 46],
-      [8, 53, 23, 26, 54, 24],
-      [12, 45, 15, 28, 46, 16],
+  // 27
+  [8, 152, 122, 4, 153, 123],
+  [22, 73, 45, 3, 74, 46],
+  [8, 53, 23, 26, 54, 24],
+  [12, 45, 15, 28, 46, 16],
 
-      // 28
-      [3, 147, 117, 10, 148, 118],
-      [3, 73, 45, 23, 74, 46],
-      [4, 54, 24, 31, 55, 25],
-      [11, 45, 15, 31, 46, 16],
+  // 28
+  [3, 147, 117, 10, 148, 118],
+  [3, 73, 45, 23, 74, 46],
+  [4, 54, 24, 31, 55, 25],
+  [11, 45, 15, 31, 46, 16],
 
-      // 29
-      [7, 146, 116, 7, 147, 117],
-      [21, 73, 45, 7, 74, 46],
-      [1, 53, 23, 37, 54, 24],
-      [19, 45, 15, 26, 46, 16],
+  // 29
+  [7, 146, 116, 7, 147, 117],
+  [21, 73, 45, 7, 74, 46],
+  [1, 53, 23, 37, 54, 24],
+  [19, 45, 15, 26, 46, 16],
 
-      // 30
-      [5, 145, 115, 10, 146, 116],
-      [19, 75, 47, 10, 76, 48],
-      [15, 54, 24, 25, 55, 25],
-      [23, 45, 15, 25, 46, 16],
+  // 30
+  [5, 145, 115, 10, 146, 116],
+  [19, 75, 47, 10, 76, 48],
+  [15, 54, 24, 25, 55, 25],
+  [23, 45, 15, 25, 46, 16],
 
-      // 31
-      [13, 145, 115, 3, 146, 116],
-      [2, 74, 46, 29, 75, 47],
-      [42, 54, 24, 1, 55, 25],
-      [23, 45, 15, 28, 46, 16],
+  // 31
+  [13, 145, 115, 3, 146, 116],
+  [2, 74, 46, 29, 75, 47],
+  [42, 54, 24, 1, 55, 25],
+  [23, 45, 15, 28, 46, 16],
 
-      // 32
-      [17, 145, 115],
-      [10, 74, 46, 23, 75, 47],
-      [10, 54, 24, 35, 55, 25],
-      [19, 45, 15, 35, 46, 16],
+  // 32
+  [17, 145, 115],
+  [10, 74, 46, 23, 75, 47],
+  [10, 54, 24, 35, 55, 25],
+  [19, 45, 15, 35, 46, 16],
 
-      // 33
-      [17, 145, 115, 1, 146, 116],
-      [14, 74, 46, 21, 75, 47],
-      [29, 54, 24, 19, 55, 25],
-      [11, 45, 15, 46, 46, 16],
+  // 33
+  [17, 145, 115, 1, 146, 116],
+  [14, 74, 46, 21, 75, 47],
+  [29, 54, 24, 19, 55, 25],
+  [11, 45, 15, 46, 46, 16],
 
-      // 34
-      [13, 145, 115, 6, 146, 116],
-      [14, 74, 46, 23, 75, 47],
-      [44, 54, 24, 7, 55, 25],
-      [59, 46, 16, 1, 47, 17],
+  // 34
+  [13, 145, 115, 6, 146, 116],
+  [14, 74, 46, 23, 75, 47],
+  [44, 54, 24, 7, 55, 25],
+  [59, 46, 16, 1, 47, 17],
 
-      // 35
-      [12, 151, 121, 7, 152, 122],
-      [12, 75, 47, 26, 76, 48],
-      [39, 54, 24, 14, 55, 25],
-      [22, 45, 15, 41, 46, 16],
+  // 35
+  [12, 151, 121, 7, 152, 122],
+  [12, 75, 47, 26, 76, 48],
+  [39, 54, 24, 14, 55, 25],
+  [22, 45, 15, 41, 46, 16],
 
-      // 36
-      [6, 151, 121, 14, 152, 122],
-      [6, 75, 47, 34, 76, 48],
-      [46, 54, 24, 10, 55, 25],
-      [2, 45, 15, 64, 46, 16],
+  // 36
+  [6, 151, 121, 14, 152, 122],
+  [6, 75, 47, 34, 76, 48],
+  [46, 54, 24, 10, 55, 25],
+  [2, 45, 15, 64, 46, 16],
 
-      // 37
-      [17, 152, 122, 4, 153, 123],
-      [29, 74, 46, 14, 75, 47],
-      [49, 54, 24, 10, 55, 25],
-      [24, 45, 15, 46, 46, 16],
+  // 37
+  [17, 152, 122, 4, 153, 123],
+  [29, 74, 46, 14, 75, 47],
+  [49, 54, 24, 10, 55, 25],
+  [24, 45, 15, 46, 46, 16],
 
-      // 38
-      [4, 152, 122, 18, 153, 123],
-      [13, 74, 46, 32, 75, 47],
-      [48, 54, 24, 14, 55, 25],
-      [42, 45, 15, 32, 46, 16],
+  // 38
+  [4, 152, 122, 18, 153, 123],
+  [13, 74, 46, 32, 75, 47],
+  [48, 54, 24, 14, 55, 25],
+  [42, 45, 15, 32, 46, 16],
 
-      // 39
-      [20, 147, 117, 4, 148, 118],
-      [40, 75, 47, 7, 76, 48],
-      [43, 54, 24, 22, 55, 25],
-      [10, 45, 15, 67, 46, 16],
+  // 39
+  [20, 147, 117, 4, 148, 118],
+  [40, 75, 47, 7, 76, 48],
+  [43, 54, 24, 22, 55, 25],
+  [10, 45, 15, 67, 46, 16],
 
-      // 40
-      [19, 148, 118, 6, 149, 119],
-      [18, 75, 47, 31, 76, 48],
-      [34, 54, 24, 34, 55, 25],
-      [20, 45, 15, 61, 46, 16]
-    ];
+  // 40
+  [19, 148, 118, 6, 149, 119],
+  [18, 75, 47, 31, 76, 48],
+  [34, 54, 24, 34, 55, 25],
+  [20, 45, 15, 61, 46, 16]
+  ];
 
-    var qrRSBlock = function(totalCount, dataCount) {
-      var _this = {};
-      _this.totalCount = totalCount;
-      _this.dataCount = dataCount;
-      return _this;
-    };
+  var qrRSBlock = function(totalCount, dataCount) {
+  var _this = {};
+  _this.totalCount = totalCount;
+  _this.dataCount = dataCount;
+  return _this;
+  };
 
-    var _this = {};
+  var _this = {};
 
-    var getRsBlockTable = function(typeNumber, errorCorrectionLevel) {
+  var getRsBlockTable = function(typeNumber, errorCorrectionLevel) {
 
-      switch(errorCorrectionLevel) {
-      case QRErrorCorrectionLevel.L :
-        return RS_BLOCK_TABLE[(typeNumber - 1) * 4 + 0];
-      case QRErrorCorrectionLevel.M :
-        return RS_BLOCK_TABLE[(typeNumber - 1) * 4 + 1];
-      case QRErrorCorrectionLevel.Q :
-        return RS_BLOCK_TABLE[(typeNumber - 1) * 4 + 2];
-      case QRErrorCorrectionLevel.H :
-        return RS_BLOCK_TABLE[(typeNumber - 1) * 4 + 3];
-      default :
-        return undefined;
-      }
-    };
+  switch(errorCorrectionLevel) {
+  case QRErrorCorrectionLevel.L :
+  return RS_BLOCK_TABLE[(typeNumber - 1) * 4 + 0];
+  case QRErrorCorrectionLevel.M :
+  return RS_BLOCK_TABLE[(typeNumber - 1) * 4 + 1];
+  case QRErrorCorrectionLevel.Q :
+  return RS_BLOCK_TABLE[(typeNumber - 1) * 4 + 2];
+  case QRErrorCorrectionLevel.H :
+  return RS_BLOCK_TABLE[(typeNumber - 1) * 4 + 3];
+  default :
+  return undefined;
+  }
+  };
 
-    _this.getRSBlocks = function(typeNumber, errorCorrectionLevel) {
+  _this.getRSBlocks = function(typeNumber, errorCorrectionLevel) {
 
-      var rsBlock = getRsBlockTable(typeNumber, errorCorrectionLevel);
+  var rsBlock = getRsBlockTable(typeNumber, errorCorrectionLevel);
 
-      if (typeof rsBlock == 'undefined') {
-        throw 'bad rs block @ typeNumber:' + typeNumber +
-            '/errorCorrectionLevel:' + errorCorrectionLevel;
-      }
+  if (typeof rsBlock == 'undefined') {
+  throw 'bad rs block @ typeNumber:' + typeNumber +
+  '/errorCorrectionLevel:' + errorCorrectionLevel;
+  }
 
-      var length = rsBlock.length / 3;
+  var length = rsBlock.length / 3;
 
-      var list = [];
+  var list = [];
 
-      for (var i = 0; i < length; i += 1) {
+  for (var i = 0; i < length; i += 1) {
 
-        var count = rsBlock[i * 3 + 0];
-        var totalCount = rsBlock[i * 3 + 1];
-        var dataCount = rsBlock[i * 3 + 2];
+  var count = rsBlock[i * 3 + 0];
+  var totalCount = rsBlock[i * 3 + 1];
+  var dataCount = rsBlock[i * 3 + 2];
 
-        for (var j = 0; j < count; j += 1) {
-          list.push(qrRSBlock(totalCount, dataCount) );
-        }
-      }
+  for (var j = 0; j < count; j += 1) {
+  list.push(qrRSBlock(totalCount, dataCount) );
+  }
+  }
 
-      return list;
-    };
+  return list;
+  };
 
-    return _this;
+  return _this;
   }();
 
   //---------------------------------------------------------------------
@@ -4319,45 +4319,45 @@ var qrcode = function() {
 
   var qrBitBuffer = function() {
 
-    var _buffer = [];
-    var _length = 0;
+  var _buffer = [];
+  var _length = 0;
 
-    var _this = {};
+  var _this = {};
 
-    _this.getBuffer = function() {
-      return _buffer;
-    };
+  _this.getBuffer = function() {
+  return _buffer;
+  };
 
-    _this.getAt = function(index) {
-      var bufIndex = Math.floor(index / 8);
-      return ( (_buffer[bufIndex] >>> (7 - index % 8) ) & 1) == 1;
-    };
+  _this.getAt = function(index) {
+  var bufIndex = Math.floor(index / 8);
+  return ( (_buffer[bufIndex] >>> (7 - index % 8) ) & 1) == 1;
+  };
 
-    _this.put = function(num, length) {
-      for (var i = 0; i < length; i += 1) {
-        _this.putBit( ( (num >>> (length - i - 1) ) & 1) == 1);
-      }
-    };
+  _this.put = function(num, length) {
+  for (var i = 0; i < length; i += 1) {
+  _this.putBit( ( (num >>> (length - i - 1) ) & 1) == 1);
+  }
+  };
 
-    _this.getLengthInBits = function() {
-      return _length;
-    };
+  _this.getLengthInBits = function() {
+  return _length;
+  };
 
-    _this.putBit = function(bit) {
+  _this.putBit = function(bit) {
 
-      var bufIndex = Math.floor(_length / 8);
-      if (_buffer.length <= bufIndex) {
-        _buffer.push(0);
-      }
+  var bufIndex = Math.floor(_length / 8);
+  if (_buffer.length <= bufIndex) {
+  _buffer.push(0);
+  }
 
-      if (bit) {
-        _buffer[bufIndex] |= (0x80 >>> (_length % 8) );
-      }
+  if (bit) {
+  _buffer[bufIndex] |= (0x80 >>> (_length % 8) );
+  }
 
-      _length += 1;
-    };
+  _length += 1;
+  };
 
-    return _this;
+  return _this;
   };
 
   //---------------------------------------------------------------------
@@ -4366,55 +4366,55 @@ var qrcode = function() {
 
   var qrNumber = function(data) {
 
-    var _mode = QRMode.MODE_NUMBER;
-    var _data = data;
+  var _mode = QRMode.MODE_NUMBER;
+  var _data = data;
 
-    var _this = {};
+  var _this = {};
 
-    _this.getMode = function() {
-      return _mode;
-    };
+  _this.getMode = function() {
+  return _mode;
+  };
 
-    _this.getLength = function(buffer) {
-      return _data.length;
-    };
+  _this.getLength = function(buffer) {
+  return _data.length;
+  };
 
-    _this.write = function(buffer) {
+  _this.write = function(buffer) {
 
-      var data = _data;
+  var data = _data;
 
-      var i = 0;
+  var i = 0;
 
-      while (i + 2 < data.length) {
-        buffer.put(strToNum(data.substring(i, i + 3) ), 10);
-        i += 3;
-      }
+  while (i + 2 < data.length) {
+  buffer.put(strToNum(data.substring(i, i + 3) ), 10);
+  i += 3;
+  }
 
-      if (i < data.length) {
-        if (data.length - i == 1) {
-          buffer.put(strToNum(data.substring(i, i + 1) ), 4);
-        } else if (data.length - i == 2) {
-          buffer.put(strToNum(data.substring(i, i + 2) ), 7);
-        }
-      }
-    };
+  if (i < data.length) {
+  if (data.length - i == 1) {
+  buffer.put(strToNum(data.substring(i, i + 1) ), 4);
+  } else if (data.length - i == 2) {
+  buffer.put(strToNum(data.substring(i, i + 2) ), 7);
+  }
+  }
+  };
 
-    var strToNum = function(s) {
-      var num = 0;
-      for (var i = 0; i < s.length; i += 1) {
-        num = num * 10 + chatToNum(s.charAt(i) );
-      }
-      return num;
-    };
+  var strToNum = function(s) {
+  var num = 0;
+  for (var i = 0; i < s.length; i += 1) {
+  num = num * 10 + chatToNum(s.charAt(i) );
+  }
+  return num;
+  };
 
-    var chatToNum = function(c) {
-      if ('0' <= c && c <= '9') {
-        return c.charCodeAt(0) - '0'.charCodeAt(0);
-      }
-      throw 'illegal char :' + c;
-    };
+  var chatToNum = function(c) {
+  if ('0' <= c && c <= '9') {
+  return c.charCodeAt(0) - '0'.charCodeAt(0);
+  }
+  throw 'illegal char :' + c;
+  };
 
-    return _this;
+  return _this;
   };
 
   //---------------------------------------------------------------------
@@ -4423,61 +4423,61 @@ var qrcode = function() {
 
   var qrAlphaNum = function(data) {
 
-    var _mode = QRMode.MODE_ALPHA_NUM;
-    var _data = data;
+  var _mode = QRMode.MODE_ALPHA_NUM;
+  var _data = data;
 
-    var _this = {};
+  var _this = {};
 
-    _this.getMode = function() {
-      return _mode;
-    };
+  _this.getMode = function() {
+  return _mode;
+  };
 
-    _this.getLength = function(buffer) {
-      return _data.length;
-    };
+  _this.getLength = function(buffer) {
+  return _data.length;
+  };
 
-    _this.write = function(buffer) {
+  _this.write = function(buffer) {
 
-      var s = _data;
+  var s = _data;
 
-      var i = 0;
+  var i = 0;
 
-      while (i + 1 < s.length) {
-        buffer.put(
-          getCode(s.charAt(i) ) * 45 +
-          getCode(s.charAt(i + 1) ), 11);
-        i += 2;
-      }
+  while (i + 1 < s.length) {
+  buffer.put(
+  getCode(s.charAt(i) ) * 45 +
+  getCode(s.charAt(i + 1) ), 11);
+  i += 2;
+  }
 
-      if (i < s.length) {
-        buffer.put(getCode(s.charAt(i) ), 6);
-      }
-    };
+  if (i < s.length) {
+  buffer.put(getCode(s.charAt(i) ), 6);
+  }
+  };
 
-    var getCode = function(c) {
+  var getCode = function(c) {
 
-      if ('0' <= c && c <= '9') {
-        return c.charCodeAt(0) - '0'.charCodeAt(0);
-      } else if ('A' <= c && c <= 'Z') {
-        return c.charCodeAt(0) - 'A'.charCodeAt(0) + 10;
-      } else {
-        switch (c) {
-        case ' ' : return 36;
-        case '$' : return 37;
-        case '%' : return 38;
-        case '*' : return 39;
-        case '+' : return 40;
-        case '-' : return 41;
-        case '.' : return 42;
-        case '/' : return 43;
-        case ':' : return 44;
-        default :
-          throw 'illegal char :' + c;
-        }
-      }
-    };
+  if ('0' <= c && c <= '9') {
+  return c.charCodeAt(0) - '0'.charCodeAt(0);
+  } else if ('A' <= c && c <= 'Z') {
+  return c.charCodeAt(0) - 'A'.charCodeAt(0) + 10;
+  } else {
+  switch (c) {
+  case ' ' : return 36;
+  case '$' : return 37;
+  case '%' : return 38;
+  case '*' : return 39;
+  case '+' : return 40;
+  case '-' : return 41;
+  case '.' : return 42;
+  case '/' : return 43;
+  case ':' : return 44;
+  default :
+  throw 'illegal char :' + c;
+  }
+  }
+  };
 
-    return _this;
+  return _this;
   };
 
   //---------------------------------------------------------------------
@@ -4486,27 +4486,27 @@ var qrcode = function() {
 
   var qr8BitByte = function(data) {
 
-    var _mode = QRMode.MODE_8BIT_BYTE;
-    var _data = data;
-    var _bytes = qrcode.stringToBytes(data);
+  var _mode = QRMode.MODE_8BIT_BYTE;
+  var _data = data;
+  var _bytes = qrcode.stringToBytes(data);
 
-    var _this = {};
+  var _this = {};
 
-    _this.getMode = function() {
-      return _mode;
-    };
+  _this.getMode = function() {
+  return _mode;
+  };
 
-    _this.getLength = function(buffer) {
-      return _bytes.length;
-    };
+  _this.getLength = function(buffer) {
+  return _bytes.length;
+  };
 
-    _this.write = function(buffer) {
-      for (var i = 0; i < _bytes.length; i += 1) {
-        buffer.put(_bytes[i], 8);
-      }
-    };
+  _this.write = function(buffer) {
+  for (var i = 0; i < _bytes.length; i += 1) {
+  buffer.put(_bytes[i], 8);
+  }
+  };
 
-    return _this;
+  return _this;
   };
 
   //---------------------------------------------------------------------
@@ -4515,64 +4515,64 @@ var qrcode = function() {
 
   var qrKanji = function(data) {
 
-    var _mode = QRMode.MODE_KANJI;
-    var _data = data;
+  var _mode = QRMode.MODE_KANJI;
+  var _data = data;
 
-    var stringToBytes = qrcode.stringToBytesFuncs['SJIS'];
-    if (!stringToBytes) {
-      throw 'sjis not supported.';
-    }
-    !function(c, code) {
-      // self test for sjis support.
-      var test = stringToBytes(c);
-      if (test.length != 2 || ( (test[0] << 8) | test[1]) != code) {
-        throw 'sjis not supported.';
-      }
-    }('\u53cb', 0x9746);
+  var stringToBytes = qrcode.stringToBytesFuncs['SJIS'];
+  if (!stringToBytes) {
+  throw 'sjis not supported.';
+  }
+ !function(c, code) {
+  // self test for sjis support.
+  var test = stringToBytes(c);
+  if (test.length!= 2 || ( (test[0] << 8) | test[1])!= code) {
+  throw 'sjis not supported.';
+  }
+  }('\u53cb', 0x9746);
 
-    var _bytes = stringToBytes(data);
+  var _bytes = stringToBytes(data);
 
-    var _this = {};
+  var _this = {};
 
-    _this.getMode = function() {
-      return _mode;
-    };
+  _this.getMode = function() {
+  return _mode;
+  };
 
-    _this.getLength = function(buffer) {
-      return ~~(_bytes.length / 2);
-    };
+  _this.getLength = function(buffer) {
+  return ~~(_bytes.length / 2);
+  };
 
-    _this.write = function(buffer) {
+  _this.write = function(buffer) {
 
-      var data = _bytes;
+  var data = _bytes;
 
-      var i = 0;
+  var i = 0;
 
-      while (i + 1 < data.length) {
+  while (i + 1 < data.length) {
 
-        var c = ( (0xff & data[i]) << 8) | (0xff & data[i + 1]);
+  var c = ( (0xff & data[i]) << 8) | (0xff & data[i + 1]);
 
-        if (0x8140 <= c && c <= 0x9FFC) {
-          c -= 0x8140;
-        } else if (0xE040 <= c && c <= 0xEBBF) {
-          c -= 0xC140;
-        } else {
-          throw 'illegal char at ' + (i + 1) + '/' + c;
-        }
+  if (0x8140 <= c && c <= 0x9FFC) {
+  c -= 0x8140;
+  } else if (0xE040 <= c && c <= 0xEBBF) {
+  c -= 0xC140;
+  } else {
+  throw 'illegal char at ' + (i + 1) + '/' + c;
+  }
 
-        c = ( (c >>> 8) & 0xff) * 0xC0 + (c & 0xff);
+  c = ( (c >>> 8) & 0xff) * 0xC0 + (c & 0xff);
 
-        buffer.put(c, 13);
+  buffer.put(c, 13);
 
-        i += 2;
-      }
+  i += 2;
+  }
 
-      if (i < data.length) {
-        throw 'illegal char at ' + (i + 1);
-      }
-    };
+  if (i < data.length) {
+  throw 'illegal char at ' + (i + 1);
+  }
+  };
 
-    return _this;
+  return _this;
   };
 
   //=====================================================================
@@ -4585,51 +4585,51 @@ var qrcode = function() {
 
   var byteArrayOutputStream = function() {
 
-    var _bytes = [];
+  var _bytes = [];
 
-    var _this = {};
+  var _this = {};
 
-    _this.writeByte = function(b) {
-      _bytes.push(b & 0xff);
-    };
+  _this.writeByte = function(b) {
+  _bytes.push(b & 0xff);
+  };
 
-    _this.writeShort = function(i) {
-      _this.writeByte(i);
-      _this.writeByte(i >>> 8);
-    };
+  _this.writeShort = function(i) {
+  _this.writeByte(i);
+  _this.writeByte(i >>> 8);
+  };
 
-    _this.writeBytes = function(b, off, len) {
-      off = off || 0;
-      len = len || b.length;
-      for (var i = 0; i < len; i += 1) {
-        _this.writeByte(b[i + off]);
-      }
-    };
+  _this.writeBytes = function(b, off, len) {
+  off = off || 0;
+  len = len || b.length;
+  for (var i = 0; i < len; i += 1) {
+  _this.writeByte(b[i + off]);
+  }
+  };
 
-    _this.writeString = function(s) {
-      for (var i = 0; i < s.length; i += 1) {
-        _this.writeByte(s.charCodeAt(i) );
-      }
-    };
+  _this.writeString = function(s) {
+  for (var i = 0; i < s.length; i += 1) {
+  _this.writeByte(s.charCodeAt(i) );
+  }
+  };
 
-    _this.toByteArray = function() {
-      return _bytes;
-    };
+  _this.toByteArray = function() {
+  return _bytes;
+  };
 
-    _this.toString = function() {
-      var s = '';
-      s += '[';
-      for (var i = 0; i < _bytes.length; i += 1) {
-        if (i > 0) {
-          s += ',';
-        }
-        s += _bytes[i];
-      }
-      s += ']';
-      return s;
-    };
+  _this.toString = function() {
+  var s = '';
+  s += '[';
+  for (var i = 0; i < _bytes.length; i += 1) {
+  if (i > 0) {
+  s += ',';
+  }
+  s += _bytes[i];
+  }
+  s += ']';
+  return s;
+  };
 
-    return _this;
+  return _this;
   };
 
   //---------------------------------------------------------------------
@@ -4638,68 +4638,68 @@ var qrcode = function() {
 
   var base64EncodeOutputStream = function() {
 
-    var _buffer = 0;
-    var _buflen = 0;
-    var _length = 0;
-    var _base64 = '';
+  var _buffer = 0;
+  var _buflen = 0;
+  var _length = 0;
+  var _base64 = '';
 
-    var _this = {};
+  var _this = {};
 
-    var writeEncoded = function(b) {
-      _base64 += String.fromCharCode(encode(b & 0x3f) );
-    };
+  var writeEncoded = function(b) {
+  _base64 += String.fromCharCode(encode(b & 0x3f) );
+  };
 
-    var encode = function(n) {
-      if (n < 0) {
-        // error.
-      } else if (n < 26) {
-        return 0x41 + n;
-      } else if (n < 52) {
-        return 0x61 + (n - 26);
-      } else if (n < 62) {
-        return 0x30 + (n - 52);
-      } else if (n == 62) {
-        return 0x2b;
-      } else if (n == 63) {
-        return 0x2f;
-      }
-      throw 'n:' + n;
-    };
+  var encode = function(n) {
+  if (n < 0) {
+  // error.
+  } else if (n < 26) {
+  return 0x41 + n;
+  } else if (n < 52) {
+  return 0x61 + (n - 26);
+  } else if (n < 62) {
+  return 0x30 + (n - 52);
+  } else if (n == 62) {
+  return 0x2b;
+  } else if (n == 63) {
+  return 0x2f;
+  }
+  throw 'n:' + n;
+  };
 
-    _this.writeByte = function(n) {
+  _this.writeByte = function(n) {
 
-      _buffer = (_buffer << 8) | (n & 0xff);
-      _buflen += 8;
-      _length += 1;
+  _buffer = (_buffer << 8) | (n & 0xff);
+  _buflen += 8;
+  _length += 1;
 
-      while (_buflen >= 6) {
-        writeEncoded(_buffer >>> (_buflen - 6) );
-        _buflen -= 6;
-      }
-    };
+  while (_buflen >= 6) {
+  writeEncoded(_buffer >>> (_buflen - 6) );
+  _buflen -= 6;
+  }
+  };
 
-    _this.flush = function() {
+  _this.flush = function() {
 
-      if (_buflen > 0) {
-        writeEncoded(_buffer << (6 - _buflen) );
-        _buffer = 0;
-        _buflen = 0;
-      }
+  if (_buflen > 0) {
+  writeEncoded(_buffer << (6 - _buflen) );
+  _buffer = 0;
+  _buflen = 0;
+  }
 
-      if (_length % 3 != 0) {
-        // padding
-        var padlen = 3 - _length % 3;
-        for (var i = 0; i < padlen; i += 1) {
-          _base64 += '=';
-        }
-      }
-    };
+  if (_length % 3!= 0) {
+  // padding
+  var padlen = 3 - _length % 3;
+  for (var i = 0; i < padlen; i += 1) {
+  _base64 += '=';
+  }
+  }
+  };
 
-    _this.toString = function() {
-      return _base64;
-    };
+  _this.toString = function() {
+  return _base64;
+  };
 
-    return _this;
+  return _this;
   };
 
   //---------------------------------------------------------------------
@@ -4708,61 +4708,61 @@ var qrcode = function() {
 
   var base64DecodeInputStream = function(str) {
 
-    var _str = str;
-    var _pos = 0;
-    var _buffer = 0;
-    var _buflen = 0;
+  var _str = str;
+  var _pos = 0;
+  var _buffer = 0;
+  var _buflen = 0;
 
-    var _this = {};
+  var _this = {};
 
-    _this.read = function() {
+  _this.read = function() {
 
-      while (_buflen < 8) {
+  while (_buflen < 8) {
 
-        if (_pos >= _str.length) {
-          if (_buflen == 0) {
-            return -1;
-          }
-          throw 'unexpected end of file./' + _buflen;
-        }
+  if (_pos >= _str.length) {
+  if (_buflen == 0) {
+  return -1;
+  }
+  throw 'unexpected end of file./' + _buflen;
+  }
 
-        var c = _str.charAt(_pos);
-        _pos += 1;
+  var c = _str.charAt(_pos);
+  _pos += 1;
 
-        if (c == '=') {
-          _buflen = 0;
-          return -1;
-        } else if (c.match(/^\s$/) ) {
-          // ignore if whitespace.
-          continue;
-        }
+  if (c == '=') {
+  _buflen = 0;
+  return -1;
+  } else if (c.match(/^\s$/) ) {
+  // ignore if whitespace.
+  continue;
+  }
 
-        _buffer = (_buffer << 6) | decode(c.charCodeAt(0) );
-        _buflen += 6;
-      }
+  _buffer = (_buffer << 6) | decode(c.charCodeAt(0) );
+  _buflen += 6;
+  }
 
-      var n = (_buffer >>> (_buflen - 8) ) & 0xff;
-      _buflen -= 8;
-      return n;
-    };
+  var n = (_buffer >>> (_buflen - 8) ) & 0xff;
+  _buflen -= 8;
+  return n;
+  };
 
-    var decode = function(c) {
-      if (0x41 <= c && c <= 0x5a) {
-        return c - 0x41;
-      } else if (0x61 <= c && c <= 0x7a) {
-        return c - 0x61 + 26;
-      } else if (0x30 <= c && c <= 0x39) {
-        return c - 0x30 + 52;
-      } else if (c == 0x2b) {
-        return 62;
-      } else if (c == 0x2f) {
-        return 63;
-      } else {
-        throw 'c:' + c;
-      }
-    };
+  var decode = function(c) {
+  if (0x41 <= c && c <= 0x5a) {
+  return c - 0x41;
+  } else if (0x61 <= c && c <= 0x7a) {
+  return c - 0x61 + 26;
+  } else if (0x30 <= c && c <= 0x39) {
+  return c - 0x30 + 52;
+  } else if (c == 0x2b) {
+  return 62;
+  } else if (c == 0x2f) {
+  return 63;
+  } else {
+  throw 'c:' + c;
+  }
+  };
 
-    return _this;
+  return _this;
   };
 
   //---------------------------------------------------------------------
@@ -4771,233 +4771,233 @@ var qrcode = function() {
 
   var gifImage = function(width, height) {
 
-    var _width = width;
-    var _height = height;
-    var _data = new Array(width * height);
+  var _width = width;
+  var _height = height;
+  var _data = new Array(width * height);
 
-    var _this = {};
+  var _this = {};
 
-    _this.setPixel = function(x, y, pixel) {
-      _data[y * _width + x] = pixel;
-    };
+  _this.setPixel = function(x, y, pixel) {
+  _data[y * _width + x] = pixel;
+  };
 
-    _this.write = function(out) {
+  _this.write = function(out) {
 
-      //---------------------------------
-      // GIF Signature
+  //---------------------------------
+  // GIF Signature
 
-      out.writeString('GIF87a');
+  out.writeString('GIF87a');
 
-      //---------------------------------
-      // Screen Descriptor
+  //---------------------------------
+  // Screen Descriptor
 
-      out.writeShort(_width);
-      out.writeShort(_height);
+  out.writeShort(_width);
+  out.writeShort(_height);
 
-      out.writeByte(0x80); // 2bit
-      out.writeByte(0);
-      out.writeByte(0);
+  out.writeByte(0x80); // 2bit
+  out.writeByte(0);
+  out.writeByte(0);
 
-      //---------------------------------
-      // Global Color Map
+  //---------------------------------
+  // Global Color Map
 
-      // black
-      out.writeByte(0x00);
-      out.writeByte(0x00);
-      out.writeByte(0x00);
+  // black
+  out.writeByte(0x00);
+  out.writeByte(0x00);
+  out.writeByte(0x00);
 
-      // white
-      out.writeByte(0xff);
-      out.writeByte(0xff);
-      out.writeByte(0xff);
+  // white
+  out.writeByte(0xff);
+  out.writeByte(0xff);
+  out.writeByte(0xff);
 
-      //---------------------------------
-      // Image Descriptor
+  //---------------------------------
+  // Image Descriptor
 
-      out.writeString(',');
-      out.writeShort(0);
-      out.writeShort(0);
-      out.writeShort(_width);
-      out.writeShort(_height);
-      out.writeByte(0);
+  out.writeString(',');
+  out.writeShort(0);
+  out.writeShort(0);
+  out.writeShort(_width);
+  out.writeShort(_height);
+  out.writeByte(0);
 
-      //---------------------------------
-      // Local Color Map
+  //---------------------------------
+  // Local Color Map
 
-      //---------------------------------
-      // Raster Data
+  //---------------------------------
+  // Raster Data
 
-      var lzwMinCodeSize = 2;
-      var raster = getLZWRaster(lzwMinCodeSize);
+  var lzwMinCodeSize = 2;
+  var raster = getLZWRaster(lzwMinCodeSize);
 
-      out.writeByte(lzwMinCodeSize);
+  out.writeByte(lzwMinCodeSize);
 
-      var offset = 0;
+  var offset = 0;
 
-      while (raster.length - offset > 255) {
-        out.writeByte(255);
-        out.writeBytes(raster, offset, 255);
-        offset += 255;
-      }
+  while (raster.length - offset > 255) {
+  out.writeByte(255);
+  out.writeBytes(raster, offset, 255);
+  offset += 255;
+  }
 
-      out.writeByte(raster.length - offset);
-      out.writeBytes(raster, offset, raster.length - offset);
-      out.writeByte(0x00);
+  out.writeByte(raster.length - offset);
+  out.writeBytes(raster, offset, raster.length - offset);
+  out.writeByte(0x00);
 
-      //---------------------------------
-      // GIF Terminator
-      out.writeString(';');
-    };
+  //---------------------------------
+  // GIF Terminator
+  out.writeString(';');
+  };
 
-    var bitOutputStream = function(out) {
+  var bitOutputStream = function(out) {
 
-      var _out = out;
-      var _bitLength = 0;
-      var _bitBuffer = 0;
+  var _out = out;
+  var _bitLength = 0;
+  var _bitBuffer = 0;
 
-      var _this = {};
+  var _this = {};
 
-      _this.write = function(data, length) {
+  _this.write = function(data, length) {
 
-        if ( (data >>> length) != 0) {
-          throw 'length over';
-        }
+  if ( (data >>> length)!= 0) {
+  throw 'length over';
+  }
 
-        while (_bitLength + length >= 8) {
-          _out.writeByte(0xff & ( (data << _bitLength) | _bitBuffer) );
-          length -= (8 - _bitLength);
-          data >>>= (8 - _bitLength);
-          _bitBuffer = 0;
-          _bitLength = 0;
-        }
+  while (_bitLength + length >= 8) {
+  _out.writeByte(0xff & ( (data << _bitLength) | _bitBuffer) );
+  length -= (8 - _bitLength);
+  data >>>= (8 - _bitLength);
+  _bitBuffer = 0;
+  _bitLength = 0;
+  }
 
-        _bitBuffer = (data << _bitLength) | _bitBuffer;
-        _bitLength = _bitLength + length;
-      };
+  _bitBuffer = (data << _bitLength) | _bitBuffer;
+  _bitLength = _bitLength + length;
+  };
 
-      _this.flush = function() {
-        if (_bitLength > 0) {
-          _out.writeByte(_bitBuffer);
-        }
-      };
+  _this.flush = function() {
+  if (_bitLength > 0) {
+  _out.writeByte(_bitBuffer);
+  }
+  };
 
-      return _this;
-    };
+  return _this;
+  };
 
-    var getLZWRaster = function(lzwMinCodeSize) {
+  var getLZWRaster = function(lzwMinCodeSize) {
 
-      var clearCode = 1 << lzwMinCodeSize;
-      var endCode = (1 << lzwMinCodeSize) + 1;
-      var bitLength = lzwMinCodeSize + 1;
+  var clearCode = 1 << lzwMinCodeSize;
+  var endCode = (1 << lzwMinCodeSize) + 1;
+  var bitLength = lzwMinCodeSize + 1;
 
-      // Setup LZWTable
-      var table = lzwTable();
+  // Setup LZWTable
+  var table = lzwTable();
 
-      for (var i = 0; i < clearCode; i += 1) {
-        table.add(String.fromCharCode(i) );
-      }
-      table.add(String.fromCharCode(clearCode) );
-      table.add(String.fromCharCode(endCode) );
+  for (var i = 0; i < clearCode; i += 1) {
+  table.add(String.fromCharCode(i) );
+  }
+  table.add(String.fromCharCode(clearCode) );
+  table.add(String.fromCharCode(endCode) );
 
-      var byteOut = byteArrayOutputStream();
-      var bitOut = bitOutputStream(byteOut);
+  var byteOut = byteArrayOutputStream();
+  var bitOut = bitOutputStream(byteOut);
 
-      // clear code
-      bitOut.write(clearCode, bitLength);
+  // clear code
+  bitOut.write(clearCode, bitLength);
 
-      var dataIndex = 0;
+  var dataIndex = 0;
 
-      var s = String.fromCharCode(_data[dataIndex]);
-      dataIndex += 1;
+  var s = String.fromCharCode(_data[dataIndex]);
+  dataIndex += 1;
 
-      while (dataIndex < _data.length) {
+  while (dataIndex < _data.length) {
 
-        var c = String.fromCharCode(_data[dataIndex]);
-        dataIndex += 1;
+  var c = String.fromCharCode(_data[dataIndex]);
+  dataIndex += 1;
 
-        if (table.contains(s + c) ) {
+  if (table.contains(s + c) ) {
 
-          s = s + c;
+  s = s + c;
 
-        } else {
+  } else {
 
-          bitOut.write(table.indexOf(s), bitLength);
+  bitOut.write(table.indexOf(s), bitLength);
 
-          if (table.size() < 0xfff) {
+  if (table.size() < 0xfff) {
 
-            if (table.size() == (1 << bitLength) ) {
-              bitLength += 1;
-            }
+  if (table.size() == (1 << bitLength) ) {
+  bitLength += 1;
+  }
 
-            table.add(s + c);
-          }
+  table.add(s + c);
+  }
 
-          s = c;
-        }
-      }
+  s = c;
+  }
+  }
 
-      bitOut.write(table.indexOf(s), bitLength);
+  bitOut.write(table.indexOf(s), bitLength);
 
-      // end code
-      bitOut.write(endCode, bitLength);
+  // end code
+  bitOut.write(endCode, bitLength);
 
-      bitOut.flush();
+  bitOut.flush();
 
-      return byteOut.toByteArray();
-    };
+  return byteOut.toByteArray();
+  };
 
-    var lzwTable = function() {
+  var lzwTable = function() {
 
-      var _map = {};
-      var _size = 0;
+  var _map = {};
+  var _size = 0;
 
-      var _this = {};
+  var _this = {};
 
-      _this.add = function(key) {
-        if (_this.contains(key) ) {
-          throw 'dup key:' + key;
-        }
-        _map[key] = _size;
-        _size += 1;
-      };
+  _this.add = function(key) {
+  if (_this.contains(key) ) {
+  throw 'dup key:' + key;
+  }
+  _map[key] = _size;
+  _size += 1;
+  };
 
-      _this.size = function() {
-        return _size;
-      };
+  _this.size = function() {
+  return _size;
+  };
 
-      _this.indexOf = function(key) {
-        return _map[key];
-      };
+  _this.indexOf = function(key) {
+  return _map[key];
+  };
 
-      _this.contains = function(key) {
-        return typeof _map[key] != 'undefined';
-      };
+  _this.contains = function(key) {
+  return typeof _map[key]!= 'undefined';
+  };
 
-      return _this;
-    };
+  return _this;
+  };
 
-    return _this;
+  return _this;
   };
 
   var createDataURL = function(width, height, getPixel) {
-    var gif = gifImage(width, height);
-    for (var y = 0; y < height; y += 1) {
-      for (var x = 0; x < width; x += 1) {
-        gif.setPixel(x, y, getPixel(x, y) );
-      }
-    }
+  var gif = gifImage(width, height);
+  for (var y = 0; y < height; y += 1) {
+  for (var x = 0; x < width; x += 1) {
+  gif.setPixel(x, y, getPixel(x, y) );
+  }
+  }
 
-    var b = byteArrayOutputStream();
-    gif.write(b);
+  var b = byteArrayOutputStream();
+  gif.write(b);
 
-    var base64 = base64EncodeOutputStream();
-    var bytes = b.toByteArray();
-    for (var i = 0; i < bytes.length; i += 1) {
-      base64.writeByte(bytes[i]);
-    }
-    base64.flush();
+  var base64 = base64EncodeOutputStream();
+  var bytes = b.toByteArray();
+  for (var i = 0; i < bytes.length; i += 1) {
+  base64.writeByte(bytes[i]);
+  }
+  base64.flush();
 
-    return 'data:image/gif;base64,' + base64;
+  return 'data:image/gif;base64,' + base64;
   };
 
   //---------------------------------------------------------------------
@@ -5010,88 +5010,88 @@ var qrcode = function() {
 !function() {
 
   qrcode.stringToBytesFuncs['UTF-8'] = function(s) {
-    // http://stackoverflow.com/questions/18729405/how-to-convert-utf8-string-to-byte-array
-    function toUTF8Array(str) {
-      var utf8 = [];
-      for (var i=0; i < str.length; i++) {
-        var charcode = str.charCodeAt(i);
-        if (charcode < 0x80) utf8.push(charcode);
-        else if (charcode < 0x800) {
-          utf8.push(0xc0 | (charcode >> 6),
-              0x80 | (charcode & 0x3f));
-        }
-        else if (charcode < 0xd800 || charcode >= 0xe000) {
-          utf8.push(0xe0 | (charcode >> 12),
-              0x80 | ((charcode>>6) & 0x3f),
-              0x80 | (charcode & 0x3f));
-        }
-        // surrogate pair
-        else {
-          i++;
-          // UTF-16 encodes 0x10000-0x10FFFF by
-          // subtracting 0x10000 and splitting the
-          // 20 bits of 0x0-0xFFFFF into two halves
-          charcode = 0x10000 + (((charcode & 0x3ff)<<10)
-            | (str.charCodeAt(i) & 0x3ff));
-          utf8.push(0xf0 | (charcode >>18),
-              0x80 | ((charcode>>12) & 0x3f),
-              0x80 | ((charcode>>6) & 0x3f),
-              0x80 | (charcode & 0x3f));
-        }
-      }
-      return utf8;
-    }
-    return toUTF8Array(s);
+  // http://stackoverflow.com/questions/18729405/how-to-convert-utf8-string-to-byte-array
+  function toUTF8Array(str) {
+  var utf8 = [];
+  for (var i=0; i < str.length; i++) {
+  var charcode = str.charCodeAt(i);
+  if (charcode < 0x80) utf8.push(charcode);
+  else if (charcode < 0x800) {
+  utf8.push(0xc0 | (charcode >> 6),
+  0x80 | (charcode & 0x3f));
+  }
+  else if (charcode < 0xd800 || charcode >= 0xe000) {
+  utf8.push(0xe0 | (charcode >> 12),
+  0x80 | ((charcode>>6) & 0x3f),
+  0x80 | (charcode & 0x3f));
+  }
+  // surrogate pair
+  else {
+  i++;
+  // UTF-16 encodes 0x10000-0x10FFFF by
+  // subtracting 0x10000 and splitting the
+  // 20 bits of 0x0-0xFFFFF into two halves
+  charcode = 0x10000 + (((charcode & 0x3ff)<<10)
+  | (str.charCodeAt(i) & 0x3ff));
+  utf8.push(0xf0 | (charcode >>18),
+  0x80 | ((charcode>>12) & 0x3f),
+  0x80 | ((charcode>>6) & 0x3f),
+  0x80 | (charcode & 0x3f));
+  }
+  }
+  return utf8;
+  }
+  return toUTF8Array(s);
   };
 
 }();
 
 (function (factory) {
   if (typeof define === 'function' && define.amd) {
-      define([], factory);
+  define([], factory);
   } else if (typeof exports === 'object') {
-      module.exports = factory();
+  module.exports = factory();
   }
 }(function () {
-    return qrcode;
+  return qrcode;
 }));
 
 
 /* ---------- Wiring ---------- */
 function bindNav(root = document) {
   root.querySelectorAll('[data-nav]').forEach(el => {
-    if (el.dataset.bound) return;
-    el.dataset.bound = '1';
-    el.addEventListener('click', (ev) => {
-      ev.preventDefault();
-      showView(el.dataset.nav);
-    });
+  if (el.dataset.bound) return;
+  el.dataset.bound = '1';
+  el.addEventListener('click', (ev) => {
+  ev.preventDefault();
+  showView(el.dataset.nav);
+  });
   });
 }
 function bindRegistration() {
   resetRegRows();
   $('addRegService').addEventListener('click', () =>
-    $('regServices').appendChild(regServiceRow()));
+  $('regServices').appendChild(regServiceRow()));
   $('addRegBarber').addEventListener('click', () =>
-    $('regBarbers').appendChild(regBarberRow()));
+  $('regBarbers').appendChild(regBarberRow()));
   $('pPhotos').addEventListener('change', onRegPhotosPicked);
   $('pWhatsappSame').addEventListener('change', (ev) => {
-    $('pWhatsappWrap').hidden = ev.target.checked;
-    if (!ev.target.checked) $('pWhatsapp').value = digits10($('pPhone').value);
+  $('pWhatsappWrap').hidden = ev.target.checked;
+  if (!ev.target.checked) $('pWhatsapp').value = digits10($('pPhone').value);
   });
   /* Keep the first barber in sync with the owner name until edited. */
   let lastOwner = '';
   $('pOwner').addEventListener('input', (ev) => {
-    const first = $('regBarbers').querySelector('[data-bar-name]');
-    if (first && (first.value === '' || first.value === lastOwner)) {
-      first.value = ev.target.value;
-    }
-    lastOwner = ev.target.value;
+  const first = $('regBarbers').querySelector('[data-bar-name]');
+  if (first && (first.value === '' || first.value === lastOwner)) {
+  first.value = ev.target.value;
+  }
+  lastOwner = ev.target.value;
   });
   $('pLocationBtn').addEventListener('click', (ev) => {
-    useMyLocation(ev.target, $('pLocationStatus'), (lat, lng) => {
-      regLatLng = { lat, lng };
-    });
+  useMyLocation(ev.target, $('pLocationStatus'), (lat, lng) => {
+  regLatLng = { lat, lng };
+  });
   });
 }
 
@@ -5107,9 +5107,9 @@ async function init() {
   refreshChrome();
 
   $('hamburger').addEventListener('click', () => {
-    const nav = $('mobileNav');
-    nav.hidden = !nav.hidden;
-    $('hamburger').setAttribute('aria-expanded', String(!nav.hidden));
+  const nav = $('mobileNav');
+  nav.hidden =!nav.hidden;
+  $('hamburger').setAttribute('aria-expanded', String(!nav.hidden));
   });
   $('tabLogin').addEventListener('click', () => showAuth('login'));
   $('tabRegister').addEventListener('click', () => showAuth('register'));
@@ -5121,89 +5121,89 @@ async function init() {
   $('logoutBtn').addEventListener('click', logout);
   $('logoutBtnMobile').addEventListener('click', logout);
   $('adminSearch').addEventListener('input', (ev) => {
-    adminSearch = ev.target.value;
-    if (adminData) renderAdminShopsTab();   /* list only — search box keeps focus */
+  adminSearch = ev.target.value;
+  if (adminData) renderAdminShopsTab(); /* list only — search box keeps focus */
   });
   $('adminBookingSearch').addEventListener('input', (ev) => {
-    adminBookingSearch = ev.target.value;
-    if (adminData) renderAdminBookingsTab();
+  adminBookingSearch = ev.target.value;
+  if (adminData) renderAdminBookingsTab();
   });
   document.querySelectorAll('[data-admin-tab]').forEach(btn =>
-    btn.addEventListener('click', () => setAdminTab(btn.dataset.adminTab)));
+  btn.addEventListener('click', () => setAdminTab(btn.dataset.adminTab)));
   $('adminRefreshBtn').addEventListener('click', async (ev) => {
-    if (!isAdmin() || adminRefreshing) return;
-    adminRefreshing = true;
-    const done = busy(ev.target, 'Refreshing…');
-    try { await refreshAdmin(); toast('Admin data refreshed'); }
-    catch (e) { toast('Could not refresh — please try again.'); }
-    finally { adminRefreshing = false; done(); }
+  if (!isAdmin() || adminRefreshing) return;
+  adminRefreshing = true;
+  const done = busy(ev.target, 'Refreshing…');
+  try { await refreshAdmin(); toast('Admin data refreshed'); }
+  catch (e) { toast('Could not refresh — please try again.'); }
+  finally { adminRefreshing = false; done(); }
   });
   startAdminPoll();
   startPartnerPoll();
   $('changeEmail').addEventListener('click', () => showLoginStep('email'));
   $('resendLink').addEventListener('click', async (ev) => {
-    if (!loginEmailAddress || ev.target.disabled) return;
-    ev.target.disabled = true;
-    setTimeout(() => { ev.target.disabled = false; }, 60000);
-    $('checkErr').textContent = '';
-    const done = busy(ev.target, 'Sending…');
-    try {
-      await sendLoginLink(loginEmailAddress);
-      toast('New login link sent to ' + loginEmailAddress);
-    } catch (e) {
-      $('checkErr').textContent = friendlyAuthError(e, 'resend');
-    } finally { done(); }
+  if (!loginEmailAddress || ev.target.disabled) return;
+  ev.target.disabled = true;
+  setTimeout(() => { ev.target.disabled = false; }, 60000);
+  $('checkErr').textContent = '';
+  const done = busy(ev.target, 'Sending…');
+  try {
+  await sendLoginLink(loginEmailAddress);
+  toast('New login link sent to ' + loginEmailAddress);
+  } catch (e) {
+  $('checkErr').textContent = friendlyAuthError(e, 'resend');
+  } finally { done(); }
   });
 
   if (!sb) {
-    $('loginErr').textContent = 'Login service could not load — please refresh the page.'; toast('Backend not connected — check shared/config.js');
-    return;
+  $('loginErr').textContent = 'Login service could not load — please refresh the page.'; toast('Backend not connected — check shared/config.js');
+  return;
   }
   /* Auth return (Google OAuth or email magic link): supabase-js
-     reads the session from the redirect URL (detectSessionInUrl).
-     A cancelled/expired login comes back with an error instead —
-     explain it simply. */
+  reads the session from the redirect URL (detectSessionInUrl).
+  A cancelled/expired login comes back with an error instead —
+  explain it simply. */
   const hashParams = new URLSearchParams(window.location.hash.replace(/^#/, ''));
   const queryParams = new URLSearchParams(window.location.search);
   const cameFromAuth = hashParams.has('access_token') || hashParams.has('error')
-    || queryParams.has('code') || queryParams.has('error');
+  || queryParams.has('code') || queryParams.has('error');
   const cleanAuthUrl = () => {
-    const url = new URL(window.location.href);
-    ['code', 'state', 'error', 'error_code', 'error_description']
-      .forEach(k => url.searchParams.delete(k));
-    url.hash = '';
-    history.replaceState(null, '', url.pathname + url.search);
+  const url = new URL(window.location.href);
+  ['code', 'state', 'error', 'error_code', 'error_description']
+ .forEach(k => url.searchParams.delete(k));
+  url.hash = '';
+  history.replaceState(null, '', url.pathname + url.search);
   };
   if (hashParams.has('error') || queryParams.has('error')) {
-    $('loginErr').textContent =
-      'Login was cancelled or the link expired. Please try again.';
-    cleanAuthUrl();
+  $('loginErr').textContent =
+  'Login was cancelled or the link expired. Please try again.';
+  cleanAuthUrl();
   }
 
   /* Restore session (login persists on this device), including
-     the session supabase-js just parsed from the redirect URL. */
+  the session supabase-js just parsed from the redirect URL. */
   const { data } = await sb.auth.getSession();
   if (data && data.session) {
-    currentUser = data.session.user;
-    await afterLogin();
-    if (cameFromAuth) {
-      cleanAuthUrl();
-      toast('Welcome! You are logged in.');
-    }
-    showView(isAdmin() ? 'admin' : 'dashboard');
+  currentUser = data.session.user;
+  await afterLogin();
+  if (cameFromAuth) {
+  cleanAuthUrl();
+  toast('Welcome! You are logged in.');
+  }
+  showView(isAdmin()? 'admin' : 'dashboard');
   }
   sb.auth.onAuthStateChange(async (event, session) => {
-    if (event === 'SIGNED_OUT') {
-      currentUser = null; currentProfile = null; adminData = null;
-      refreshChrome();
-    } else if (session && (!currentUser || currentUser.id !== session.user.id)) {
-      currentUser = session.user;
-      await afterLogin();
-      if (event === 'SIGNED_IN') {
-        cleanAuthUrl();
-        showView(isAdmin() ? 'admin' : 'dashboard');
-      }
-    }
+  if (event === 'SIGNED_OUT') {
+  currentUser = null; currentProfile = null; adminData = null;
+  refreshChrome();
+  } else if (session && (!currentUser || currentUser.id!== session.user.id)) {
+  currentUser = session.user;
+  await afterLogin();
+  if (event === 'SIGNED_IN') {
+  cleanAuthUrl();
+  showView(isAdmin()? 'admin' : 'dashboard');
+  }
+  }
   });
 }
 
@@ -5212,41 +5212,41 @@ document.addEventListener('DOMContentLoaded', init);
 /* ---------- PWA: installable app + offline shell ---------- */
 (function initPwa() {
   try {
-    if ('serviceWorker' in navigator && /^https?:$/.test(window.location.protocol)) {
-      window.addEventListener('load', () => {
-        navigator.serviceWorker.register('sw.js').catch(() => { /* app still works online */ });
-      });
-    }
-    const standalone = window.matchMedia('(display-mode: standalone)').matches
-      || window.navigator.standalone === true;
-    const banner = document.getElementById('installBanner');
-    const iosHint = document.getElementById('iosInstallHint');
-    if (standalone) return; /* already installed */
-    const isIos = /iphone|ipad|ipod/i.test(navigator.userAgent)
-      && !/crios|fxios/i.test(navigator.userAgent);
-    if (isIos && iosHint) iosHint.hidden = false;
-    if (!banner) return;
-    let dismissed = false;
-    try { dismissed = localStorage.getItem('hg-install-dismissed') === '1'; } catch (e) { /* private mode */ }
-    let deferredPrompt = null;
-    window.addEventListener('beforeinstallprompt', (event) => {
-      event.preventDefault();
-      deferredPrompt = event;
-      if (!dismissed) banner.hidden = false;
-    });
-    window.addEventListener('appinstalled', () => { banner.hidden = true; deferredPrompt = null; });
-    const installBtn = document.getElementById('installBtn');
-    if (installBtn) installBtn.addEventListener('click', async () => {
-      if (!deferredPrompt) return;
-      deferredPrompt.prompt();
-      try { await deferredPrompt.userChoice; } catch (e) { /* ignore */ }
-      deferredPrompt = null;
-      banner.hidden = true;
-    });
-    const dismissBtn = document.getElementById('installDismiss');
-    if (dismissBtn) dismissBtn.addEventListener('click', () => {
-      banner.hidden = true;
-      try { localStorage.setItem('hg-install-dismissed', '1'); } catch (e) { /* ignore */ }
-    });
+  if ('serviceWorker' in navigator && /^https?:$/.test(window.location.protocol)) {
+  window.addEventListener('load', () => {
+  navigator.serviceWorker.register('sw.js').catch(() => { /* app still works online */ });
+  });
+  }
+  const standalone = window.matchMedia('(display-mode: standalone)').matches
+  || window.navigator.standalone === true;
+  const banner = document.getElementById('installBanner');
+  const iosHint = document.getElementById('iosInstallHint');
+  if (standalone) return; /* already installed */
+  const isIos = /iphone|ipad|ipod/i.test(navigator.userAgent)
+  &&!/crios|fxios/i.test(navigator.userAgent);
+  if (isIos && iosHint) iosHint.hidden = false;
+  if (!banner) return;
+  let dismissed = false;
+  try { dismissed = localStorage.getItem('hg-install-dismissed') === '1'; } catch (e) { /* private mode */ }
+  let deferredPrompt = null;
+  window.addEventListener('beforeinstallprompt', (event) => {
+  event.preventDefault();
+  deferredPrompt = event;
+  if (!dismissed) banner.hidden = false;
+  });
+  window.addEventListener('appinstalled', () => { banner.hidden = true; deferredPrompt = null; });
+  const installBtn = document.getElementById('installBtn');
+  if (installBtn) installBtn.addEventListener('click', async () => {
+  if (!deferredPrompt) return;
+  deferredPrompt.prompt();
+  try { await deferredPrompt.userChoice; } catch (e) { /* ignore */ }
+  deferredPrompt = null;
+  banner.hidden = true;
+  });
+  const dismissBtn = document.getElementById('installDismiss');
+  if (dismissBtn) dismissBtn.addEventListener('click', () => {
+  banner.hidden = true;
+  try { localStorage.setItem('hg-install-dismissed', '1'); } catch (e) { /* ignore */ }
+  });
   } catch (e) { /* PWA is progressive enhancement only */ }
 })();

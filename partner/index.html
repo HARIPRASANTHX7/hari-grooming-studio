@@ -27,21 +27,21 @@
 
 <header class="header">
   <div class="container header-in">
-    <a class="brand" href="#" data-nav="landing" aria-label="Mudizo Partner home">
-      <img class="brand-logo" src="logo.svg" alt="" width="42" height="42">
-      <span class="brand-text">MUDI<span>ZO</span><small class="partner-tag">PARTNER</small></span>
-    </a>
-    <nav class="nav" id="partnerNav" aria-label="Partner" hidden>
-      <button class="nav-link is-active" data-nav="dashboard">My Studio</button>
-      <button class="nav-link admin-only" data-nav="admin" hidden>Admin <span class="nav-badge" id="pendingCount" hidden>0</span></button>
-      <button class="nav-link" id="logoutBtn">Logout</button>
-    </nav>
-    <button class="hamburger" id="hamburger" aria-label="Open menu" aria-expanded="false" hidden>☰</button>
+  <a class="brand" href="#" data-nav="landing" aria-label="Mudizo Partner home">
+  <img class="brand-logo" src="logo.svg" alt="" width="42" height="42">
+  <span class="brand-text">MUDI<span>ZO</span><small class="partner-tag">PARTNER</small></span>
+  </a>
+  <nav class="nav" id="partnerNav" aria-label="Partner" hidden>
+  <button class="nav-link is-active" data-nav="dashboard">My Studio</button>
+  <button class="nav-link admin-only" data-nav="admin" hidden>Admin <span class="nav-badge" id="pendingCount" hidden>0</span></button>
+  <button class="nav-link" id="logoutBtn">Logout</button>
+  </nav>
+  <button class="hamburger" id="hamburger" aria-label="Open menu" aria-expanded="false" hidden>☰</button>
   </div>
   <div class="mobile-nav" id="mobileNav" hidden>
-    <button data-nav="dashboard">My Studio</button>
-    <button data-nav="admin" class="admin-only" hidden>Admin</button>
-    <button id="logoutBtnMobile">Logout</button>
+  <button data-nav="dashboard">My Studio</button>
+  <button data-nav="admin" class="admin-only" hidden>Admin</button>
+  <button id="logoutBtnMobile">Logout</button>
   </div>
 </header>
 
@@ -49,225 +49,225 @@
 <!-- ============ LANDING / LOGIN / REGISTER ============ -->
 <section class="view is-active" id="view-landing">
   <div class="hero">
-    <div class="container">
-      <h1>Grow your studio. <span>Fill every chair.</span></h1>
-      <p class="hero-sub">Customers nearby find your studio and book slots online. You manage bookings, services and prices here.</p>
+  <div class="container">
+  <h1>Grow your studio. <span>Fill every chair.</span></h1>
+  <p class="hero-sub">Customers nearby find your studio and book slots online. You manage bookings, services and prices here.</p>
 
-      <div class="install-banner" id="installBanner" hidden>
-        <img src="icons/icon-192.png" alt="" width="40" height="40">
-        <span>Install the Partner app — manage bookings from your home screen</span>
-        <button class="btn btn-gold install-btn" id="installBtn" type="button">Install app</button>
-        <button class="install-dismiss" id="installDismiss" type="button" aria-label="Dismiss install suggestion">✕</button>
-      </div>
-    </div>
+  <div class="install-banner" id="installBanner" hidden>
+  <img src="icons/icon-192.png" alt="" width="40" height="40">
+  <span>Install the Partner app — manage bookings from your home screen</span>
+  <button class="btn btn-gold install-btn" id="installBtn" type="button">Install app</button>
+  <button class="install-dismiss" id="installDismiss" type="button" aria-label="Dismiss install suggestion">✕</button>
+  </div>
+  </div>
   </div>
 
   <div class="container page narrow">
-    <div class="auth-tabs" role="tablist" aria-label="Partner access">
-      <button class="auth-tab is-active" id="tabLogin" role="tab" aria-selected="true">Partner login</button>
-      <button class="auth-tab" id="tabRegister" role="tab" aria-selected="false">Register your studio</button>
-    </div>
+  <div class="auth-tabs" role="tablist" aria-label="Partner access">
+  <button class="auth-tab is-active" id="tabLogin" role="tab" aria-selected="true">Partner login</button>
+  <button class="auth-tab" id="tabRegister" role="tab" aria-selected="false">Register your studio</button>
+  </div>
 
-    <form class="panel auth-panel" id="loginForm" novalidate>
-      <div id="loginStepEmail">
-        <h3>Login to your dashboard</h3>
-        <p class="page-sub" style="margin-bottom:16px">One tap with Google, or we will email you a login link. No password needed.</p>
-        <button class="btn btn-google btn-block btn-lg" type="button" id="googleLoginBtn">
-          <svg class="google-mark" viewBox="0 0 48 48" width="20" height="20" aria-hidden="true" focusable="false"><path fill="#FFC107" d="M43.6 20.1H42V20H24v8h11.3C33.7 32.7 29.2 36 24 36c-6.6 0-12-5.4-12-12s5.4-12 12-12c3.1 0 5.9 1.2 8 3l5.7-5.7C34.3 6.1 29.3 4 24 4 13 4 4 13 4 24s9 20 20 20 20-9 20-20c0-1.3-.1-2.6-.4-3.9z"/><path fill="#FF3D00" d="m6.3 14.7 6.6 4.8C14.7 15.1 19 12 24 12c3.1 0 5.9 1.2 8 3l5.7-5.7C34.3 6.1 29.3 4 24 4 16.3 4 9.7 8.3 6.3 14.7z"/><path fill="#4CAF50" d="M24 44c5.2 0 9.9-2 13.4-5.2l-6.2-5.2C29.2 35.1 26.7 36 24 36c-5.2 0-9.6-3.3-11.3-8l-6.5 5C9.5 39.6 16.2 44 24 44z"/><path fill="#1976D2" d="M43.6 20.1H42V20H24v8h11.3c-.8 2.2-2.2 4.2-4.1 5.6l6.2 5.2C36.9 39.2 44 34 44 24c0-1.3-.1-2.6-.4-3.9z"/></svg>
-          <span>Continue with Google</span>
-        </button>
-        <div class="auth-divider" aria-hidden="true"><span>or</span></div>
-        <label>Email address *<input id="loginEmail" maxlength="254" type="email" placeholder="you@example.com" autocomplete="email"><small class="err" id="loginErr" role="alert"></small><p class="fine" id="loginStatus" role="status" aria-live="polite" hidden></p></label>
-        <button class="btn btn-gold btn-block btn-lg" type="submit" id="sendLinkBtn">Send login link →</button>
-        <p class="fine" style="margin-top:12px">Google and email login are free. Mobile OTP login comes later (SMS charges apply per message).</p>
-      </div>
-      <div id="loginStepCheck" hidden>
-        <h3>Check your email 📩</h3>
-        <p class="page-sub" style="margin-bottom:16px" id="loginSentTo"></p>
-        <p class="fine" style="margin-top:0">Open the email on this device and click the login link — you will come straight back here, logged in. If you do not see it in a minute, check your spam folder.</p>
-        <small class="err" id="checkErr"></small>
-        <div class="btn-row" style="margin-top:12px">
-          <button class="btn btn-ghost btn-sm" type="button" id="resendLink">Resend link</button>
-          <button class="btn btn-ghost btn-sm" type="button" id="changeEmail">Use a different email</button>
-        </div>
-      </div>
-    </form>
+  <form class="panel auth-panel" id="loginForm" novalidate>
+  <div id="loginStepEmail">
+  <h3>Login to your dashboard</h3>
+  <p class="page-sub" style="margin-bottom:16px">One tap with Google, or we will email you a login link. No password needed.</p>
+  <button class="btn btn-google btn-block btn-lg" type="button" id="googleLoginBtn">
+  <svg class="google-mark" viewBox="0 0 48 48" width="20" height="20" aria-hidden="true" focusable="false"><path fill="#FFC107" d="M43.6 20.1H42V20H24v8h11.3C33.7 32.7 29.2 36 24 36c-6.6 0-12-5.4-12-12s5.4-12 12-12c3.1 0 5.9 1.2 8 3l5.7-5.7C34.3 6.1 29.3 4 24 4 13 4 4 13 4 24s9 20 20 20 20-9 20-20c0-1.3-.1-2.6-.4-3.9z"/><path fill="#FF3D00" d="m6.3 14.7 6.6 4.8C14.7 15.1 19 12 24 12c3.1 0 5.9 1.2 8 3l5.7-5.7C34.3 6.1 29.3 4 24 4 16.3 4 9.7 8.3 6.3 14.7z"/><path fill="#4CAF50" d="M24 44c5.2 0 9.9-2 13.4-5.2l-6.2-5.2C29.2 35.1 26.7 36 24 36c-5.2 0-9.6-3.3-11.3-8l-6.5 5C9.5 39.6 16.2 44 24 44z"/><path fill="#1976D2" d="M43.6 20.1H42V20H24v8h11.3c-.8 2.2-2.2 4.2-4.1 5.6l6.2 5.2C36.9 39.2 44 34 44 24c0-1.3-.1-2.6-.4-3.9z"/></svg>
+  <span>Continue with Google</span>
+  </button>
+  <div class="auth-divider" aria-hidden="true"><span>or</span></div>
+  <label>Email address *<input id="loginEmail" maxlength="254" type="email" placeholder="you@example.com" autocomplete="email"><small class="err" id="loginErr" role="alert"></small><p class="fine" id="loginStatus" role="status" aria-live="polite" hidden></p></label>
+  <button class="btn btn-gold btn-block btn-lg" type="submit" id="sendLinkBtn">Send login link →</button>
+  <p class="fine" style="margin-top:12px">Google and email login are free. Mobile OTP login comes later (SMS charges apply per message).</p>
+  </div>
+  <div id="loginStepCheck" hidden>
+  <h3>Check your email </h3>
+  <p class="page-sub" style="margin-bottom:16px" id="loginSentTo"></p>
+  <p class="fine" style="margin-top:0">Open the email on this device and click the login link — you will come straight back here, logged in. If you do not see it in a minute, check your spam folder.</p>
+  <small class="err" id="checkErr"></small>
+  <div class="btn-row" style="margin-top:12px">
+  <button class="btn btn-ghost btn-sm" type="button" id="resendLink">Resend link</button>
+  <button class="btn btn-ghost btn-sm" type="button" id="changeEmail">Use a different email</button>
+  </div>
+  </div>
+  </form>
 
-    <form class="panel auth-panel" id="partnerForm" novalidate hidden>
-      <h3>Register your studio</h3>
-      <p class="page-sub" style="margin-bottom:16px">Fill your shop details once. Customers see your shop, services and location — your phone and WhatsApp stay private (admin contact only), and customers contact you only through the app. Login first, then submit; the Mudizo team approves your studio before customers can book it.</p>
+  <form class="panel auth-panel" id="partnerForm" novalidate hidden>
+  <h3>Register your studio</h3>
+  <p class="page-sub" style="margin-bottom:16px">Fill your shop details once. Customers see your shop, services and location — your phone and WhatsApp stay private (admin contact only), and customers contact you only through the app. Login first, then submit; the Mudizo team approves your studio before customers can book it.</p>
 
-      <h4 class="form-section">Owner &amp; contact</h4>
-      <div class="form-grid">
-        <label>Owner name *<input id="pOwner" maxlength="60" type="text" placeholder="Your name" autocomplete="name"><small class="err" data-err="pOwner"></small></label>
-        <label>Mobile number * (admin contact only — not shown to customers)<input id="pPhone" type="tel" inputmode="numeric" maxlength="10" placeholder="10-digit mobile" autocomplete="tel"><small class="err" data-err="pPhone"></small></label>
-      </div>
-      <label class="check-row"><input type="checkbox" id="pWhatsappSame" checked> WhatsApp number is same as mobile</label>
-      <label id="pWhatsappWrap" hidden>WhatsApp number * (admin contact only — not shown to customers)<input id="pWhatsapp" type="tel" inputmode="numeric" maxlength="10" placeholder="10-digit WhatsApp number"><small class="err" data-err="pWhatsapp"></small></label>
+  <h4 class="form-section">Owner &amp; contact</h4>
+  <div class="form-grid">
+  <label>Owner name *<input id="pOwner" maxlength="60" type="text" placeholder="Your name" autocomplete="name"><small class="err" data-err="pOwner"></small></label>
+  <label>Mobile number * (admin contact only — not shown to customers)<input id="pPhone" type="tel" inputmode="numeric" maxlength="10" placeholder="10-digit mobile" autocomplete="tel"><small class="err" data-err="pPhone"></small></label>
+  </div>
+  <label class="check-row"><input type="checkbox" id="pWhatsappSame" checked> WhatsApp number is same as mobile</label>
+  <label id="pWhatsappWrap" hidden>WhatsApp number * (admin contact only — not shown to customers)<input id="pWhatsapp" type="tel" inputmode="numeric" maxlength="10" placeholder="10-digit WhatsApp number"><small class="err" data-err="pWhatsapp"></small></label>
 
-      <h4 class="form-section">Studio details</h4>
-      <div class="form-grid">
-        <label>Studio name *<input id="pStudio" maxlength="80" type="text" placeholder="e.g. Royal Cuts Studio"><small class="err" data-err="pStudio"></small></label>
-        <label>Area *<input id="pArea" maxlength="60" type="text" placeholder="e.g. RS Puram"><small class="err" data-err="pArea"></small></label>
-        <label>City *<input id="pCity" maxlength="60" type="text" value="Coimbatore" placeholder="City"><small class="err" data-err="pCity"></small></label>
-        <label>Pincode *<input id="pPincode" type="tel" inputmode="numeric" maxlength="6" placeholder="e.g. 641002"><small class="err" data-err="pPincode"></small></label>
-      </div>
-      <label>Address *<input id="pAddress" maxlength="200" type="text" placeholder="Shop no, street, landmark"><small class="err" data-err="pAddress"></small></label>
-      <label>About your shop (max 500 letters)<textarea id="pAbout" maxlength="500" rows="3" placeholder="e.g. Best fade cuts near RS Puram. AC shop, experienced barbers…"></textarea><small class="err" data-err="pAbout"></small></label>
+  <h4 class="form-section">Studio details</h4>
+  <div class="form-grid">
+  <label>Studio name *<input id="pStudio" maxlength="80" type="text" placeholder="e.g. Royal Cuts Studio"><small class="err" data-err="pStudio"></small></label>
+  <label>Area *<input id="pArea" maxlength="60" type="text" placeholder="e.g. RS Puram"><small class="err" data-err="pArea"></small></label>
+  <label>City *<input id="pCity" maxlength="60" type="text" value="Coimbatore" placeholder="City"><small class="err" data-err="pCity"></small></label>
+  <label>Pincode *<input id="pPincode" type="tel" inputmode="numeric" maxlength="6" placeholder="e.g. 641002"><small class="err" data-err="pPincode"></small></label>
+  </div>
+  <label>Address *<input id="pAddress" maxlength="200" type="text" placeholder="Shop no, street, landmark"><small class="err" data-err="pAddress"></small></label>
+  <label>About your shop (max 500 letters)<textarea id="pAbout" maxlength="500" rows="3" placeholder="e.g. Best fade cuts near RS Puram. AC shop, experienced barbers…"></textarea><small class="err" data-err="pAbout"></small></label>
 
-      <h4 class="form-section">Timings</h4>
-      <div class="form-grid">
-        <label>Opening time *<input id="pOpen" type="time" value="10:00"><small class="err" data-err="pOpen"></small></label>
-        <label>Closing time *<input id="pClose" type="time" value="21:00"><small class="err" data-err="pClose"></small></label>
-        <label>Weekly off day
-          <select id="pWeeklyOff">
-            <option value="">No weekly off (open all days)</option>
-            <option value="monday">Monday</option>
-            <option value="tuesday">Tuesday</option>
-            <option value="wednesday">Wednesday</option>
-            <option value="thursday">Thursday</option>
-            <option value="friday">Friday</option>
-            <option value="saturday">Saturday</option>
-            <option value="sunday">Sunday</option>
-          </select><small class="err" data-err="pWeeklyOff"></small></label>
-      </div>
+  <h4 class="form-section">Timings</h4>
+  <div class="form-grid">
+  <label>Opening time *<input id="pOpen" type="time" value="10:00"><small class="err" data-err="pOpen"></small></label>
+  <label>Closing time *<input id="pClose" type="time" value="21:00"><small class="err" data-err="pClose"></small></label>
+  <label>Weekly off day
+  <select id="pWeeklyOff">
+  <option value="">No weekly off (open all days)</option>
+  <option value="monday">Monday</option>
+  <option value="tuesday">Tuesday</option>
+  <option value="wednesday">Wednesday</option>
+  <option value="thursday">Thursday</option>
+  <option value="friday">Friday</option>
+  <option value="saturday">Saturday</option>
+  <option value="sunday">Sunday</option>
+  </select><small class="err" data-err="pWeeklyOff"></small></label>
+  </div>
 
-      <h4 class="form-section">Location</h4>
-      <label>Google Maps link (optional)<input id="pMaps" maxlength="500" type="url" placeholder="https://maps.app.goo.gl/…"><small class="err" data-err="pMaps"></small></label>
-      <div class="btn-row" style="justify-content:flex-start;margin-top:0">
-        <button class="btn btn-ghost btn-sm" type="button" id="pLocationBtn">📍 Use my current location</button>
-        <span class="fine" id="pLocationStatus" style="margin-top:0" role="status" aria-live="polite">Stand inside your shop and tap this — customers can find you easily.</span>
-      </div>
+  <h4 class="form-section">Location</h4>
+  <label>Google Maps link (optional)<input id="pMaps" maxlength="500" type="url" placeholder="https://maps.app.goo.gl/…"><small class="err" data-err="pMaps"></small></label>
+  <div class="btn-row" style="justify-content:flex-start;margin-top:0">
+  <button class="btn btn-ghost btn-sm" type="button" id="pLocationBtn">Use my current location</button>
+  <span class="fine" id="pLocationStatus" style="margin-top:0" role="status" aria-live="polite">Stand inside your shop and tap this — customers can find you easily.</span>
+  </div>
 
-      <h4 class="form-section">Shop photos (max 6)</h4>
-      <label>Add photos<input id="pPhotos" type="file" accept="image/*" multiple></label>
-      <p class="fine" style="margin-top:0">First photo becomes your cover photo. Photos upload when you submit (after login). No photo? No problem — add later from dashboard.</p>
-      <div class="photo-preview" id="pPhotoPreview"></div>
-      <small class="err" data-err="pPhotos"></small>
+  <h4 class="form-section">Shop photos (max 6)</h4>
+  <label>Add photos<input id="pPhotos" type="file" accept="image/*" multiple></label>
+  <p class="fine" style="margin-top:0">First photo becomes your cover photo. Photos upload when you submit (after login). No photo? No problem — add later from dashboard.</p>
+  <div class="photo-preview" id="pPhotoPreview"></div>
+  <small class="err" data-err="pPhotos"></small>
 
-      <h4 class="form-section">Services &amp; prices *</h4>
-      <p class="fine" style="margin-top:0;margin-bottom:10px">Add at least one service. Your lowest price becomes the "starting price" customers see.</p>
-      <div id="regServices"></div>
-      <small class="err" data-err="regServices"></small>
-      <button class="btn btn-ghost btn-sm" type="button" id="addRegService">+ Add another service</button>
+  <h4 class="form-section">Services &amp; prices *</h4>
+  <p class="fine" style="margin-top:0;margin-bottom:10px">Add at least one service. Your lowest price becomes the "starting price" customers see.</p>
+  <div id="regServices"></div>
+  <small class="err" data-err="regServices"></small>
+  <button class="btn btn-ghost btn-sm" type="button" id="addRegService">+ Add another service</button>
 
-      <h4 class="form-section">Barbers *</h4>
-      <div id="regBarbers"></div>
-      <small class="err" data-err="regBarbers"></small>
-      <button class="btn btn-ghost btn-sm" type="button" id="addRegBarber">+ Add another barber</button>
+  <h4 class="form-section">Barbers *</h4>
+  <div id="regBarbers"></div>
+  <small class="err" data-err="regBarbers"></small>
+  <button class="btn btn-ghost btn-sm" type="button" id="addRegBarber">+ Add another barber</button>
 
-      <button class="btn btn-gold btn-block btn-lg" type="submit" style="margin-top:22px">Submit for approval</button>
-    </form>
+  <button class="btn btn-gold btn-block btn-lg" type="submit" style="margin-top:22px">Submit for approval</button>
+  </form>
 
-    <div class="panel success-panel auth-panel" id="partnerSuccess" hidden>
-      <div class="success-ico small">✓</div>
-      <h3>Application received!</h3>
-      <p id="partnerSuccessText"></p>
-      <p class="fine">Status: <strong>Pending admin approval</strong> — once approved, your studio appears on the customer site.</p>
-      <div class="btn-row">
-        <button class="btn btn-gold" id="successLogin">Open my dashboard</button>
-        <button class="btn btn-ghost" id="successRegisterAnother">Register another studio</button>
-      </div>
-    </div>
+  <div class="panel success-panel auth-panel" id="partnerSuccess" hidden>
+  <div class="success-ico small">✓</div>
+  <h3>Application received!</h3>
+  <p id="partnerSuccessText"></p>
+  <p class="fine">Status: <strong>Pending admin approval</strong> — once approved, your studio appears on the customer site.</p>
+  <div class="btn-row">
+  <button class="btn btn-gold" id="successLogin">Open my dashboard</button>
+  <button class="btn btn-ghost" id="successRegisterAnother">Register another studio</button>
+  </div>
+  </div>
   </div>
 </section>
 
 <!-- ============ PARTNER DASHBOARD ============ -->
 <section class="view" id="view-dashboard">
   <div class="container page">
-    <h2 class="page-title">My studio</h2>
-    <p class="page-sub" id="dashboardSub">Your bookings and services.</p>
-    <div id="dashboardBody"></div>
+  <h2 class="page-title">My studio</h2>
+  <p class="page-sub" id="dashboardSub">Your bookings and services.</p>
+  <div id="dashboardBody"></div>
   </div>
 </section>
 
 <!-- ============ ADMIN ============ -->
 <section class="view" id="view-admin">
   <div class="container page admin-page">
-    <div class="admin-title-row">
-      <div>
-        <h2 class="page-title">Admin</h2>
-        <p class="page-sub" style="margin-bottom:0">Shops, bookings, feedback and blocked customers — each in its own tab.</p>
-      </div>
-      <button class="btn btn-ghost" id="adminRefreshBtn" type="button">↻ Refresh</button>
-    </div>
-    <div class="admin-stats" id="adminStats" aria-label="Overview"></div>
+  <div class="admin-title-row">
+  <div>
+  <h2 class="page-title">Admin</h2>
+  <p class="page-sub" style="margin-bottom:0">Shops, bookings, feedback and blocked customers — each in its own tab.</p>
+  </div>
+  <button class="btn btn-ghost" id="adminRefreshBtn" type="button">↻ Refresh</button>
+  </div>
+  <div class="admin-stats" id="adminStats" aria-label="Overview"></div>
 
-    <div class="admin-tabs" role="tablist" aria-label="Admin sections">
-      <button class="admin-tab is-active" role="tab" aria-selected="true" data-admin-tab="shops" id="adminTabShops">🏪 Shops <span class="admin-tab-badge" id="adminShopsBadge" hidden>0</span></button>
-      <button class="admin-tab" role="tab" aria-selected="false" data-admin-tab="bookings" id="adminTabBookings">🎟 Bookings <span class="admin-tab-badge" id="adminBookingsBadge" hidden>0</span></button>
-      <button class="admin-tab" role="tab" aria-selected="false" data-admin-tab="feedback" id="adminTabFeedback">💬 Feedback <span class="admin-tab-badge" id="adminFeedbackBadge" hidden>0</span></button>
-      <button class="admin-tab" role="tab" aria-selected="false" data-admin-tab="report" id="adminTabReport">📊 Daily report</button>
-      <button class="admin-tab" role="tab" aria-selected="false" data-admin-tab="blocked" id="adminTabBlocked">⛔ Blocked <span class="admin-tab-badge" id="adminBlockedBadge" hidden>0</span></button>
-    </div>
+  <div class="admin-tabs" role="tablist" aria-label="Admin sections">
+  <button class="admin-tab is-active" role="tab" aria-selected="true" data-admin-tab="shops" id="adminTabShops">Shops <span class="admin-tab-badge" id="adminShopsBadge" hidden>0</span></button>
+  <button class="admin-tab" role="tab" aria-selected="false" data-admin-tab="bookings" id="adminTabBookings">Bookings <span class="admin-tab-badge" id="adminBookingsBadge" hidden>0</span></button>
+  <button class="admin-tab" role="tab" aria-selected="false" data-admin-tab="feedback" id="adminTabFeedback">Feedback <span class="admin-tab-badge" id="adminFeedbackBadge" hidden>0</span></button>
+  <button class="admin-tab" role="tab" aria-selected="false" data-admin-tab="report" id="adminTabReport">Daily report</button>
+  <button class="admin-tab" role="tab" aria-selected="false" data-admin-tab="blocked" id="adminTabBlocked">Blocked <span class="admin-tab-badge" id="adminBlockedBadge" hidden>0</span></button>
+  </div>
 
-    <div class="admin-panel" id="adminPanelShops" role="tabpanel" aria-labelledby="adminTabShops">
-      <div id="pendingSection">
-        <h3 class="admin-head">⏳ Pending studio applications</h3>
-        <div id="pendingList"></div>
-      </div>
-      <h3 class="admin-head" id="allStudiosHead">All shops</h3>
-      <div class="admin-toolbar">
-        <input type="search" id="adminSearch" placeholder="Search shop, area, owner or phone…" aria-label="Search shops">
-        <div class="filter-chips" id="adminChips" role="group" aria-label="Filter shops by status"></div>
-      </div>
-      <div id="allStudios"></div>
-    </div>
+  <div class="admin-panel" id="adminPanelShops" role="tabpanel" aria-labelledby="adminTabShops">
+  <div id="pendingSection">
+  <h3 class="admin-head">⏳ Pending studio applications</h3>
+  <div id="pendingList"></div>
+  </div>
+  <h3 class="admin-head" id="allStudiosHead">All shops</h3>
+  <div class="admin-toolbar">
+  <input type="search" id="adminSearch" placeholder="Search shop, area, owner or phone…" aria-label="Search shops">
+  <div class="filter-chips" id="adminChips" role="group" aria-label="Filter shops by status"></div>
+  </div>
+  <div id="allStudios"></div>
+  </div>
 
-    <div class="admin-panel" id="adminPanelBookings" role="tabpanel" aria-labelledby="adminTabBookings" hidden>
-      <div class="admin-toolbar">
-        <input type="search" id="adminBookingSearch" placeholder="Search customer, mobile, shop or booking code…" aria-label="Search bookings">
-        <div class="filter-chips" id="adminBookingChips" role="group" aria-label="Filter bookings"></div>
-      </div>
-      <div id="adminBookings"></div>
-      <p class="fine" id="adminBookingsNote"></p>
-    </div>
+  <div class="admin-panel" id="adminPanelBookings" role="tabpanel" aria-labelledby="adminTabBookings" hidden>
+  <div class="admin-toolbar">
+  <input type="search" id="adminBookingSearch" placeholder="Search customer, mobile, shop or booking code…" aria-label="Search bookings">
+  <div class="filter-chips" id="adminBookingChips" role="group" aria-label="Filter bookings"></div>
+  </div>
+  <div id="adminBookings"></div>
+  <p class="fine" id="adminBookingsNote"></p>
+  </div>
 
-    <div class="admin-panel" id="adminPanelFeedback" role="tabpanel" aria-labelledby="adminTabFeedback" hidden>
-      <h3 class="admin-head">💬 Customer feedback</h3>
-      <p class="fine" style="margin-bottom:12px">Problem, suggestion or question from customers. Reply here — logged-in customers see your reply in My Bookings.</p>
-      <div class="admin-toolbar">
-        <div class="filter-chips" id="adminFeedbackChips" role="group" aria-label="Filter feedback by status"></div>
-      </div>
-      <div id="adminFeedback"></div>
-    </div>
+  <div class="admin-panel" id="adminPanelFeedback" role="tabpanel" aria-labelledby="adminTabFeedback" hidden>
+  <h3 class="admin-head">Customer feedback</h3>
+  <p class="fine" style="margin-bottom:12px">Problem, suggestion or question from customers. Reply here — logged-in customers see your reply in My Bookings.</p>
+  <div class="admin-toolbar">
+  <div class="filter-chips" id="adminFeedbackChips" role="group" aria-label="Filter feedback by status"></div>
+  </div>
+  <div id="adminFeedback"></div>
+  </div>
 
-    <div class="admin-panel" id="adminPanelReport" role="tabpanel" aria-labelledby="adminTabReport" hidden>
-      <h3 class="admin-head">📊 Daily report</h3>
-      <div id="adminReport"></div>
-      <h3 class="admin-head">🏆 Top studios (last 30 days)</h3>
-      <div id="adminTopStudios"></div>
-    </div>
+  <div class="admin-panel" id="adminPanelReport" role="tabpanel" aria-labelledby="adminTabReport" hidden>
+  <h3 class="admin-head">Daily report</h3>
+  <div id="adminReport"></div>
+  <h3 class="admin-head">Top studios (last 30 days)</h3>
+  <div id="adminTopStudios"></div>
+  </div>
 
-    <div class="admin-panel" id="adminPanelBlocked" role="tabpanel" aria-labelledby="adminTabBlocked" hidden>
-      <h3 class="admin-head">⛔ Blocked customers (no-show)</h3>
-      <div id="blockedCustomers"></div>
-    </div>
+  <div class="admin-panel" id="adminPanelBlocked" role="tabpanel" aria-labelledby="adminTabBlocked" hidden>
+  <h3 class="admin-head">Blocked customers (no-show)</h3>
+  <div id="blockedCustomers"></div>
+  </div>
   </div>
 </section>
 </main>
 
 <footer class="footer">
   <div class="container footer-grid">
-    <div>
-      <a class="brand" href="#" data-nav="landing">
-        <img class="brand-logo" src="logo.svg" alt="" width="38" height="38">
-        <span class="brand-text">MUDI<span>ZO</span><small class="partner-tag">PARTNER</small></span>
-      </a>
-      <p class="footer-about">Mudizo Partner — the business side of Mudizo. Bookings, services and earnings for studio owners.</p>
-    </div>
-    <div>
-      <h4>Partner</h4>
-      <button data-nav="dashboard">My studio dashboard</button>
-      <button data-nav="admin" class="admin-only" hidden>Admin approvals</button>
-    </div>
-    <div>
-      <h4>Contact</h4>
-      <p>📞 <a href="tel:+919876543210">+91 98765 43210</a></p>
-      <p>💬 <a href="https://wa.me/919876543210" target="_blank" rel="noopener">WhatsApp us</a></p>
-      <p class="fine">Demo contact — to be replaced with real details.</p>
-      <p><a class="partner-site-link" href="../customer/">← Customer site</a></p>
-    </div>
+  <div>
+  <a class="brand" href="#" data-nav="landing">
+  <img class="brand-logo" src="logo.svg" alt="" width="38" height="38">
+  <span class="brand-text">MUDI<span>ZO</span><small class="partner-tag">PARTNER</small></span>
+  </a>
+  <p class="footer-about">Mudizo Partner — the business side of Mudizo. Bookings, services and earnings for studio owners.</p>
+  </div>
+  <div>
+  <h4>Partner</h4>
+  <button data-nav="dashboard">My studio dashboard</button>
+  <button data-nav="admin" class="admin-only" hidden>Admin approvals</button>
+  </div>
+  <div>
+  <h4>Contact</h4>
+  <p><a href="tel:+919876543210">+91 98765 43210</a></p>
+  <p><a href="https://wa.me/919876543210" target="_blank" rel="noopener">WhatsApp us</a></p>
+  <p class="fine">Demo contact — to be replaced with real details.</p>
+  <p><a class="partner-site-link" href="../customer/">← Customer site</a></p>
+  </div>
   </div>
   <div class="container footer-bottom">© <span id="year"></span> Mudizo Partner · Live dashboard<br><a class="partner-site-link" href="../privacy.html">Privacy Policy</a> · <a class="partner-site-link" href="../terms.html">Terms of Service</a></div>
 <div class="ios-install-hint" id="iosInstallHint" hidden>On iPhone: tap <strong>Share</strong> → <strong>Add to Home Screen</strong> to install this app.</div>

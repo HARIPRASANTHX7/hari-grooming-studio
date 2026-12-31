@@ -27,29 +27,29 @@
 
 <header class="header">
   <div class="container header-in">
-    <a class="brand" href="#" data-nav="home" aria-label="Mudizo home">
-      <img class="brand-logo" src="logo.svg" alt="" width="42" height="42">
-      <span class="brand-text">MUDI<span>ZO</span></span>
-    </a>
-    <nav class="nav" aria-label="Main">
-      <button class="nav-link is-active" data-nav="home">Studios</button>
-      <button class="nav-link" data-nav="bookings">My Bookings <span class="nav-badge" id="bookingCount" hidden>0</span></button>
-      <button class="nav-link" type="button" data-feedback-open>💬 Feedback</button>
-    </nav>
-    <div class="auth-area" id="authArea">
-      <button class="btn btn-gold btn-sm auth-login-btn" id="authLoginBtn" type="button">Login</button>
-      <button class="auth-profile-btn" id="authProfileBtn" type="button" hidden aria-label="My account">
-        <span class="auth-avatar" id="authAvatar" aria-hidden="true">✓</span>
-        <span class="auth-profile-name" id="authProfileName">Account</span>
-      </button>
-    </div>
-    <button class="hamburger" id="hamburger" aria-label="Open menu" aria-expanded="false">☰</button>
+  <a class="brand" href="#" data-nav="home" aria-label="Mudizo home">
+  <img class="brand-logo" src="logo.svg" alt="" width="42" height="42">
+  <span class="brand-text">MUDI<span>ZO</span></span>
+  </a>
+  <nav class="nav" aria-label="Main">
+  <button class="nav-link is-active" data-nav="home">Studios</button>
+  <button class="nav-link" data-nav="bookings">My Bookings <span class="nav-badge" id="bookingCount" hidden>0</span></button>
+  <button class="nav-link" type="button" data-feedback-open>Feedback</button>
+  </nav>
+  <div class="auth-area" id="authArea">
+  <button class="btn btn-gold btn-sm auth-login-btn" id="authLoginBtn" type="button">Login</button>
+  <button class="auth-profile-btn" id="authProfileBtn" type="button" hidden aria-label="My account">
+  <span class="auth-avatar" id="authAvatar" aria-hidden="true">✓</span>
+  <span class="auth-profile-name" id="authProfileName">Account</span>
+  </button>
+  </div>
+  <button class="hamburger" id="hamburger" aria-label="Open menu" aria-expanded="false">☰</button>
   </div>
   <div class="mobile-nav" id="mobileNav" hidden>
-    <button data-nav="home">Studios</button>
-    <button data-nav="bookings">My Bookings</button>
-    <button type="button" data-feedback-open>💬 Tell us anything</button>
-    <button id="mobileAuthBtn" type="button">Login with Google</button>
+  <button data-nav="home">Studios</button>
+  <button data-nav="bookings">My Bookings</button>
+  <button type="button" data-feedback-open>Tell us anything</button>
+  <button id="mobileAuthBtn" type="button">Login with Google</button>
   </div>
 </header>
 
@@ -57,77 +57,77 @@
 <!-- ============ HOME / LISTING ============ -->
 <section class="view is-active" id="view-home">
   <div class="hero">
-    <div class="container">
-      <h1>Find a studio. <span>Book your chair.</span></h1>
-      <p class="hero-sub">Grooming studios near you — compare price and rating, pick a time slot, done.</p>
+  <div class="container">
+  <h1>Find a studio. <span>Book your chair.</span></h1>
+  <p class="hero-sub">Grooming studios near you — compare price and rating, pick a time slot, done.</p>
 
-      <div class="install-banner" id="installBanner" hidden>
-        <img src="icons/icon-192.png" alt="" width="40" height="40">
-        <span>Install the app — book faster from your home screen</span>
-        <button class="btn btn-gold install-btn" id="installBtn" type="button">Install app</button>
-        <button class="install-dismiss" id="installDismiss" type="button" aria-label="Dismiss install suggestion">✕</button>
-      </div>
-      <div class="searchbar" role="search">
-        <span class="search-ico" aria-hidden="true">⌕</span>
-        <input id="searchInput" type="search" maxlength="80" placeholder="Search studio, service or area" aria-label="Search studios, services or areas">
-        <button class="search-clear" id="searchClear" type="button" aria-label="Clear search" hidden>✕</button>
-      </div>
-      <div class="chips" id="areaChips" aria-label="Filter by area"></div>
-      <div class="hero-actions">
-        <button class="btn btn-ghost btn-sm" id="nearMeBtn" type="button">📍 Near me</button>
-        <button class="btn btn-ghost btn-sm" id="favFilterBtn" type="button" aria-pressed="false">❤️ My favourites</button>
-        <button class="btn btn-ghost btn-sm" id="shareMudizoBtn" type="button">💬 Share on WhatsApp</button>
-      </div>
-      <p class="fine" id="nearMeStatus" role="status" aria-live="polite" hidden></p>
-    </div>
+  <div class="install-banner" id="installBanner" hidden>
+  <img src="icons/icon-192.png" alt="" width="40" height="40">
+  <span>Install the app — book faster from your home screen</span>
+  <button class="btn btn-gold install-btn" id="installBtn" type="button">Install app</button>
+  <button class="install-dismiss" id="installDismiss" type="button" aria-label="Dismiss install suggestion">✕</button>
+  </div>
+  <div class="searchbar" role="search">
+  <span class="search-ico" aria-hidden="true">⌕</span>
+  <input id="searchInput" type="search" maxlength="80" placeholder="Search studio, service or area" aria-label="Search studios, services or areas">
+  <button class="search-clear" id="searchClear" type="button" aria-label="Clear search" hidden>✕</button>
+  </div>
+  <div class="chips" id="areaChips" aria-label="Filter by area"></div>
+  <div class="hero-actions">
+  <button class="btn btn-ghost btn-sm" id="nearMeBtn" type="button">Near me</button>
+  <button class="btn btn-ghost btn-sm" id="favFilterBtn" type="button" aria-pressed="false">♥ My favourites</button>
+  <button class="btn btn-ghost btn-sm" id="shareMudizoBtn" type="button">Share on WhatsApp</button>
+  </div>
+  <p class="fine" id="nearMeStatus" role="status" aria-live="polite" hidden></p>
+  </div>
   </div>
 
   <div class="container">
-    <div class="toolbar">
-      <h2 class="section-title">Studios near you <span class="result-count" id="resultCount"></span></h2>
-      <div class="toolbar-actions">
-        <label class="sort-label">Sort
-          <select id="sortSelect" aria-label="Sort studios">
-            <option value="rating">Top rated</option>
-            <option value="price-low">Price: low to high</option>
-            <option value="price-high">Price: high to low</option>
-            <option value="distance">Nearest first</option>
-          </select>
-        </label>
-        <button class="btn btn-ghost btn-sm" id="filtersToggle" aria-expanded="false" aria-controls="filtersPanel">Filters</button>
-      </div>
-    </div>
-    <div class="filters" id="filtersPanel" hidden>
-      <label>Rating
-        <select id="ratingFilter" aria-label="Minimum rating">
-          <option value="0">Any rating</option>
-          <option value="4.5">4.5 &amp; above</option>
-          <option value="4.7">4.7 &amp; above</option>
-          <option value="4.9">4.9 only</option>
-        </select>
-      </label>
-      <label>Starting price
-        <select id="priceFilter" aria-label="Maximum starting price">
-          <option value="9999">Any price</option>
-          <option value="120">Up to ₹120</option>
-          <option value="150">Up to ₹150</option>
-          <option value="200">Up to ₹200</option>
-        </select>
-      </label>
-      <label class="check"><input type="checkbox" id="openFilter"> Open now</label>
-      <button class="btn btn-ghost btn-sm" id="clearFilters">Clear</button>
-    </div>
+  <div class="toolbar">
+  <h2 class="section-title">Studios near you <span class="result-count" id="resultCount"></span></h2>
+  <div class="toolbar-actions">
+  <label class="sort-label">Sort
+  <select id="sortSelect" aria-label="Sort studios">
+  <option value="rating">Top rated</option>
+  <option value="price-low">Price: low to high</option>
+  <option value="price-high">Price: high to low</option>
+  <option value="distance">Nearest first</option>
+  </select>
+  </label>
+  <button class="btn btn-ghost btn-sm" id="filtersToggle" aria-expanded="false" aria-controls="filtersPanel">Filters</button>
+  </div>
+  </div>
+  <div class="filters" id="filtersPanel" hidden>
+  <label>Rating
+  <select id="ratingFilter" aria-label="Minimum rating">
+  <option value="0">Any rating</option>
+  <option value="4.5">4.5 &amp; above</option>
+  <option value="4.7">4.7 &amp; above</option>
+  <option value="4.9">4.9 only</option>
+  </select>
+  </label>
+  <label>Starting price
+  <select id="priceFilter" aria-label="Maximum starting price">
+  <option value="9999">Any price</option>
+  <option value="120">Up to ₹120</option>
+  <option value="150">Up to ₹150</option>
+  <option value="200">Up to ₹200</option>
+  </select>
+  </label>
+  <label class="check"><input type="checkbox" id="openFilter"> Open now</label>
+  <button class="btn btn-ghost btn-sm" id="clearFilters">Clear</button>
+  </div>
 
-    <div id="reminderBanner"></div>
-    <div id="offersStrip"></div>
-    <p class="fine" id="dataNote" hidden></p>
-    <div class="studio-grid" id="studioGrid"></div>
-    <div class="empty" id="emptyState" hidden>
-      <div class="empty-ico">✂</div>
-      <h3>No studios match that search</h3>
-      <p>Try a different area or clear the filters.</p>
-      <button class="btn btn-gold" id="emptyClear">Clear all filters</button>
-    </div>
+  <div id="reminderBanner"></div>
+  <div id="offersStrip"></div>
+  <p class="fine" id="dataNote" hidden></p>
+  <div class="studio-grid" id="studioGrid"></div>
+  <div class="empty" id="emptyState" hidden>
+  <div class="empty-ico">M</div>
+  <h3>No studios match that search</h3>
+  <p>Try a different area or clear the filters.</p>
+  <button class="btn btn-gold" id="emptyClear">Clear all filters</button>
+  </div>
 
   </div>
 </section>
@@ -136,20 +136,20 @@
 <!-- ============ STUDIO DETAIL ============ -->
 <section class="view" id="view-studio">
   <div class="container page">
-    <button class="back-link" data-nav="home">← All studios</button>
-    <div id="studioDetail"></div>
+  <button class="back-link" data-nav="home">← All studios</button>
+  <div id="studioDetail"></div>
   </div>
 </section>
 
 <!-- ============ MY BOOKINGS ============ -->
 <section class="view" id="view-bookings">
   <div class="container page narrow">
-    <h2 class="page-title">My bookings</h2>
-    <p class="page-sub" id="bookingsSub">Login with Google to see your bookings on any device.</p>
-    <div id="reminderBannerBookings"></div>
-    <div id="accountCard"></div>
-    <div id="feedbackSection"></div>
-    <div id="myBookings"></div>
+  <h2 class="page-title">My bookings</h2>
+  <p class="page-sub" id="bookingsSub">Login with Google to see your bookings on any device.</p>
+  <div id="reminderBannerBookings"></div>
+  <div id="accountCard"></div>
+  <div id="feedbackSection"></div>
+  <div id="myBookings"></div>
   </div>
 </section>
 
@@ -158,26 +158,26 @@
 
 <footer class="footer">
   <div class="container footer-grid">
-    <div>
-      <a class="brand" href="#" data-nav="home">
-        <img class="brand-logo" src="logo.svg" alt="" width="38" height="38">
-        <span class="brand-text">MUDI<span>ZO</span></span>
-      </a>
-      <p class="footer-about">Mudizo — book your chair, no waiting. Find a grooming studio near you and book your slot in seconds.</p>
-    </div>
-    <div>
-      <h4>Explore</h4>
-      <button data-nav="home">All studios</button>
-      <button data-nav="bookings">My bookings</button>
-      <button type="button" data-feedback-open>💬 Tell us anything</button>
-      <button type="button" id="shareMudizoBtnFooter">💬 Share Mudizo on WhatsApp</button>
-    </div>
-    <div>
-      <h4>Tell us anything</h4>
-      <p class="fine">Problem, suggestion or question — we read every message.</p>
-      <button type="button" class="btn btn-gold feedback-footer-btn" data-feedback-open>💬 Give feedback</button>
-      <p class="fine">All communication with studios happens inside the app — add a note while booking, and studio messages appear in My bookings.</p>
-    </div>
+  <div>
+  <a class="brand" href="#" data-nav="home">
+  <img class="brand-logo" src="logo.svg" alt="" width="38" height="38">
+  <span class="brand-text">MUDI<span>ZO</span></span>
+  </a>
+  <p class="footer-about">Mudizo — book your chair, no waiting. Find a grooming studio near you and book your slot in seconds.</p>
+  </div>
+  <div>
+  <h4>Explore</h4>
+  <button data-nav="home">All studios</button>
+  <button data-nav="bookings">My bookings</button>
+  <button type="button" data-feedback-open>Tell us anything</button>
+  <button type="button" id="shareMudizoBtnFooter">Share Mudizo on WhatsApp</button>
+  </div>
+  <div>
+  <h4>Tell us anything</h4>
+  <p class="fine">Problem, suggestion or question — we read every message.</p>
+  <button type="button" class="btn btn-gold feedback-footer-btn" data-feedback-open>Give feedback</button>
+  <p class="fine">All communication with studios happens inside the app — add a note while booking, and studio messages appear in My bookings.</p>
+  </div>
   </div>
   <div class="container footer-bottom">© <span id="year"></span> Mudizo · Live booking<br><a class="partner-site-link" href="../partner/">Are you a studio owner? Partner site →</a><br><a class="partner-site-link" href="../privacy.html">Privacy Policy</a> · <a class="partner-site-link" href="../terms.html">Terms of Service</a></div>
 <div class="ios-install-hint" id="iosInstallHint" hidden>On iPhone: tap <strong>Share</strong> → <strong>Add to Home Screen</strong> to install this app.</div>
@@ -186,41 +186,41 @@
 <!-- ============ BOOKING SHEET (fixed, steps animate in place) ============ -->
 <div class="sheet-backdrop" id="sheetBackdrop" hidden>
   <div class="sheet" role="dialog" aria-modal="true" aria-labelledby="sheetTitle">
-    <div class="sheet-head">
-      <div>
-        <h2 id="sheetTitle">Book a slot</h2>
-        <p id="sheetStudio"></p>
-      </div>
-      <button class="sheet-close" id="sheetClose" aria-label="Close booking">✕</button>
-    </div>
-    <div class="sheet-progress" id="sheetProgress" aria-hidden="true">
-      <span></span><span></span><span></span><span></span>
-    </div>
-    <p class="sheet-step-label" id="sheetStepLabel"></p>
-    <div class="sheet-body" id="sheetBody"></div>
-    <div class="sheet-foot" id="sheetFoot">
-      <button class="btn btn-ghost" id="sheetBack">← Back</button>
-      <div class="sheet-total" id="sheetTotal"></div>
-      <button class="btn btn-gold" id="sheetNext">Next →</button>
-    </div>
+  <div class="sheet-head">
+  <div>
+  <h2 id="sheetTitle">Book a slot</h2>
+  <p id="sheetStudio"></p>
+  </div>
+  <button class="sheet-close" id="sheetClose" aria-label="Close booking">✕</button>
+  </div>
+  <div class="sheet-progress" id="sheetProgress" aria-hidden="true">
+  <span></span><span></span><span></span><span></span>
+  </div>
+  <p class="sheet-step-label" id="sheetStepLabel"></p>
+  <div class="sheet-body" id="sheetBody"></div>
+  <div class="sheet-foot" id="sheetFoot">
+  <button class="btn btn-ghost" id="sheetBack">← Back</button>
+  <div class="sheet-total" id="sheetTotal"></div>
+  <button class="btn btn-gold" id="sheetNext">Next →</button>
+  </div>
   </div>
 </div>
 
 <!-- ============ MUDIZO ASSISTANT (help chat) ============ -->
-<button class="assistant-fab" id="assistantFab" type="button" aria-label="Open Mudizo Assistant help chat" aria-expanded="false">💬<span>Help</span></button>
+<button class="assistant-fab" id="assistantFab" type="button" aria-label="Open Mudizo Assistant help chat" aria-expanded="false"><span>Help</span></button>
 <div class="assistant-sheet" id="assistantSheet" role="dialog" aria-modal="false" aria-label="Mudizo Assistant" hidden>
   <div class="assistant-head">
-    <div>
-      <strong>💬 Mudizo Assistant</strong>
-      <p>Ask me anything — booking, payment, login…</p>
-    </div>
-    <button class="sheet-close" id="assistantClose" type="button" aria-label="Close assistant">✕</button>
+  <div>
+  <strong>Mudizo Assistant</strong>
+  <p>Ask me anything — booking, payment, login…</p>
+  </div>
+  <button class="sheet-close" id="assistantClose" type="button" aria-label="Close assistant">✕</button>
   </div>
   <div class="assistant-messages" id="assistantMessages" aria-live="polite"></div>
   <div class="assistant-quick" id="assistantQuick"></div>
   <div class="assistant-input-row">
-    <input id="assistantInput" type="text" maxlength="300" placeholder="Type your question…" aria-label="Type your question">
-    <button class="btn btn-gold btn-sm" id="assistantSend" type="button">Send</button>
+  <input id="assistantInput" type="text" maxlength="300" placeholder="Type your question…" aria-label="Type your question">
+  <button class="btn btn-gold btn-sm" id="assistantSend" type="button">Send</button>
   </div>
 </div>
 

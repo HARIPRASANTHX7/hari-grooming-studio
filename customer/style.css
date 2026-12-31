@@ -882,8 +882,8 @@ img,svg,video{max-width:100%}
 
 /* Features batch 1 */
 .studio-card{position:relative}
-.fav-btn{position:absolute;top:.55rem;right:.55rem;z-index:3;width:2.6rem;height:2.6rem;border-radius:999px;border:1px solid var(--border);background:rgba(0,0,0,.55);font-size:1.15rem;line-height:1;cursor:pointer}
-.fav-btn.is-fav{background:rgba(120,10,30,.75)}
+.fav-btn{color:#fff;position:absolute;top:.55rem;right:.55rem;z-index:3;width:2.6rem;height:2.6rem;border-radius:999px;border:1px solid var(--border);background:rgba(0,0,0,.55);font-size:1.15rem;line-height:1;cursor:pointer}
+.fav-btn.is-fav{background:rgba(120,10,30,.75);color:#ff8fa3}
 .verified-badge{display:inline-block;vertical-align:middle;font-size:.68rem;font-weight:700;color:#0b3d2e;background:#b9f2d5;border-radius:999px;padding:.12rem .5rem;white-space:nowrap}
 .offers-strip{max-width:100%;margin:.6rem 0 1rem}
 .offers-strip h3{margin:.2rem 0 .5rem}
