@@ -723,3 +723,11 @@ details.edit-panel[open]>summary::after{content:'▴'}
   .admin-panel,.admin-shop-card,.admin-ticket{animation:none}
   .admin-stat-btn:hover,.admin-tab:active{transform:none}
 }
+
+/* Partner day tabs + in-app notes (privacy round) */
+.partner-day-tabs{margin-bottom:6px}
+.partner-day-head{font-size:1.02rem;margin:14px 0 12px}
+.partner-day-head span{color:var(--muted);font-weight:600;font-size:.9rem}
+.booking-note{margin-top:9px;background:var(--gold-soft);color:var(--gold-text);font-weight:600;font-size:.9rem;border-radius:10px;padding:9px 12px;overflow-wrap:anywhere}
+.outcome-msg-label{display:block;font-weight:600;font-size:.88rem;margin-bottom:10px}
+.outcome-msg-label input{margin-top:5px;width:100%}

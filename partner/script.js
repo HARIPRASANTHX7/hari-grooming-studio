@@ -53,6 +53,7 @@ let adminRefreshing = false; // auto-refresh guard
 let dataLoaded = false;      // true once loadMyData finished (skeleton until then)
 let regPhotos = [];          // [{file, url}] picked at registration, uploaded on submit
 let regLatLng = null;        // {lat, lng} from "use my current location"
+let partnerDayFilter = {};   // studio_id -> today|tomorrow|upcoming|past
 
 /* ---------- Utils ---------- */
 const $ = (id) => document.getElementById(id);
@@ -64,6 +65,23 @@ const reducedMotion = () => window.matchMedia('(prefers-reduced-motion: reduce)'
 const isAdmin = () => !!(currentProfile && currentProfile.role === 'admin');
 const digits10 = (s) => String(s || '').replace(/\D/g, '').replace(/^91(?=\d{10}$)/, '').slice(-10);
 const cap = (s) => s ? s.charAt(0).toUpperCase() + s.slice(1) : '';
+/* In-app only contact: free text must not carry a phone number,
+   WhatsApp/social link or email (server blocks it too). */
+const hasContactInfo = (t) => !!t && (
+  /(wa\.me|whatsapp\.com|api\.whatsapp|tel:|t\.me\/|instagram\.com|facebook\.com)/i.test(t)
+  || /[A-Za-z0-9._%+-]+@[A-Za-z0-9.-]+\.[A-Za-z]{2,}/.test(t)
+  || /(^|[^0-9])(\+?91[\s.\-]?)?[6-9]([\s.\-]?[0-9]){9}([^0-9]|$)/.test(t));
+const CONTACT_MSG = 'Please do not add phone numbers or contact links — all communication stays inside the app.';
+/* RPC booking rows are flat; map to the nested shape the cards
+   already use. Partner rows never contain a mobile number. */
+function mapBookingRow(r) {
+  return {
+    ...r,
+    services: r.service_name ? { name: r.service_name } : (r.services || null),
+    barbers: r.barber_name ? { name: r.barber_name } : (r.barbers || null),
+    studios: r.studio_name ? { name: r.studio_name, area: r.studio_area || '' } : (r.studios || null)
+  };
+}
 function fmtTime(t) {
   if (!t) return '';
   const [h, m] = String(t).split(':').map(Number);
@@ -168,9 +186,9 @@ function stripNewCols(obj) {
 /* Insert a studio; pre-migration the new columns do not exist yet,
    so retry once with only the old columns — registration never breaks. */
 async function insertStudio(payload) {
-  let res = await sb.from('studios').insert(payload).select().single();
+  let res = await sb.from('studios').insert(payload).select('id, name, area, status').single();
   if (res.error && isMissingBackend(res.error)) {
-    res = await sb.from('studios').insert(stripNewCols(payload)).select().single();
+    res = await sb.from('studios').insert(stripNewCols(payload)).select('id, name, area, status').single();
     if (!res.error) return { studio: res.data, degraded: true };
   }
   if (res.error) throw res.error;
@@ -305,6 +323,8 @@ function validateStudio(v, opts = {}) {
   if (!/^[6-9]\d{9}$/.test(v.phone)) e.phone = 'Enter a valid 10-digit mobile';
   if (!/^[6-9]\d{9}$/.test(v.whatsapp)) e.whatsapp = 'Enter a valid 10-digit WhatsApp number';
   if (v.about.length > 500) e.about = 'About must be within 500 letters';
+  if (hasContactInfo([v.name, v.about, v.address, v.offer_text || ''].join(' ')))
+    e.about = 'Do not add phone numbers or contact links — customers contact you only through the app.';
   if (v.maps_url && !safeHttps(v.maps_url)) e.maps_url = 'Paste a valid https:// Google Maps link';
   if (!v.open_time) e.open_time = 'Pick opening time';
   if (!v.close_time) e.close_time = 'Pick closing time';
@@ -546,7 +566,7 @@ async function submitLogin(ev) {
 
 async function afterLogin() {
   if (!currentUser) { currentProfile = null; return; }
-  const { data } = await sb.from('profiles').select('*').eq('id', currentUser.id).maybeSingle();
+  const { data } = await sb.from('profiles').select('id, role, name, mobile, mobile_changed_at, booking_blocked_until, no_show_cleared_at').eq('id', currentUser.id).maybeSingle();
   currentProfile = data || { id: currentUser.id, role: 'customer' };
   await loadMyData();
   if (isAdmin()) await loadAdminData();
@@ -572,17 +592,37 @@ async function loadMyData() {
   myStudios = []; myServices = {}; myBarbers = {}; myBookings = [];
   dataLoaded = false;
   if (!sb || !currentUser) { dataLoaded = true; return; }
-  const { data: studios, error } = await sb.from('studios')
-    .select('*').eq('owner_id', currentUser.id).order('created_at');
-  if (error || !studios) { dataLoaded = true; return; }
+  /* Own studios + bookings come from privacy RPCs: partner
+     booking rows contain the booker's name only, never the
+     customer mobile (enforced server-side). Fallback keeps the
+     dashboard working before the migration runs — mobile is
+     stripped in the browser in that case. */
+  let studios = null;
+  const rpcStudios = await sb.rpc('partner_my_studios');
+  if (!rpcStudios.error && rpcStudios.data) {
+    studios = rpcStudios.data;
+  } else if (isMissingBackend(rpcStudios.error)) {
+    const res = await sb.from('studios')
+      .select('*').eq('owner_id', currentUser.id).order('created_at');
+    if (!res.error) studios = res.data;
+  }
+  if (!studios) { dataLoaded = true; return; }
   myStudios = studios;
   if (!studios.length) { dataLoaded = true; return; }
   const ids = studios.map(s => s.id);
   const [services, barbers, bookings] = await Promise.all([
-    sb.from('services').select('*').in('studio_id', ids).eq('is_active', true).order('price'),
-    sb.from('barbers').select('*').in('studio_id', ids).eq('is_active', true).order('name'),
-    sb.from('bookings').select('*, services(name), barbers(name), studios(name, area)')
-      .in('studio_id', ids).order('booking_date').order('slot_time')
+    sb.from('services').select('id, studio_id, slug, name, description, price, duration_min, is_active').in('studio_id', ids).eq('is_active', true).order('price'),
+    sb.from('barbers').select('id, studio_id, slug, name, role, experience_label, rating, image_url, is_active').in('studio_id', ids).eq('is_active', true).order('name'),
+    (async () => {
+      const rpc = await sb.rpc('partner_my_bookings');
+      if (!rpc.error && rpc.data) return { data: rpc.data.map(mapBookingRow) };
+      if (!isMissingBackend(rpc.error)) return { data: [] };
+      const res = await sb.from('bookings')
+        .select('*, services(name), barbers(name), studios(name, area)')
+        .in('studio_id', ids).order('booking_date').order('slot_time');
+      (res.data || []).forEach(b => { delete b.customer_mobile; delete b.customer_id; });
+      return res;
+    })()
   ]);
   (services.data || []).forEach(s => {
     (myServices[s.studio_id] = myServices[s.studio_id] || []).push(s);
@@ -597,12 +637,24 @@ async function loadMyData() {
 async function loadAdminData() {
   adminData = null;
   if (!sb || !isAdmin()) return;
+  /* Admin RPCs return full details (incl. numbers) to Hari
+     only; direct table reads of phone/mobile are revoked.
+     Fallback for pre-migration only. */
   const [studios, bookings] = await Promise.all([
-    sb.from('studios').select('*').order('created_at', { ascending: false }),
-    /* Latest 500 bookings: enough for counts + recent lists without
-       pulling the whole table as the platform grows. */
-    sb.from('bookings').select('*, services(name), barbers(name), studios(name, area)')
-      .order('created_at', { ascending: false }).limit(500)
+    (async () => {
+      const rpc = await sb.rpc('admin_all_studios');
+      if (!rpc.error && rpc.data) return rpc;
+      if (!isMissingBackend(rpc.error)) return { data: [] };
+      return sb.from('studios').select('*').order('created_at', { ascending: false });
+    })(),
+    (async () => {
+      const rpc = await sb.rpc('admin_all_bookings');
+      if (!rpc.error && rpc.data) return { data: rpc.data.map(mapBookingRow) };
+      if (!isMissingBackend(rpc.error)) return { data: [] };
+      /* Latest 500 bookings: enough for counts + recent lists. */
+      return sb.from('bookings').select('*, services(name), barbers(name), studios(name, area)')
+        .order('created_at', { ascending: false }).limit(500);
+    })()
   ]);
   const all = studios.data || [];
   const services = {};
@@ -857,13 +909,17 @@ function bookingCard(b, opts = {}) {
       </div>
       ${bookingServicesDetailHtml(b)}
       <p class="booking-meta">${fmtDate(b.booking_date)} · with ${esc(barber)} · Total ${inr(b.price)} · ${esc(b.booking_code)}
-      <br>👤 ${esc(b.customer_name)} · 📞 ${esc(b.customer_mobile)}${b.customer_is_new ? ' <span class="new-customer-badge">🆕 New customer</span>' : ''}</p>
+      <br>👤 ${esc(b.customer_name)}${b.customer_is_new ? ' <span class="new-customer-badge">🆕 New customer</span>' : ''}</p>
+      ${b.customer_note ? `<p class="booking-note">📝 Customer note: ${esc(b.customer_note)}</p>` : ''}
+      ${b.partner_message ? `<p class="booking-note">💬 Your message: ${esc(b.partner_message)}</p>` : ''}
       ${reason ? `<p class="booking-meta cancel-reason">${esc(reason)}</p>` : ''}
       ${opts.cancellable ? `<div class="booking-actions">
         <button class="btn btn-danger btn-sm" data-cancel-booking="${b.id}">Cancel booking</button>
       </div>` : ''}
       ${opts.outcome ? `<div class="outcome-box">
         <span class="outcome-q">Is the service done?</span>
+        <label class="outcome-msg-label">Message to customer (optional, shown in the app)
+          <input type="text" maxlength="200" data-outcome-message="${b.id}" placeholder="e.g. Thanks for visiting!"></label>
         <div class="outcome-btns">
           <button class="btn btn-gold outcome-complete" data-outcome="completed" data-booking="${b.id}">✓ Complete</button>
           <button class="btn btn-danger" data-outcome="no_show" data-booking="${b.id}">No-show / fake</button>
@@ -879,9 +935,18 @@ async function markOutcome(bookingId, outcome, btn) {
       !window.confirm('Mark this customer as no-show? 2 no-shows will block their account + mobile for 30 days.')) return;
   const done = busy(btn, 'Saving…');
   try {
-    const { data, error } = await sb.rpc('mark_booking_outcome', {
-      p_booking_id: bookingId, p_outcome: outcome
+    const msgEl = document.querySelector(`[data-outcome-message="${bookingId}"]`);
+    const message = msgEl ? msgEl.value.trim().slice(0, 200) : '';
+    if (message && hasContactInfo(message)) { toast(CONTACT_MSG); return; }
+    let { data, error } = await sb.rpc('mark_booking_outcome', {
+      p_booking_id: bookingId, p_outcome: outcome,
+      p_message: message || null
     });
+    if (error && isMissingBackend(error)) {
+      ({ data, error } = await sb.rpc('mark_booking_outcome', {
+        p_booking_id: bookingId, p_outcome: outcome
+      }));
+    }
     if (error) throw error;
     const result = Array.isArray(data) ? data[0] : data;
     if (outcome === 'no_show' && result && result.blocked_until) {
@@ -895,7 +960,8 @@ async function markOutcome(bookingId, outcome, btn) {
     if (isAdmin()) await loadAdminData();
     renderDashboard();
   } catch (e) {
-    if (isMissingBackend(e)) toast(MIGRATION_MSG);
+    if (/contact_info_not_allowed/.test(String((e && e.message) || ''))) toast(CONTACT_MSG);
+    else if (isMissingBackend(e)) toast(MIGRATION_MSG);
     else toast('Could not save — please try again.');
   } finally { done(); }
 }
@@ -968,8 +1034,8 @@ function editFormHtml(studio) {
       <label>City *<input type="text" maxlength="60" ${f('city')} value="${esc(studio.city || 'Coimbatore')}"></label>
       <label>Pincode<input type="tel" inputmode="numeric" maxlength="6" placeholder="e.g. 641002" ${f('pincode')} value="${esc(studio.pincode || '')}"></label>
       <label>Offer (optional)<input type="text" maxlength="80" placeholder="e.g. Hair + Beard ₹299" ${f('offer_text')} value="${esc(studio.offer_text || '')}"></label>
-      <label>Mobile number *<input type="tel" inputmode="numeric" maxlength="10" ${f('phone')} value="${esc(digits10(studio.phone))}"></label>
-      <label>WhatsApp number *<input type="tel" inputmode="numeric" maxlength="10" ${f('whatsapp')} value="${esc(digits10(studio.whatsapp || studio.phone))}"></label>
+      <label>Mobile number * (admin contact only — not shown to customers)<input type="tel" inputmode="numeric" maxlength="10" ${f('phone')} value="${esc(digits10(studio.phone))}"></label>
+      <label>WhatsApp number * (admin contact only — not shown to customers)<input type="tel" inputmode="numeric" maxlength="10" ${f('whatsapp')} value="${esc(digits10(studio.whatsapp || studio.phone))}"></label>
       <label>Opening time *<input type="time" ${f('open_time')} value="${esc(timeVal(studio.open_time))}"></label>
       <label>Closing time *<input type="time" ${f('close_time')} value="${esc(timeVal(studio.close_time))}"></label>
       <label>Weekly off day<select ${f('weekly_off')}>${weeklyOffOptions(studio.weekly_off || '')}</select></label>
@@ -1129,6 +1195,7 @@ function openCancelModal(bookingId) {
   $('confirmCancelBtn').addEventListener('click', async (ev) => {
     const reason = $('cancelReason').value;
     const note = $('cancelNote').value.trim();
+    if (note && hasContactInfo(note)) { toast(CONTACT_MSG); return; }
     const done = busy(ev.target, 'Cancelling…');
     try {
       const { error } = await sb.rpc('partner_cancel_booking', {
@@ -1146,10 +1213,89 @@ function openCancelModal(bookingId) {
       else if (/booking_not_cancellable/.test(msg)) toast('This booking cannot be cancelled now (maybe already cancelled or past).');
       else if (/not_your_booking/.test(msg)) toast('This booking does not belong to your studio.');
       else if (/invalid_reason/.test(msg)) toast('Please pick a valid reason.');
+      else if (/contact_info_not_allowed/.test(msg)) toast(CONTACT_MSG);
       else if (/login_required/.test(msg)) toast('Please login again and try.');
       else toast('Could not cancel — please try again.');
     } finally { done(); }
   });
+}
+
+/* Partner day tabs: Today | Tomorrow | Upcoming | Past.
+   IST dates (istDateStr) so "tomorrow" matches the server and
+   the customer slot picker even on a phone in another timezone. */
+function istDatePlus(days) {
+  const d = new Date(istDateStr(new Date()) + 'T00:00:00Z');
+  d.setUTCDate(d.getUTCDate() + days);
+  return d.toISOString().slice(0, 10);
+}
+function partnerDayLists(studioId) {
+  const today = istDateStr(new Date());
+  const tomorrow = istDatePlus(1);
+  const nowTime = new Date().toLocaleTimeString('en-GB',
+    { timeZone: 'Asia/Kolkata', hour12: false }).slice(0, 5);
+  const mine = myBookings.filter(b => b.studio_id === studioId);
+  const byTime = (a, b) =>
+    `${a.booking_date} ${a.slot_time}`.localeCompare(`${b.booking_date} ${b.slot_time}`);
+  const awaiting = mine
+    .filter(b => b.status === 'confirmed' &&
+      (b.booking_date < today ||
+       (b.booking_date === today && String(b.slot_time).slice(0, 5) <= nowTime)))
+    .sort((a, b) => byTime(b, a)).slice(0, 10);
+  return {
+    today, tomorrow, awaiting,
+    lists: {
+      today: mine.filter(b => b.status === 'confirmed' &&
+        b.booking_date === today &&
+        String(b.slot_time).slice(0, 5) > nowTime).sort(byTime),
+      tomorrow: mine.filter(b => b.status === 'confirmed' &&
+        b.booking_date === tomorrow).sort(byTime),
+      upcoming: mine.filter(b => b.status === 'confirmed' &&
+        b.booking_date > tomorrow).sort(byTime),
+      past: mine.filter(b =>
+        ['completed', 'no_show', 'cancelled'].includes(b.status))
+        .sort((a, b) => byTime(b, a)).slice(0, 20)
+    }
+  };
+}
+function partnerBookingsHtml(studio) {
+  const { today, tomorrow, awaiting, lists } = partnerDayLists(studio.id);
+  const active = ['today', 'tomorrow', 'upcoming', 'past']
+    .includes(partnerDayFilter[studio.id])
+    ? partnerDayFilter[studio.id] : 'today';
+  const tabs = [
+    ['today', 'Today'], ['tomorrow', 'Tomorrow'],
+    ['upcoming', 'Upcoming'], ['past', 'Past / Completed']
+  ];
+  const heads = {
+    today: `Today's bookings · ${fmtDate(today)}`,
+    tomorrow: `Tomorrow's bookings · ${fmtDate(tomorrow)}`,
+    upcoming: 'Upcoming bookings (after tomorrow)',
+    past: 'Past / completed bookings'
+  };
+  const empty = {
+    today: ['No more bookings today', 'New customer bookings for today will appear here. Tomorrow tab shows what is coming next.'],
+    tomorrow: ['No bookings tomorrow yet', 'Customers booking for tomorrow will appear here.'],
+    upcoming: ['No upcoming bookings', 'Bookings after tomorrow will appear here.'],
+    past: ['Nothing here yet', 'Completed, no-show and cancelled bookings will appear here.']
+  }[active];
+  const list = lists[active];
+  return `
+    ${awaiting.length ? `<h3 class="admin-head">⏰ To be completed (${awaiting.length})</h3>
+      <p style="color:var(--muted);font-size:.9rem;margin-bottom:12px">Bookings whose time has come — press <strong>✓ Complete</strong> after the service. If the customer did not come, mark No-show. 2 no-shows block the customer for 30 days.</p>
+      ${awaiting.map(b => bookingCard(b, { outcome: true })).join('')}` : ''}
+    <h3 class="admin-head">🎟 Bookings</h3>
+    <div class="filter-chips partner-day-tabs" role="tablist" aria-label="Bookings by day">
+      ${tabs.map(([key, label]) => `<button type="button" role="tab"
+        aria-selected="${String(active === key)}"
+        class="filter-chip${active === key ? ' is-active' : ''}"
+        data-day-filter="${key}" data-studio="${studio.id}">${label}<span class="chip-count">${lists[key].length}</span></button>`).join('')}
+    </div>
+    <h4 class="partner-day-head">${esc(heads[active])} <span>· ${list.length} booking${list.length === 1 ? '' : 's'}</span></h4>
+    ${list.length
+      ? list.map(b => bookingCard(b, {
+          cancellable: b.status === 'confirmed' && b.booking_date >= today
+        })).join('')
+      : `<div class="empty"><div class="empty-ico">✂</div><h3>${empty[0]}</h3><p>${empty[1]}</p></div>`}`;
 }
 
 function renderDashboard() {
@@ -1175,29 +1321,7 @@ function renderDashboard() {
   body.innerHTML = myStudios.map(studio => {
     const services = myServices[studio.id] || [];
     const mine = myBookings.filter(b => b.studio_id === studio.id && b.status === 'confirmed');
-    const nowTime0 = new Date().toTimeString().slice(0, 5);
-    /* Today's bookings whose time has come move to the Complete
-       section below — no duplicate card with only a Cancel button. */
-    const todays = mine.filter(b => b.booking_date === today &&
-      String(b.slot_time).slice(0, 5) > nowTime0);
-    const upcoming = mine.filter(b => b.booking_date > today);
-    const cancelled = myBookings
-      .filter(b => b.studio_id === studio.id && b.status === 'cancelled')
-      .sort((a, b) => String(b.cancelled_at || b.created_at).localeCompare(String(a.cancelled_at || a.created_at)))
-      .slice(0, 5);
-    const nowTime = new Date().toTimeString().slice(0, 5);
-    const awaitingOutcome = myBookings
-      .filter(b => b.studio_id === studio.id && b.status === 'confirmed' &&
-        (b.booking_date < today ||
-         (b.booking_date === today && String(b.slot_time).slice(0, 5) <= nowTime)))
-      .sort((a, b) => String(b.booking_date).localeCompare(String(a.booking_date)))
-      .slice(0, 10);
-    const recentOutcomes = myBookings
-      .filter(b => b.studio_id === studio.id &&
-        (b.status === 'completed' || b.status === 'no_show'))
-      .sort((a, b) => String(b.outcome_marked_at || b.booking_date)
-        .localeCompare(String(a.outcome_marked_at || a.booking_date)))
-      .slice(0, 5);
+    const dayLists = partnerDayLists(studio.id).lists;
     const earnings = mine.reduce((sum, b) => sum + b.price, 0);
     const live = studio.status === 'approved';
     const st = studioStatus(studio);
@@ -1223,7 +1347,8 @@ function renderDashboard() {
     </div>
 
     <div class="admin-stats">
-      <div class="admin-stat"><strong>${todays.length}</strong><span>Today's bookings</span></div>
+      <div class="admin-stat"><strong>${dayLists.today.length}</strong><span>Today's bookings</span></div>
+      <div class="admin-stat"><strong>${dayLists.tomorrow.length}</strong><span>Tomorrow's bookings</span></div>
       <div class="admin-stat"><strong>${mine.length}</strong><span>Total upcoming bookings</span></div>
       <div class="admin-stat"><strong>${inr(earnings)}</strong><span>Earnings estimate (upcoming)</span></div>
       <div class="admin-stat"><strong>${services.length}</strong><span>Services listed</span></div>
@@ -1236,19 +1361,7 @@ function renderDashboard() {
 
     <div class="dash-grid">
       <div>
-        ${awaitingOutcome.length ? `<h3 class="admin-head">⏰ To be completed (${awaitingOutcome.length})</h3>
-          <p style="color:var(--muted);font-size:.9rem;margin-bottom:12px">Bookings whose time has come — press <strong>✓ Complete</strong> after the service. If the customer did not come, mark No-show. 2 no-shows block the customer for 30 days.</p>
-          ${awaitingOutcome.map(b => bookingCard(b, { outcome: true })).join('')}` : ''}
-        <h3 class="admin-head">Today's bookings</h3>
-        ${todays.length ? todays.map(b => bookingCard(b, { cancellable: true })).join('')
-          : '<div class="empty"><div class="empty-ico">✂</div><h3>No more bookings today</h3><p>New customer bookings will appear here.</p></div>'}
-        <h3 class="admin-head">Upcoming bookings</h3>
-        ${upcoming.length ? upcoming.map(b => bookingCard(b, { cancellable: true })).join('')
-          : '<p style="color:var(--muted)">No upcoming bookings yet.</p>'}
-        ${recentOutcomes.length ? `<h3 class="admin-head">Recent completed / no-show</h3>
-          ${recentOutcomes.map(b => bookingCard(b)).join('')}` : ''}
-        ${cancelled.length ? `<h3 class="admin-head">Recent cancelled bookings</h3>
-          ${cancelled.map(b => bookingCard(b)).join('')}` : ''}
+        ${partnerBookingsHtml(studio)}
       </div>
       <div class="panel">
         <h3>Services &amp; prices</h3>
@@ -1299,6 +1412,11 @@ function renderDashboard() {
     btn.addEventListener('click', () => addBarber(btn.dataset.addBarber, btn)));
   body.querySelectorAll('[data-remove-barber]').forEach(btn =>
     btn.addEventListener('click', () => removeRow('barbers', btn.dataset.removeBarber, btn, 'Barber removed')));
+  body.querySelectorAll('[data-day-filter]').forEach(btn =>
+    btn.addEventListener('click', () => {
+      partnerDayFilter[btn.dataset.studio] = btn.dataset.dayFilter;
+      renderDashboard();
+    }));
   body.querySelectorAll('[data-cancel-booking]').forEach(btn =>
     btn.addEventListener('click', () => openCancelModal(btn.dataset.cancelBooking)));
   body.querySelectorAll('[data-outcome]').forEach(btn =>
@@ -1659,6 +1777,8 @@ function adminBookingCard(b) {
       <p class="booking-meta">👤 ${esc(b.customer_name)} · 📞 ${esc(b.customer_mobile)}${b.customer_is_new ? ' <span class="new-customer-badge">🆕 New customer</span>' : ''}
         ${phoneDigits ? `<a class="admin-contact-btn" href="tel:+91${phoneDigits}">Call</a> <a class="admin-contact-btn" href="https://wa.me/91${phoneDigits}" target="_blank" rel="noopener">WhatsApp</a>` : ''}</p>
       <p class="booking-meta">💈 Barber: ${esc(b.barbers ? b.barbers.name : 'Any barber')} · 🎟 ${esc(b.booking_code)} · <strong class="admin-ticket-amount">${inr(b.price)}</strong> <span>(pay at shop)</span></p>
+      ${b.customer_note ? `<p class="booking-note">📝 Customer note: ${esc(b.customer_note)}</p>` : ''}
+      ${b.partner_message ? `<p class="booking-note">💬 Studio message: ${esc(b.partner_message)}</p>` : ''}
       ${b.status === 'cancelled' && cancelReasonLabel(b) ? `<p class="booking-meta cancel-reason">${esc(cancelReasonLabel(b))}</p>` : ''}
       ${cancellable ? `<div class="booking-actions"><button class="btn btn-danger btn-sm" data-admin-cancel="${b.id}">Cancel booking</button></div>` : ''}
     </div>
@@ -1751,6 +1871,7 @@ function openAdminCancelModal(bookingId) {
       <button class="btn btn-danger-solid" id="adminConfirmCancelBtn">Yes, cancel booking</button>
     </div>`);
   $('adminConfirmCancelBtn').addEventListener('click', async (ev) => {
+    if (hasContactInfo($('adminCancelNote').value.trim())) { toast(CONTACT_MSG); return; }
     const done = busy(ev.target, 'Cancelling…');
     try {
       const { error } = await sb.rpc('partner_cancel_booking', {
@@ -1763,7 +1884,8 @@ function openAdminCancelModal(bookingId) {
       await refreshAdmin();
       toast('Booking cancelled');
     } catch (e) {
-      if (isMissingBackend(e)) toast(MIGRATION_MSG);
+      if (/contact_info_not_allowed/.test(String(e && e.message || ''))) toast(CONTACT_MSG);
+      else if (isMissingBackend(e)) toast(MIGRATION_MSG);
       else if (/booking_not_cancellable/.test(String(e && e.message || ''))) toast('This booking cannot be cancelled now (maybe already cancelled or past).');
       else toast('Could not cancel — please try again.');
     } finally { done(); }

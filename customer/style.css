@@ -785,3 +785,7 @@ body{overflow-x:hidden}
   .combo-chip{flex-basis:100%}
   .suggest-chip{flex:1 1 100%}
 }
+
+/* In-app notes/messages (privacy round) */
+.booking-note{margin-top:9px;background:var(--gold-soft);color:var(--gold-text);font-weight:600;font-size:.9rem;border-radius:10px;padding:9px 12px;overflow-wrap:anywhere}
+.sheet-form textarea{width:100%;margin-top:5px}

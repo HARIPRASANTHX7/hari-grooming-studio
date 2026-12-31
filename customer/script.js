@@ -104,7 +104,7 @@ const DEMO_STUDIOS = [
   {
     id: 'hari-flagship', name: 'Hari Grooming Studio', area: 'Race Course', city: 'Coimbatore',
     address: '45, Race Course Road, Near Brookefields Mall, Coimbatore 641018',
-    phone: '+91 98765 43210', rating: 4.9, reviews: 1284, distanceKm: 1.2,
+    rating: 4.9, reviews: 1284, distanceKm: 1.2,
     offer: '20% OFF first booking', openHour: 10, closeHour: 21, hoursLabel: '10 AM – 9 PM · All days',
     tags: ['Premium', 'Skin fade', 'Hot towel shave'],
     photo: IMG('1622286342621-4bd786c2447c'),
@@ -124,7 +124,7 @@ const DEMO_STUDIOS = [
   {
     id: 'royal-cuts', name: 'Royal Cuts Studio', area: 'RS Puram', city: 'Coimbatore',
     address: '12, DB Road, RS Puram, Coimbatore 641002',
-    phone: '+91 98765 43210', rating: 4.8, reviews: 862, distanceKm: 2.4,
+    rating: 4.8, reviews: 862, distanceKm: 2.4,
     offer: 'Flat ₹100 OFF above ₹499', openHour: 9, closeHour: 21, hoursLabel: '9 AM – 9 PM · All days',
     tags: ['Hair colour', 'Beard design', 'Family friendly'],
     photo: IMG('1585747860715-2ba37e788b70'),
@@ -143,7 +143,7 @@ const DEMO_STUDIOS = [
   {
     id: 'fade-factory', name: 'The Fade Factory', area: 'Peelamedu', city: 'Coimbatore',
     address: '88, Avinashi Road, Peelamedu, Coimbatore 641004',
-    phone: '+91 98765 43210', rating: 4.7, reviews: 640, distanceKm: 3.8,
+    rating: 4.7, reviews: 640, distanceKm: 3.8,
     offer: 'Student offer 15% OFF', openHour: 10, closeHour: 22, hoursLabel: '10 AM – 10 PM · All days',
     tags: ['Skin fade', 'Trending styles', 'Student friendly'],
     photo: IMG('1503951914875-452162b0f3f1'),
@@ -162,7 +162,7 @@ const DEMO_STUDIOS = [
   {
     id: 'gentlemans-den', name: "Gentleman's Den", area: 'Saibaba Colony', city: 'Coimbatore',
     address: '5, NSR Road, Saibaba Colony, Coimbatore 641011',
-    phone: '+91 98765 43210', rating: 4.9, reviews: 431, distanceKm: 4.5,
+    rating: 4.9, reviews: 431, distanceKm: 4.5,
     offer: 'Free head massage on Royal', openHour: 10, closeHour: 20, hoursLabel: '10 AM – 8 PM · Tue closed', weeklyOff: 'tuesday',
     tags: ['Premium', 'Hot towel shave', 'Quiet & calm'],
     photo: IMG('1605497788044-5a32c7078486'),
@@ -181,7 +181,7 @@ const DEMO_STUDIOS = [
   {
     id: 'urban-edge', name: 'Urban Edge Grooming', area: 'Gandhipuram', city: 'Coimbatore',
     address: '210, Cross Cut Road, Gandhipuram, Coimbatore 641012',
-    phone: '+91 98765 43210', rating: 4.6, reviews: 918, distanceKm: 2.9,
+    rating: 4.6, reviews: 918, distanceKm: 2.9,
     offer: 'Combo from ₹299', openHour: 9, closeHour: 22, hoursLabel: '9 AM – 10 PM · All days',
     tags: ['Budget friendly', 'Quick service', 'Walk-ins'],
     photo: IMG('1599351431202-1e0f0137899a'),
@@ -201,7 +201,7 @@ const DEMO_STUDIOS = [
   {
     id: 'style-studio-9', name: 'Style Studio 9', area: 'Saravanampatti', city: 'Coimbatore',
     address: '14, Sathy Road, Saravanampatti, Coimbatore 641035',
-    phone: '+91 98765 43210', rating: 4.7, reviews: 356, distanceKm: 6.1,
+    rating: 4.7, reviews: 356, distanceKm: 6.1,
     offer: '20% OFF facial', openHour: 10, closeHour: 21, hoursLabel: '10 AM – 9 PM · All days',
     tags: ['Facial', 'Hair spa', 'IT corridor'],
     photo: IMG('1605497788044-5a32c7078486'),
@@ -220,7 +220,7 @@ const DEMO_STUDIOS = [
   {
     id: 'classic-cuts', name: 'Classic Cuts', area: 'Vadavalli', city: 'Coimbatore',
     address: '3, Maruthamalai Road, Vadavalli, Coimbatore 641041',
-    phone: '+91 98765 43210', rating: 4.5, reviews: 289, distanceKm: 5.4,
+    rating: 4.5, reviews: 289, distanceKm: 5.4,
     offer: 'Kids cut ₹149', openHour: 9, closeHour: 20, hoursLabel: '9 AM – 8 PM · Sun 10 AM – 2 PM',
     tags: ['Family friendly', 'Kids haircut', 'Classic cuts'],
     photo: IMG('1596728325488-58c87691e9af'),
@@ -239,7 +239,7 @@ const DEMO_STUDIOS = [
   {
     id: 'sharp-look', name: 'Sharp Look Studio', area: 'Singanallur', city: 'Coimbatore',
     address: '67, Trichy Road, Singanallur, Coimbatore 641005',
-    phone: '+91 98765 43210', rating: 4.6, reviews: 502, distanceKm: 4.9,
+    rating: 4.6, reviews: 502, distanceKm: 4.9,
     offer: 'Hair + Beard ₹299', openHour: 10, closeHour: 21, hoursLabel: '10 AM – 9 PM · All days',
     tags: ['Beard design', 'Combo offers', 'Quick service'],
     photo: IMG('1621605815971-fbc98d665033'),
@@ -462,7 +462,7 @@ function mapStudio(row, services, barbers, reviews) {
   return {
     id: row.slug || row.id, dbId: row.id,
     name: row.name, area: row.area, city: row.city || 'Coimbatore',
-    address: row.address, phone: row.phone || '+91 98765 43210',
+    address: row.address,
     rating: Number(row.rating) || 0, reviews: row.review_count || 0,
     distanceKm: Number(row.distance_km) || 99,
     offer: row.offer_text || '', openHour: hourOf(row.open_time, 10),
@@ -501,7 +501,7 @@ async function loadStudios() {
   try {
     const [studios, services, barbers, reviews] = await Promise.all([
       sb.from('studios')
-        .select('id, slug, name, area, city, address, pincode, phone, whatsapp, maps_url, latitude, longitude, image_url, gallery_urls, about, tags, rating, review_count, distance_km, offer_text, open_time, close_time, hours_label, weekly_off, is_open, status, starting_price')
+        .select('id, slug, name, area, city, address, pincode, maps_url, latitude, longitude, image_url, gallery_urls, about, tags, rating, review_count, distance_km, offer_text, open_time, close_time, hours_label, weekly_off, is_open, status, starting_price')
         .eq('status', 'approved'),
       sb.from('services').select('id, studio_id, slug, name, description, price, duration_min, is_active').eq('is_active', true),
       sb.from('barbers').select('id, studio_id, slug, name, role, experience_label, rating, image_url, is_active').eq('is_active', true),
@@ -542,7 +542,13 @@ const esc = (s) => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<'
 /* Only https images from the database may render — blocks
    javascript:/data: URLs a malicious partner could store. */
 const safeImg = (u, fb) => { try { const x = new URL(String(u || '')); return x.protocol === 'https:' ? x.href : fb; } catch (e) { return fb; } };
-const safePhone = (p) => { const d = String(p || '').replace(/\D/g, '').slice(-10); return /^[6-9]\d{9}$/.test(d) ? d : '9876543210'; };
+/* In-app only contact: notes/reviews must not carry a phone
+   number, WhatsApp/social link or email (server blocks too). */
+const hasContactInfo = (t) => !!t && (
+  /(wa\.me|whatsapp\.com|api\.whatsapp|tel:|t\.me\/|instagram\.com|facebook\.com)/i.test(t)
+  || /[A-Za-z0-9._%+-]+@[A-Za-z0-9.-]+\.[A-Za-z]{2,}/.test(t)
+  || /(^|[^0-9])(\+?91[\s.\-]?)?[6-9]([\s.\-]?[0-9]){9}([^0-9]|$)/.test(t));
+const CONTACT_MSG = 'Please do not add phone numbers or contact links — all communication stays inside the app.';
 
 /* Directions links from the DB are only trusted when they are https
    Google Maps links — anything else falls back to a search link. */
@@ -816,7 +822,7 @@ function renderStudios(immediate = false) {
             <span class="price-from">From<strong>${priceLabel(s)}</strong></span>
             ${bookable(s)
               ? `<button class="btn btn-gold btn-sm" data-book="${esc(s.id)}">Book</button>`
-              : `<a class="btn btn-ghost btn-sm" href="tel:+91${safePhone(s.phone)}">Call to book</a>`}
+              : `<button class="btn btn-ghost btn-sm" disabled>Booking opens soon</button>`}
           </div>
         </div>
       </article>`;
@@ -881,7 +887,7 @@ function openStudio(id) {
                 <button class="btn btn-ghost btn-sm" data-book-service="${esc(x.id)}">Book</button>
               </div>
             </div>`).join('')
-            : '<p class="about">Services being added — call or WhatsApp the studio to book.</p>'}
+            : '<p class="about">Services being added — online booking opens soon.</p>'}
         </div>
         ${gallery.length ? `<div class="panel">
           <h3>Gallery</h3>
@@ -908,21 +914,20 @@ function openStudio(id) {
         ${bookable(s)
           ? '<button class="btn btn-gold btn-block btn-lg" id="detailBookBtn" style="margin:14px 0">Book a slot</button>'
           : `<button class="btn btn-gold btn-block btn-lg" id="detailBookBtn" style="margin:14px 0" disabled>Services being added</button>
-             <p class="about" style="margin-bottom:12px">Online booking opens soon — call or WhatsApp to book now.</p>`}
+             <p class="about" style="margin-bottom:12px">Online booking opens soon.</p>`}
         <div class="info-row">📍<span>${esc(addressLine(s))}</span></div>
         <div class="info-row">🕐<span>${esc(hoursLine(s))}</span></div>
-        <div class="info-row">📞<span><a href="tel:+91${safePhone(s.phone)}">${esc(s.phone)}</a></span></div>
         <div class="btn-row" style="justify-content:stretch">
-          <a class="btn btn-ghost" style="flex:1" href="https://wa.me/91${safePhone(s.phone)}" target="_blank" rel="noopener">WhatsApp</a>
-          <a class="btn btn-ghost" style="flex:1" href="${esc(directionsUrl(s))}" target="_blank" rel="noopener">Directions</a>
+          <a class="btn btn-ghost" style="flex:1" href="${esc(directionsUrl(s))}" target="_blank" rel="noopener">📍 Directions</a>
         </div>
+        <p class="fine">Questions for the studio? Add a note while booking — communication stays inside the app.</p>
       </aside>
     </div>
     <div class="mobile-book-bar">
       <span class="price-from">From<strong>${priceLabel(s)}</strong></span>
       ${bookable(s)
         ? '<button class="btn btn-gold js-detail-book">Book a slot</button>'
-        : `<a class="btn btn-gold" href="tel:+91${safePhone(s.phone)}">Call to book</a>`}
+        : '<button class="btn btn-gold" disabled>Booking opens soon</button>'}
     </div>`;
   if (bookable(s)) $('detailBookBtn').addEventListener('click', () => startBooking(s.id));
   wireTodaySlots(s);
@@ -940,7 +945,7 @@ function openStudio(id) {
    slides in within the same sheet. Selecting auto-advances. */
 /* Multi-service: serviceIds is the selection (1..5); serviceId
    stays as the first/primary service for older code paths. */
-const booking = { studioId: null, serviceId: null, serviceIds: [], barberId: 'any', date: null, time: null };
+const booking = { studioId: null, serviceId: null, serviceIds: [], barberId: 'any', date: null, time: null, note: '' };
 const MAX_SERVICES = 5;
 let sheetStep = 1;               // 1 Service · 2 Barber · 3 Date & time · 4 Details · 5 Done
 let sheetOpen = false;
@@ -1099,7 +1104,7 @@ function todayAvailability(s) {
            closed, hasFuture: times.length > 0 };
 }
 function availabilityLineHtml(s) {
-  if (!bookable(s)) return '<p class="avail-line avail-muted">Call to book</p>';
+  if (!bookable(s)) return '<p class="avail-line avail-muted">Booking opens soon</p>';
   if (!todayAvailLoaded && !demoMode)
     return '<p class="avail-line avail-muted">Checking today\'s slots…</p>';
   const a = todayAvailability(s);
@@ -1110,7 +1115,7 @@ function availabilityLineHtml(s) {
 }
 function todaySlotsHtml(s) {
   if (!bookable(s))
-    return '<h3>Today\'s slots</h3><p class="about">Online booking opens soon — call or WhatsApp the studio.</p>';
+    return '<h3>Today\'s slots</h3><p class="about">Online booking opens soon.</p>';
   if (!todayAvailLoaded && !demoMode)
     return '<h3>Today\'s slots</h3><p class="about">Checking today\'s slots…</p>';
   const a = todayAvailability(s);
@@ -1273,11 +1278,12 @@ function selectedBarberName() {
 function startBooking(studioId, serviceId = null, opts = {}) {
   const s = findStudio(studioId);
   if (!s) return;
-  if (!s.services.length) { toast('Services being added — please call the studio to book'); return; }
+  if (!s.services.length) { toast('Services being added — online booking opens soon'); return; }
   booking.studioId = studioId;
   setSelectedServices([(serviceId && s.services.some(x => x.id === serviceId))
     ? serviceId : s.services[0].id]);
   booking.barberId = 'any';
+  booking.note = '';
   const dur = totalDuration();
   /* Start on the first day that actually has a free FUTURE slot, so
      opening the sheet at 8 PM doesn't land on a dead today. */
@@ -1456,7 +1462,7 @@ function stepHtml(s) {
     } else if (blocked) {
       details = `<div class="verify-card warn">
         <strong>Booking blocked</strong>
-        <p>Repeated no-shows: booking is blocked until ${esc(blocked.toLocaleDateString('en-IN', { day: 'numeric', month: 'short', year: 'numeric' }))}. Please contact the studio if this is a mistake.</p>
+        <p>Repeated no-shows: booking is blocked until ${esc(blocked.toLocaleDateString('en-IN', { day: 'numeric', month: 'short', year: 'numeric' }))}. Please contact support through the app if this is a mistake.</p>
       </div>`;
     } else if (!emailVerified()) {
       details = `<div class="verify-card warn">
@@ -1486,6 +1492,13 @@ function stepHtml(s) {
     }
     return `
       ${details}
+      <div class="sheet-form">
+        <label>Note for the studio (optional)
+          <textarea id="custNote" maxlength="200" rows="2" placeholder="e.g. Please keep it short on the sides">${esc(booking.note || '')}</textarea>
+          <small class="err" id="errNote"></small>
+          <small class="fine">Shown to the studio in the app. Please do not add phone numbers.</small>
+        </label>
+      </div>
       <div class="summary">
         <div><span>Studio</span><strong>${esc(s.name)}, ${esc(s.area)}</strong></div>
         <div><span>Services</span><strong>${esc(servicesLabel())}</strong></div>
@@ -1681,6 +1694,12 @@ function wireStep(s) {
   if (sheetStep === 4) {
     const g = $('sheetGoogleLogin');
     if (g) g.addEventListener('click', loginWithGoogle);
+    const noteEl = $('custNote');
+    if (noteEl) noteEl.addEventListener('input', () => {
+      booking.note = noteEl.value.slice(0, 200);
+      const err = $('errNote');
+      if (err) err.textContent = hasContactInfo(booking.note) ? CONTACT_MSG : '';
+    });
   }
   if (sheetStep === 5) {
     $('doneClose').addEventListener('click', closeSheet);
@@ -1755,6 +1774,14 @@ async function confirmBooking() {
       freshNext.textContent = 'Booking…';
     }
 
+    const noteEl = $('custNote');
+    if (noteEl) booking.note = noteEl.value.trim().slice(0, 200);
+    const note = (booking.note || '').trim();
+    if (note && hasContactInfo(note)) {
+      if ($('errNote')) $('errNote').textContent = CONTACT_MSG;
+      toast(CONTACT_MSG);
+      return;
+    }
     const name = profileName();
     const phone = profileMobile();
     const picked = selectedServices();
@@ -1768,10 +1795,22 @@ async function confirmBooking() {
       p_date: booking.date,
       p_slot: booking.time,
       p_name: name,
-      p_mobile: phone
+      p_mobile: phone,
+      p_note: note || null
     });
-    /* Migration not run yet: single-service booking still works
-       through the old RPC; multi-service asks to pick one. */
+    /* Migration not run yet: retry without the note (old RPC),
+       single-service via create_booking; multi asks to pick one. */
+    if (error && /function|schema cache|does not exist/i.test(String(error.message || ''))) {
+      ({ data, error } = await sb.rpc('create_booking_multi', {
+        p_studio_id: s.dbId,
+        p_service_ids: picked.map(x => x.dbId),
+        p_barber_id: barber ? barber.dbId : null,
+        p_date: booking.date,
+        p_slot: booking.time,
+        p_name: name,
+        p_mobile: phone
+      }));
+    }
     if (error && /function|schema cache|does not exist/i.test(String(error.message || ''))) {
       if (picked.length === 1) {
         ({ data, error } = await sb.rpc('create_booking', {
@@ -1814,6 +1853,9 @@ async function confirmBooking() {
       } else if (msg.includes('studio_not_bookable')) {
         toast('This studio is not taking bookings right now.');
         closeSheet();
+      } else if (msg.includes('contact_info_not_allowed')) {
+        if ($('errNote')) $('errNote').textContent = CONTACT_MSG;
+        toast(CONTACT_MSG);
       } else if (/login_required|mobile_|email_not_verified|booking_blocked|too_many|daily_booking/.test(msg)) {
         toast(friendlyVerifyError(error));
         await loadProfile();
@@ -1836,7 +1878,9 @@ async function confirmBooking() {
       barberId: assigned ? assigned.id : booking.barberId,
       barberName: assigned ? assigned.name : selectedBarberName(),
       date: row.booking_date, time: String(row.slot_time).slice(0, 5),
-      customerName: name, customerPhone: phone, status: row.status
+      customerName: name, customerPhone: phone, status: row.status,
+      customerNote: row.customer_note || note || null,
+      partnerMessage: row.partner_message || null
     };
     const mine = getMyBookings().filter(b => b.code !== record.id);
     mine.unshift({ code: record.id, mobile: phone, snapshot: record });
@@ -1845,6 +1889,7 @@ async function confirmBooking() {
     accountBookingsLoadedFor = null;   /* reload account list next view */
     delete bookedCache[bookedKey(s, booking.date)];
     lastBooking = record;
+    booking.note = '';
     refreshBadges();
     goStep(5, 'next');
   } finally {
@@ -1924,13 +1969,28 @@ let accountBookingsAt = 0;
 async function loadAccountBookings(force = false) {
   if (!sb || !currentUser || demoMode) { accountBookings = []; return; }
   if (!force && accountBookingsLoadedFor === currentUser.id) return;
-  const { data, error } = await sb.from('bookings')
-    .select('*, studios(name, area, slug), services(name, slug), barbers(name, slug)')
-    .eq('customer_id', currentUser.id)
-    .order('booking_date', { ascending: false })
-    .order('slot_time', { ascending: false })
-    .limit(50);
-  if (error) return;   /* keep legacy list; never crash the view */
+  /* Own bookings via privacy RPC (direct reads of
+     customer_mobile are revoked server-side). Fallback only
+     for pre-migration. */
+  let data = null;
+  const rpc = await sb.rpc('customer_my_bookings');
+  if (!rpc.error && rpc.data) {
+    data = rpc.data.map(row => ({
+      ...row,
+      studios: { name: row.studio_name, area: row.studio_area, slug: row.studio_slug },
+      services: { name: row.service_name, slug: row.service_slug },
+      barbers: { name: row.barber_name, slug: row.barber_slug }
+    }));
+  } else if (/function|schema cache|does not exist/i.test(String((rpc.error || {}).message || ''))) {
+    const res = await sb.from('bookings')
+      .select('*, studios(name, area, slug), services(name, slug), barbers(name, slug)')
+      .eq('customer_id', currentUser.id)
+      .order('booking_date', { ascending: false })
+      .order('slot_time', { ascending: false })
+      .limit(50);
+    if (res.error) return;
+    data = res.data;
+  } else return;   /* keep legacy list; never crash the view */
   accountBookings = (data || []).map(row => ({
     code: row.booking_code,
     mobile: row.customer_mobile,
@@ -1954,7 +2014,10 @@ async function loadAccountBookings(force = false) {
       customerPhone: row.customer_mobile,
       status: row.status,
       cancelReason: row.cancel_reason || null,
-      cancelledBy: row.cancelled_by || null
+      cancelNote: row.cancel_note || null,
+      cancelledBy: row.cancelled_by || null,
+      customerNote: row.customer_note || null,
+      partnerMessage: row.partner_message || null
     }
   }));
   accountBookingsLoadedFor = currentUser.id;
@@ -1983,9 +2046,12 @@ let myReviewsLoadedFor = null;
 async function loadMyReviews(force = false) {
   if (!sb || !currentUser || demoMode) { myReviews = {}; myReviewsLoadedFor = null; return; }
   if (!force && myReviewsLoadedFor === currentUser.id) return;
-  const { data, error } = await sb.from('reviews')
-    .select('id, studio_id, rating, review_text, created_at')
-    .eq('customer_id', currentUser.id);
+  let { data, error } = await sb.rpc('my_reviews');
+  if (error && /function|schema cache|does not exist/i.test(String(error.message || ''))) {
+    ({ data, error } = await sb.from('reviews')
+      .select('id, studio_id, rating, review_text, created_at')
+      .eq('customer_id', currentUser.id));
+  }
   if (error) return;
   myReviews = {};
   (data || []).forEach(r => { myReviews[r.studio_id] = r; });
@@ -2032,6 +2098,7 @@ async function submitReview(code, box) {
   const rating = Number(box.dataset.rating || 0);
   if (!rating) { err.textContent = 'Please select a star rating first ⭐'; return; }
   const text = box.querySelector('[data-review-text]').value.trim().slice(0, 500);
+  if (text && hasContactInfo(text)) { err.textContent = CONTACT_MSG; return; }
   btn.disabled = true;
   btn.textContent = 'Submitting…';
   try {
@@ -2040,20 +2107,7 @@ async function submitReview(code, box) {
       p_studio_id: dbId, p_rating: rating, p_text: text || null
     });
     if (error) {
-      const msg = String(error.message || '');
-      /* Migration not run yet: direct insert is still guarded by
-         RLS (completed booking + one per customer), so fall back. */
-      if (/function|schema cache|does not exist/i.test(msg)) {
-        const ins = await sb.from('reviews').insert({
-          studio_id: dbId, customer_id: currentUser.id,
-          customer_name: profileName() || 'Customer',
-          rating, review_text: text || null
-        }).select('id, studio_id, rating, review_text, created_at').single();
-        if (ins.error) throw ins.error;
-        review = ins.data;
-      } else {
-        throw error;
-      }
+      throw error;
     } else {
       const row = Array.isArray(data) ? data[0] : data;
       review = row && row.review;
@@ -2076,7 +2130,9 @@ async function submitReview(code, box) {
     renderMyBookings();
   } catch (e2) {
     const msg = String((e2 && e2.message) || '');
-    err.textContent = msg.includes('already_reviewed') || msg.includes('duplicate') || msg.includes('unique')
+    err.textContent = msg.includes('contact_info_not_allowed')
+      ? CONTACT_MSG
+      : msg.includes('already_reviewed') || msg.includes('duplicate') || msg.includes('unique')
       ? 'You have already reviewed this studio.'
       : msg.includes('review_not_allowed')
         ? 'You can review only after a completed booking.'
@@ -2133,7 +2189,9 @@ function bookingCardHtml(e) {
       ${upcoming ? `<p class="pay-line">💵 Pay at shop: <strong>${inr(b.price || 0)}</strong> <span>· pay directly at the studio</span></p>`
         : status === 'completed' ? `<p class="pay-line done">✓ Completed · amount ${inr(b.price || 0)} (paid at shop)</p>`
         : (status === 'confirmed' && past) ? '<p class="past-note">⏰ Your visit time is over — once the studio marks it complete, it will show ✓ Completed here.</p>' : ''}
-      ${reason ? `<p class="cancel-reason">${byStudio ? 'Studio said: ' : 'Reason: '}${esc(reason)}</p>` : ''}
+      ${b.customerNote ? `<p class="booking-note">📝 Your note: ${esc(b.customerNote)}</p>` : ''}
+      ${b.partnerMessage ? `<p class="booking-note">💬 Studio message: ${esc(b.partnerMessage)}</p>` : ''}
+      ${reason ? `<p class="cancel-reason">${byStudio ? 'Studio said: ' : 'Reason: '}${esc(reason)}${b.cancelNote ? ' — ' + esc(b.cancelNote) : ''}</p>` : ''}
       ${status === 'no_show' ? '<p class="cancel-reason">Marked as no-show by the studio. Repeated no-shows block booking for 30 days.</p>' : ''}
       ${status === 'completed' ? reviewBoxHtml(e, b) : ''}
       ${upcoming ? `<div class="booking-actions">
@@ -2232,12 +2290,16 @@ async function refreshMyBookings(entries) {
         cancelledBy: row.cancelled_by || null,
         serviceNames: row.service_names || e.snapshot.serviceNames || null,
         totalDuration: row.total_duration_min || e.snapshot.totalDuration || null,
+        customerNote: row.customer_note || e.snapshot.customerNote || null,
+        partnerMessage: row.partner_message || e.snapshot.partnerMessage || null,
+        cancelNote: row.cancel_note || e.snapshot.cancelNote || null,
         price: row.price != null ? row.price : e.snapshot.price
       };
       if (next.status !== e.snapshot.status ||
           next.cancelReason !== (e.snapshot.cancelReason || null) ||
           next.cancelledBy !== (e.snapshot.cancelledBy || null) ||
           next.serviceNames !== (e.snapshot.serviceNames || null) ||
+          next.partnerMessage !== (e.snapshot.partnerMessage || null) ||
           next.totalDuration !== (e.snapshot.totalDuration || null)) {
         Object.assign(e.snapshot, next);
         changed = true;
