@@ -809,15 +809,19 @@ function bookingCard(b, opts = {}) {
       ${opts.cancellable ? `<div class="booking-actions">
         <button class="btn btn-danger btn-sm" data-cancel-booking="${b.id}">Cancel booking</button>
       </div>` : ''}
-      ${opts.outcome ? `<div class="booking-actions">
-        <span class="outcome-q">Customer vandhaara?</span>
-        <button class="btn btn-gold btn-sm" data-outcome="completed" data-booking="${b.id}">✓ Vandhaar</button>
-        <button class="btn btn-danger btn-sm" data-outcome="no_show" data-booking="${b.id}">No-show / fake</button>
+      ${opts.outcome ? `<div class="outcome-box">
+        <span class="outcome-q">Service mudinjiducha?</span>
+        <div class="outcome-btns">
+          <button class="btn btn-gold outcome-complete" data-outcome="completed" data-booking="${b.id}">✓ Complete</button>
+          <button class="btn btn-danger" data-outcome="no_show" data-booking="${b.id}">No-show / fake</button>
+        </div>
       </div>` : ''}
     </article>`;
 }
 
 async function markOutcome(bookingId, outcome, btn) {
+  if (outcome === 'completed' &&
+      !window.confirm('Mark this booking as completed? Customer side-la "Completed" nu theriyum.')) return;
   if (outcome === 'no_show' &&
       !window.confirm('Mark this customer as no-show? 2 no-shows will block their account + mobile for 30 days.')) return;
   const done = busy(btn, 'Saving…');
@@ -1118,7 +1122,11 @@ function renderDashboard() {
   body.innerHTML = myStudios.map(studio => {
     const services = myServices[studio.id] || [];
     const mine = myBookings.filter(b => b.studio_id === studio.id && b.status === 'confirmed');
-    const todays = mine.filter(b => b.booking_date === today);
+    const nowTime0 = new Date().toTimeString().slice(0, 5);
+    /* Today's bookings whose time has come move to the Complete
+       section below — no duplicate card with only a Cancel button. */
+    const todays = mine.filter(b => b.booking_date === today &&
+      String(b.slot_time).slice(0, 5) > nowTime0);
     const upcoming = mine.filter(b => b.booking_date > today);
     const cancelled = myBookings
       .filter(b => b.studio_id === studio.id && b.status === 'cancelled')
@@ -1175,15 +1183,15 @@ function renderDashboard() {
 
     <div class="dash-grid">
       <div>
+        ${awaitingOutcome.length ? `<h3 class="admin-head">⏰ Complete panna vendiyadhu (${awaitingOutcome.length})</h3>
+          <p style="color:var(--muted);font-size:.9rem;margin-bottom:12px">Time vandha bookings — service mudinjadhum <strong>✓ Complete</strong> press pannunga. Customer varala-na No-show. 2 no-shows block the customer for 30 days.</p>
+          ${awaitingOutcome.map(b => bookingCard(b, { outcome: true })).join('')}` : ''}
         <h3 class="admin-head">Today's bookings</h3>
         ${todays.length ? todays.map(b => bookingCard(b, { cancellable: true })).join('')
-          : '<div class="empty"><div class="empty-ico">✂</div><h3>No bookings today</h3><p>New customer bookings will appear here.</p></div>'}
+          : '<div class="empty"><div class="empty-ico">✂</div><h3>No more bookings today</h3><p>New customer bookings will appear here.</p></div>'}
         <h3 class="admin-head">Upcoming bookings</h3>
         ${upcoming.length ? upcoming.map(b => bookingCard(b, { cancellable: true })).join('')
           : '<p style="color:var(--muted)">No upcoming bookings yet.</p>'}
-        ${awaitingOutcome.length ? `<h3 class="admin-head">Past bookings — customer vandhaara?</h3>
-          <p style="color:var(--muted);font-size:.9rem">Mark completed or no-show. 2 no-shows block the customer for 30 days.</p>
-          ${awaitingOutcome.map(b => bookingCard(b, { outcome: true })).join('')}` : ''}
         ${recentOutcomes.length ? `<h3 class="admin-head">Recent completed / no-show</h3>
           ${recentOutcomes.map(b => bookingCard(b)).join('')}` : ''}
         ${cancelled.length ? `<h3 class="admin-head">Recent cancelled bookings</h3>

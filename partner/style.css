@@ -641,3 +641,10 @@ details.edit-panel[open]>summary::after{content:'▴'}
 .status.no_show{background:var(--red);color:#fff}
 .booking-card.no_show{opacity:.85}
 .outcome-q{font-weight:700;align-self:center;margin-right:4px}
+
+/* Complete / no-show: big, clear, thumb-friendly */
+.outcome-box{margin-top:14px;background:var(--gold-soft);border:1.5px solid var(--gold);border-radius:14px;padding:13px 14px}
+.outcome-box .outcome-q{display:block;font-weight:800;margin-bottom:10px}
+.outcome-btns{display:flex;gap:10px;flex-wrap:wrap}
+.outcome-btns .btn{flex:1;min-width:140px;min-height:52px;font-size:1rem}
+.outcome-complete{font-size:1.05rem !important}

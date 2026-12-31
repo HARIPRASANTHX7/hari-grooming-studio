@@ -589,3 +589,77 @@ button,a,.chip,.option,.slot,.date-btn{-webkit-tap-highlight-color:transparent;t
 .status.no_show{background:var(--red);color:#fff}
 .booking-card.no_show{opacity:.85}
 @media(max-width:640px){.auth-profile-name{display:none}.auth-profile-btn{padding:5px}}
+
+/* ============ Booking layout + Sold slots + pay-at-shop ============
+   Fixes: (1) mobile sheet footer hid the total, so Back+Next clustered
+   on the LEFT — Next/Confirm now always sits at the right edge.
+   (2) Step slide-in (translateX) created horizontal overflow inside
+   the sheet, pushing options sideways — clipped now.
+   (3) Account button sat next to the logo on mobile (hamburger had
+   margin-left:auto) — account + menu now group at the top-right. */
+html{scrollbar-gutter:stable}
+body{overflow-x:hidden}
+.header-in{gap:14px;min-width:0}
+.brand{min-width:0}
+.brand-text{white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.auth-area{flex:none;margin-left:0}
+.hamburger{flex:none}
+@media(max-width:900px){
+  .auth-area{margin-left:auto}
+  .hamburger{margin-left:0}
+  .header-in{gap:8px}
+  .brand-logo{width:36px;height:36px}
+  .brand-text{font-size:1rem;letter-spacing:1px}
+  .auth-login-btn{min-height:44px;padding:9px 16px}
+}
+.sheet{overflow:hidden;min-width:0}
+.sheet-body{overflow-x:hidden;min-width:0;scrollbar-gutter:stable}
+.sheet-step{min-width:0;max-width:100%}
+.sheet-foot{justify-content:space-between}
+.sheet-foot .btn{flex:none}
+#sheetNext{margin-left:auto;min-width:min(46vw,210px)}
+#sheetBack{min-width:96px}
+.option>span:first-child{flex:1;min-width:0}
+.option strong,.option p{overflow-wrap:anywhere}
+.summary div strong{min-width:0;overflow-wrap:anywhere}
+@media(max-width:560px){
+  .sheet-head,.sheet-progress,.sheet-step-label,.sheet-body,.sheet-foot{padding-left:16px;padding-right:16px}
+  .slot-grid{grid-template-columns:repeat(auto-fill,minmax(88px,1fr))}
+  #sheetBack{min-width:84px;padding-left:12px;padding-right:12px}
+}
+
+/* Sold / past slots — BookMyShow style, readable at a glance */
+.slot{display:flex;flex-direction:column;align-items:center;justify-content:center;gap:1px;line-height:1.25}
+.slot-tag{font-size:.62rem;font-weight:800;letter-spacing:1.2px}
+.slot.is-sold{background:var(--red-soft);border-color:#e5b6b2;color:var(--red);text-decoration:line-through;cursor:not-allowed}
+.slot.is-sold .slot-tag{text-decoration:none}
+.slot.is-past{background:#f1ede2;border-color:var(--line);color:#a39a86;text-decoration:line-through;cursor:not-allowed}
+.dot.taken{background:var(--red)}
+.sold-out-note{grid-column:1/-1;font-weight:700;color:var(--red);padding:6px 10px}
+
+/* Today's availability on cards + studio detail (no booking needed) */
+.avail-line{font-size:.86rem;font-weight:700;min-height:1.35em}
+.avail-free{color:var(--green)}
+.avail-sold{color:var(--red)}
+.avail-muted{color:var(--muted);font-weight:600}
+.today-slots-panel h3{margin-bottom:8px}
+.today-slot-strip{display:flex;gap:8px;overflow-x:auto;padding:4px 2px 8px;scrollbar-width:none;-webkit-overflow-scrolling:touch}
+.today-slot-strip::-webkit-scrollbar{display:none}
+.today-slot{flex:none;min-width:82px;min-height:48px;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:1px;border-radius:11px;border:1.5px solid var(--line);padding:8px 10px;font-weight:700;font-size:.9rem;line-height:1.25;background:var(--surface)}
+.today-slot small{font-size:.6rem;font-weight:800;letter-spacing:1.2px}
+.today-slot.is-free{border-color:var(--green);background:var(--green-soft);color:var(--ink)}
+.today-slot.is-free:hover{background:#d2e9db}
+.today-slot.is-free:active{transform:scale(.96)}
+.today-slot.is-sold{background:var(--red-soft);border-color:#e5b6b2;color:var(--red);text-decoration:line-through}
+.today-slot.is-sold small{text-decoration:none}
+.today-slot.is-past,.today-slot.is-closed{background:#f1ede2;color:#a39a86;text-decoration:line-through}
+
+/* Pay at shop — amount impossible to miss */
+.pay-at-shop{margin-top:14px;background:var(--gold-soft);border:1.5px solid var(--gold);border-radius:14px;padding:14px 16px;display:flex;flex-wrap:wrap;align-items:center;gap:6px 14px}
+.pay-at-shop span{font-weight:800;color:var(--gold-text)}
+.pay-at-shop strong{font-size:1.5rem;margin-left:auto;color:var(--ink)}
+.pay-at-shop small{flex-basis:100%;color:var(--muted);font-size:.84rem}
+.pay-line{margin-top:9px;background:var(--gold-soft);border-radius:10px;padding:9px 12px;font-weight:700;color:var(--gold-text)}
+.pay-line strong{color:var(--ink);font-size:1.05rem}
+.pay-line span{font-weight:600;color:var(--muted);font-size:.86rem}
+.pay-line.done{background:var(--green-soft);color:var(--green)}

@@ -248,6 +248,14 @@ later file after it, in order):
    max 3 studios/account, partner cancel limit per account,
    reviews need a completed booking, storage listing closed +
    upload cap, tighter grants, field length/format limits.
+5. `slot-availability.sql` — "Sold" slots visible before booking:
+   `booked_slots()` also returns `duration_min` (long services
+   block overlapping times), plus one-call
+   `slot_availability(p_date)` for studio cards + detail
+   "Today's slots". Returns only studio/slot/barber/duration —
+   never customer name/mobile. Run this BEFORE pushing the
+   frontend that shows Sold slots (frontend falls back to the
+   per-studio RPC if it is missing, so order is not fatal).
 
 Deploy order: run migrations 3 and 4 first, then push the
 frontend. The mobile number itself is **not OTP-verified**
@@ -255,7 +263,8 @@ frontend. The mobile number itself is **not OTP-verified**
 + the limits/no-show block make fake bookings hard, not
 impossible. Verify after running: guest booking via API fails,
 booking with a different mobile fails, partner dashboard shows
-"Customer vandhaara?" on past bookings, admin shows blocked
+"⏰ Complete panna vendiyadhu" with a big ✓ Complete button
+on time-passed bookings, admin shows blocked
 customers with Unblock.
 
 ## Phase 3 (not built yet)

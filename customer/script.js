@@ -524,6 +524,7 @@ async function loadStudios() {
   }
   renderAreaChips();
   renderStudios(true);
+  fetchTodayAvailability();
 }
 function showDemoNote() {
   const note = $('dataNote');
@@ -755,6 +756,7 @@ function renderStudios(immediate = false) {
             <span class="rating">${s.rating.toFixed(1)} ★</span>
           </div>
           <p class="studio-meta">${esc(s.area)} · <span class="${open ? 'open-now' : 'closed-now'}">${open ? 'Open now' : 'Closed'}</span></p>
+          ${availabilityLineHtml(s)}
           <div class="studio-foot">
             <span class="price-from">From<strong>${priceLabel(s)}</strong></span>
             ${bookable(s)
@@ -813,6 +815,7 @@ function openStudio(id) {
     </div>
     <div class="detail-grid">
       <div>
+        <div class="panel today-slots-panel" id="todaySlotsPanel">${todaySlotsHtml(s)}</div>
         <div class="panel">
           <h3>Services</h3>
           ${s.services.length ? s.services.map(x => `
@@ -867,6 +870,8 @@ function openStudio(id) {
         : `<a class="btn btn-gold" href="tel:+91${safePhone(s.phone)}">Call to book</a>`}
     </div>`;
   if (bookable(s)) $('detailBookBtn').addEventListener('click', () => startBooking(s.id));
+  wireTodaySlots(s);
+  if (!todayAvailLoaded) fetchTodayAvailability();
   $('studioDetail').querySelectorAll('[data-book-service]').forEach(btn =>
     btn.addEventListener('click', () => startBooking(s.id, btn.dataset.bookService)));
   $('studioDetail').querySelectorAll('.js-detail-book').forEach(btn =>
@@ -924,10 +929,12 @@ async function fetchBookedSlots(studio, date) {
   bookedCache[key] = 'loading';
   const { data, error } = await sb.rpc('booked_slots', { p_studio_id: studio.dbId, p_date: date });
   bookedCache[key] = error ? [] : (data || []).map(r => ({
-    time: String(r.slot_time).slice(0, 5), barberDbId: r.barber_id
+    time: String(r.slot_time).slice(0, 5), barberDbId: r.barber_id,
+    duration: Number(r.duration_min) || 30
   }));
 }
-function slotTaken(studioId, date, time, barberId) {
+const toMins = (t) => { const [h, m] = String(t).split(':').map(Number); return h * 60 + (m || 0); };
+function slotTaken(studioId, date, time, barberId, durationMin = 30) {
   const studio = findStudio(studioId);
   if (!studio) return true;
   if (demoMode || !studio.dbId) {
@@ -942,17 +949,122 @@ function slotTaken(studioId, date, time, barberId) {
   }
   const booked = bookedCache[bookedKey(studio, date)];
   if (!Array.isArray(booked)) return false;  // still loading; grid shows loading state
-  const atTime = booked.filter(b => b.time === time);
+  /* Overlap, not just same start time: a 60-min booking at 10:00
+     also makes 10:30 Sold for that barber (server checks the same). */
+  const start = toMins(time), end = start + (Number(durationMin) || 30);
+  const overlapping = booked.filter(b =>
+    toMins(b.time) < end && start < toMins(b.time) + (b.duration || 30));
   if (barberId !== 'any') {
     const barber = studio.barbers.find(b => b.id === barberId);
-    return !!barber && atTime.some(b => b.barberDbId === barber.dbId);
+    return !!barber && overlapping.some(b => b.barberDbId === barber.dbId);
   }
-  /* Any barber: full only when every barber is booked at that time. */
-  return studio.barbers.length > 0 && atTime.length >= studio.barbers.length;
+  /* Any barber: Sold only when every barber is busy then. */
+  if (!studio.barbers.length) return overlapping.length > 0;
+  const busy = new Set(overlapping.map(b => b.barberDbId));
+  return studio.barbers.every(b => busy.has(b.dbId));
 }
 function isPastSlot(date, time) {
   return new Date(`${date}T${time}:00`) <= new Date();
 }
+
+/* ---------- Today's availability (visible without opening booking) ----------
+   Booked times come from booked_slots / slot_availability RPCs, which
+   return ONLY slot time + barber id + duration — never customer
+   name/mobile. Sold = every barber busy at that time. */
+let todayAvailLoaded = false;
+let todayAvailLoading = false;
+const todayStr = () => nextDays(1)[0];
+async function fetchTodayAvailability() {
+  if (todayAvailLoaded || todayAvailLoading) return;
+  if (demoMode || !sb) { todayAvailLoaded = true; refreshAvailabilityUi(); return; }
+  todayAvailLoading = true;
+  const today = todayStr();
+  try {
+    const { data, error } = await sb.rpc('slot_availability', { p_date: today });
+    if (error) throw error;
+    STUDIOS.forEach(st => { if (st.dbId) bookedCache[bookedKey(st, today)] = []; });
+    (data || []).forEach(r => {
+      const st = STUDIOS.find(x => x.dbId === r.studio_id);
+      if (!st) return;
+      bookedCache[bookedKey(st, today)].push({
+        time: String(r.slot_time).slice(0, 5), barberDbId: r.barber_id,
+        duration: Number(r.duration_min) || 30
+      });
+    });
+  } catch (e) {
+    /* Migration not run yet: fall back to the per-studio RPC. */
+    await Promise.all(STUDIOS.filter(st => st.dbId)
+      .map(st => fetchBookedSlots(st, today).catch(() => {})));
+  } finally {
+    todayAvailLoading = false;
+    todayAvailLoaded = true;
+    refreshAvailabilityUi();
+  }
+}
+function refreshAvailabilityUi() {
+  if ($('view-home') && $('view-home').classList.contains('is-active')) renderStudios(true);
+  const panel = $('todaySlotsPanel');
+  const s = currentStudioId && findStudio(currentStudioId);
+  if (panel && s && $('view-studio').classList.contains('is-active')) {
+    panel.innerHTML = todaySlotsHtml(s);
+    wireTodaySlots(s);
+  }
+}
+function todayAvailability(s) {
+  const today = todayStr();
+  const times = studioSlotTimes(s);
+  const shortest = s.services.length
+    ? Math.min(...s.services.map(x => x.duration || 30)) : 30;
+  const states = times.map(t => ({
+    time: t,
+    state: isClosedDay(s, today) ? 'closed'
+      : isPastSlot(today, t) ? 'past'
+      : slotTaken(s.id, today, t, 'any', shortest) ? 'sold' : 'free'
+  }));
+  const free = states.filter(x => x.state === 'free');
+  return { today, states, free, next: free.length ? free[0].time : null,
+           closed: isClosedDay(s, today) || s.closedManually };
+}
+function availabilityLineHtml(s) {
+  if (!bookable(s)) return '<p class="avail-line avail-muted">Call to book</p>';
+  if (!todayAvailLoaded && !demoMode)
+    return '<p class="avail-line avail-muted">Checking today\'s slots…</p>';
+  const a = todayAvailability(s);
+  if (a.closed) return '<p class="avail-line avail-sold">Closed today</p>';
+  if (!a.free.length) return '<p class="avail-line avail-sold">🔴 Sold out today</p>';
+  return `<p class="avail-line avail-free">🟢 Today: ${a.free.length} slot${a.free.length === 1 ? '' : 's'} available · next ${fmtTime(a.next)}</p>`;
+}
+function todaySlotsHtml(s) {
+  if (!bookable(s))
+    return '<h3>Today\'s slots</h3><p class="about">Online booking opens soon — call or WhatsApp the studio.</p>';
+  if (!todayAvailLoaded && !demoMode)
+    return '<h3>Today\'s slots</h3><p class="about">Checking today\'s slots…</p>';
+  const a = todayAvailability(s);
+  const head = a.closed
+    ? '<p class="avail-line avail-sold">Closed today — pick another day in booking.</p>'
+    : a.free.length
+      ? `<p class="avail-line avail-free">🟢 ${a.free.length} slot${a.free.length === 1 ? '' : 's'} available today · next ${fmtTime(a.next)}</p>`
+      : '<p class="avail-line avail-sold">🔴 Sold out today — try tomorrow in booking.</p>';
+  const chips = a.states.map(x => x.state === 'free'
+    ? `<button class="today-slot is-free" data-today-slot="${x.time}" aria-label="Book today at ${fmtTime(x.time)}">${fmtTime(x.time)}</button>`
+    : `<span class="today-slot is-${x.state}" aria-label="${fmtTime(x.time)} ${x.state === 'sold' ? 'sold' : x.state}">${fmtTime(x.time)}<small>${x.state === 'sold' ? 'SOLD' : x.state === 'past' ? 'Past' : 'Closed'}</small></span>`
+  ).join('');
+  return `<h3>Today's slots</h3>${head}
+    <div class="today-slot-strip">${chips}</div>
+    <p class="fine">Tap a green time to book it. SOLD = all barbers busy at that time.</p>`;
+}
+function wireTodaySlots(s) {
+  const panel = $('todaySlotsPanel');
+  if (!panel) return;
+  panel.querySelectorAll('[data-today-slot]').forEach(btn =>
+    btn.addEventListener('click', () =>
+      startBooking(s.id, null, { date: todayStr(), time: btn.dataset.todaySlot })));
+}
+const payAtShopHtml = (price) => `
+  <div class="pay-at-shop">
+    <span>💵 Pay at shop</span><strong>${inr(price)}</strong>
+    <small>Pay directly at the studio after your service. App payment will come in future — no advance needed now.</small>
+  </div>`;
 function selectedService() {
   const s = findStudio(booking.studioId);
   return s ? s.services.find(x => x.id === booking.serviceId) : null;
@@ -964,7 +1076,7 @@ function selectedBarberName() {
   return b ? b.name : 'Any barber';
 }
 
-function startBooking(studioId, serviceId = null) {
+function startBooking(studioId, serviceId = null, opts = {}) {
   const s = findStudio(studioId);
   if (!s) return;
   if (!s.services.length) { toast('Services being added — please call the studio to book'); return; }
@@ -974,13 +1086,16 @@ function startBooking(studioId, serviceId = null) {
   booking.barberId = 'any';
   /* Start on the first day that actually has a free slot, so opening
      the sheet late at night doesn't land on a dead "no slots" day. */
-  booking.date = nextDays(7).find(ds => !isClosedDay(s, ds) &&
-    studioSlotTimes(s).some(t => !slotTaken(s.id, ds, t, 'any') && !isPastSlot(ds, t))) || nextDays(7)[0];
-  booking.time = null;
+  booking.date = (opts.date && nextDays(7).includes(opts.date)) ? opts.date
+    : nextDays(7).find(ds => !isClosedDay(s, ds) &&
+      studioSlotTimes(s).some(t => !slotTaken(s.id, ds, t, 'any') && !isPastSlot(ds, t))) || nextDays(7)[0];
+  booking.time = (opts.time && !isPastSlot(booking.date, opts.time) &&
+    !slotTaken(s.id, booking.date, opts.time, 'any')) ? opts.time : null;
   editingCustomer = false;
   lastBooking = null;
-  /* Service already chosen from the detail page → start at Barber. */
-  sheetStep = serviceId ? 2 : 1;
+  /* Time tapped on the detail page → straight to verify (service can
+     still be changed with Back). Service chosen → start at Barber. */
+  sheetStep = booking.time ? 4 : serviceId ? 2 : 1;
   openSheet();
 }
 
@@ -1059,7 +1174,7 @@ function renderSheet(direction = 'next') {
   foot.style.display = sheetStep === 5 ? 'none' : 'flex';
   $('sheetBack').style.visibility = sheetStep === 1 ? 'hidden' : 'visible';
   $('sheetTotal').innerHTML = svcSel
-    ? `${esc(svcSel.name)}<strong>${inr(svcSel.price)}</strong>` : '';
+    ? `Pay at shop · ${esc(svcSel.name)}<strong>${inr(svcSel.price)}</strong>` : '';
   const next = $('sheetNext');
   next.textContent = sheetStep === 4
     ? (!currentUser ? 'Login to confirm' : 'Confirm booking ✓') : 'Next →';
@@ -1096,7 +1211,7 @@ function stepHtml(s) {
         </button>`;
       }).join('')}</div>
       <p class="sheet-subhead">Available slots</p>
-      <div class="slot-legend"><span><i class="dot free"></i>Available</span><span><i class="dot sel"></i>Selected</span><span><i class="dot taken"></i>Booked</span></div>
+      <div class="slot-legend"><span><i class="dot free"></i>Available</span><span><i class="dot sel"></i>Selected</span><span><i class="dot taken"></i>Sold</span></div>
       <div class="slot-grid" id="bookingSlots">${slotsHtml(s)}</div>`;
   }
   if (sheetStep === 4) {
@@ -1156,9 +1271,9 @@ function stepHtml(s) {
         <div><span>Service</span><strong>${esc(svcSel.name)} (${svcSel.duration} mins)</strong></div>
         <div><span>Barber</span><strong>${esc(selectedBarberName())}</strong></div>
         <div><span>When</span><strong>${fmtDate(booking.date)} · ${fmtTime(booking.time)}</strong></div>
-        <div class="total"><span>Pay at studio</span><strong>${inr(svcSel.price)}</strong></div>
       </div>
-      <p class="fine" style="text-align:center">No advance payment — pay at the studio. Max 2 upcoming bookings per account.</p>`;
+      ${payAtShopHtml(svcSel.price)}
+      <p class="fine" style="text-align:center">Max 2 upcoming bookings per account.</p>`;
   }
   /* Step 5 — Done, still inside the same sheet */
   const b = lastBooking;
@@ -1171,8 +1286,8 @@ function stepHtml(s) {
       <div><span>Studio</span><strong>${esc(b.studioName)}, ${esc(b.area)}</strong></div>
       <div><span>Service</span><strong>${esc(b.serviceName)} with ${esc(b.barberName)}</strong></div>
       <div><span>When</span><strong>${fmtDate(b.date)} · ${fmtTime(b.time)}</strong></div>
-      <div class="total"><span>Pay at studio</span><strong>${inr(b.price)}</strong></div>
     </div>
+    ${payAtShopHtml(b.price)}
     <div class="btn-row">
       <button class="btn btn-gold" id="doneBookings">View my bookings</button>
       <button class="btn btn-ghost" id="doneClose">Done</button>
@@ -1186,11 +1301,20 @@ function slotsHtml(s) {
     return `<p class="no-slots">Loading available slots…</p>`;
   }
   const times = studioSlotTimes(s);
-  const available = times.filter(t => !slotTaken(s.id, booking.date, t, booking.barberId) && !isPastSlot(booking.date, t));
-  if (!available.length) return `<p class="no-slots">No slots left on this date — please pick another day.</p>`;
-  return times.map(t => {
-    const taken = slotTaken(s.id, booking.date, t, booking.barberId) || isPastSlot(booking.date, t);
-    return `<button class="slot ${booking.time === t ? 'is-selected' : ''} ${taken ? 'is-taken' : ''}" data-time="${t}" ${taken ? 'disabled' : ''}>${fmtTime(t)}</button>`;
+  const svcSel = selectedService();
+  const dur = svcSel ? (svcSel.duration || 30) : 30;
+  const stateOf = (t) => isPastSlot(booking.date, t) ? 'past'
+    : slotTaken(s.id, booking.date, t, booking.barberId, dur) ? 'sold' : 'free';
+  const anyFree = times.some(t => stateOf(t) === 'free');
+  /* Sold times stay visible (BookMyShow style) even when the whole
+     day is full — hiding them made the day look empty, not sold out. */
+  const note = anyFree ? ''
+    : '<p class="no-slots sold-out-note">🔴 Sold out on this date — please pick another day.</p>';
+  return note + times.map(t => {
+    const state = stateOf(t);
+    if (state === 'free')
+      return `<button class="slot ${booking.time === t ? 'is-selected' : ''}" data-time="${t}">${fmtTime(t)}</button>`;
+    return `<button class="slot is-taken is-${state}" data-time="${t}" disabled aria-label="${fmtTime(t)} ${state === 'sold' ? 'sold' : 'past'}">${fmtTime(t)}<small class="slot-tag">${state === 'sold' ? 'SOLD' : 'Past'}</small></button>`;
   }).join('');
 }
 
@@ -1532,7 +1656,8 @@ function renderMyBookings() {
     const byStudio = status === 'cancelled' && b.cancelledBy === 'partner';
     const reason = status === 'cancelled' ? cancelReasonLabel(b.cancelReason) : '';
     const statusLabel = byStudio ? 'Cancelled by studio'
-      : status === 'no_show' ? 'No-show' : status;
+      : status === 'no_show' ? 'No-show'
+      : status === 'completed' ? '✓ Completed' : status;
     return `
     <article class="booking-card ${status}">
       <div class="booking-head">
@@ -1540,7 +1665,9 @@ function renderMyBookings() {
         <span class="status ${status}">${esc(statusLabel)}</span>
       </div>
       <p class="booking-meta">${esc(b.serviceName || '')} with ${esc(b.barberName || 'Any barber')}<br>
-      ${b.date ? fmtDate(b.date) : ''} · ${fmtTime(b.time)} · ${inr(b.price || 0)} · Booking ID ${esc(e.code)}</p>
+      ${b.date ? fmtDate(b.date) : ''} · ${fmtTime(b.time)} · Booking ID ${esc(e.code)}</p>
+      ${status === 'confirmed' ? `<p class="pay-line">💵 Pay at shop: <strong>${inr(b.price || 0)}</strong> <span>· pay directly at the studio</span></p>`
+        : status === 'completed' ? `<p class="pay-line done">✓ Completed · amount ${inr(b.price || 0)} (paid at shop)</p>` : ''}
       ${reason ? `<p class="cancel-reason">${byStudio ? 'Studio said: ' : 'Reason: '}${esc(reason)}</p>` : ''}
       ${status === 'no_show' ? '<p class="cancel-reason">Marked as no-show by the studio. Repeated no-shows block booking for 30 days.</p>' : ''}
       ${status === 'confirmed' ? `<div class="booking-actions">
