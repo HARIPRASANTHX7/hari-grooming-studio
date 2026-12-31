@@ -29,6 +29,7 @@ let adminData = null;        // {pending, studios, bookings} when admin
 /* ---------- Utils ---------- */
 const $ = (id) => document.getElementById(id);
 const esc = (s) => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+const safeImg = (u, fb) => { try { const x = new URL(String(u || '')); return x.protocol === 'https:' ? x.href : fb; } catch (e) { return fb; } };
 const inr = (n) => '₹' + Number(n || 0).toLocaleString('en-IN');
 const reducedMotion = () => window.matchMedia('(prefers-reduced-motion: reduce)').matches;
 const isAdmin = () => !!(currentProfile && currentProfile.role === 'admin');
@@ -116,20 +117,25 @@ function showLoginStep(step) {
 }
 
 async function sendLoginLink(email) {
-  const { error } = await sb.auth.signInWithOtp({
+  /* Never hang silently: if the auth API does not answer in 15s,
+     surface a clear error instead of a frozen form. */
+  const request = sb.auth.signInWithOtp({
     email,
     options: {
       shouldCreateUser: true,
       emailRedirectTo: window.location.origin + window.location.pathname
     }
   });
+  const timeout = new Promise((_, reject) =>
+    setTimeout(() => reject(new Error('login_timeout')), 15000));
+  const { error } = await Promise.race([request, timeout]);
   if (error) throw error;
 }
 
 function friendlyAuthError(e, action) {
   const msg = (e && e.message) || '';
   if (/rate|limit|too many/i.test(msg)) {
-    return 'Too many login links requested — please wait a few minutes and try again.';
+    return 'Email limit reached for now — an earlier login link in your inbox (check spam) may still work. Please wait a while before requesting another.';
   }
   if (/invalid.*email|email.*invalid/i.test(msg)) {
     return 'That email address does not look valid — please check it.';
@@ -147,16 +153,25 @@ async function submitLogin(ev) {
     return;
   }
   $('loginErr').textContent = '';
+  const status = $('loginStatus');
+  status.hidden = false;
+  status.textContent = 'Sending login link to ' + email + '…';
   const done = busy($('sendLinkBtn'), 'Sending link…');
   try {
     await sendLoginLink(email);
+    status.hidden = true;
     loginEmailAddress = email;
     $('loginSentTo').textContent =
       `We sent a login link to ${email}. Click it to sign in.`;
     $('checkErr').textContent = '';
     showLoginStep('check');
   } catch (e) {
-    $('loginErr').textContent = friendlyAuthError(e, 'send');
+    status.hidden = true;
+    const message = /login_timeout/.test((e && e.message) || '')
+      ? 'No response from the login service — check your internet and try again.'
+      : friendlyAuthError(e, 'send');
+    $('loginErr').textContent = message;
+    toast(message);
   } finally { done(); }
 }
 
@@ -225,11 +240,11 @@ async function submitPartnerForm(ev) {
     return;
   }
   const fields = {
-    pOwner: v => v.length >= 2 || 'Enter owner name',
+    pOwner: v => (v.length >= 2 && v.length <= 60) || 'Enter owner name (max 60 letters)',
     pPhone: v => /^[6-9]\d{9}$/.test(v) || 'Enter a valid 10-digit mobile',
-    pStudio: v => v.length >= 3 || 'Enter studio name',
-    pArea: v => v.length >= 3 || 'Enter area',
-    pAddress: v => v.length >= 10 || 'Enter the address',
+    pStudio: v => (v.length >= 3 && v.length <= 80) || 'Enter studio name (max 80 letters)',
+    pArea: v => (v.length >= 3 && v.length <= 60) || 'Enter area (max 60 letters)',
+    pAddress: v => (v.length >= 10 && v.length <= 200) || 'Enter the address (max 200 letters)',
     pPrice: v => (Number(v) >= 50 && Number(v) <= 5000) || 'Enter starting price (₹50–₹5000)'
   };
   let ok = true;
@@ -327,7 +342,7 @@ function renderDashboard() {
     const statusClass = live ? 'live' : studio.status === 'pending' ? 'pending' : 'cancelled';
     return `
     <div class="panel studio-status-card">
-      <img src="${esc(studio.image_url || DEFAULT_PHOTO)}" alt="${esc(studio.name)}">
+      <img src="${esc(safeImg(studio.image_url, DEFAULT_PHOTO))}" alt="${esc(studio.name)}">
       <div>
         <h3>${esc(studio.name)} <span class="status ${statusClass}">${statusLabel}</span></h3>
         <p>📍 ${esc(studio.area)} · ${esc(studio.hours_label || (fmtTime(studio.open_time) + ' – ' + fmtTime(studio.close_time)))}</p>
@@ -536,7 +551,9 @@ async function init() {
   $('logoutBtnMobile').addEventListener('click', logout);
   $('changeEmail').addEventListener('click', () => showLoginStep('email'));
   $('resendLink').addEventListener('click', async (ev) => {
-    if (!loginEmailAddress) return;
+    if (!loginEmailAddress || ev.target.disabled) return;
+    ev.target.disabled = true;
+    setTimeout(() => { ev.target.disabled = false; }, 60000);
     $('checkErr').textContent = '';
     const done = busy(ev.target, 'Sending…');
     try {
@@ -548,7 +565,7 @@ async function init() {
   });
 
   if (!sb) {
-    toast('Backend not connected — check shared/config.js');
+    $('loginErr').textContent = 'Login service could not load — please refresh the page.'; toast('Backend not connected — check shared/config.js');
     return;
   }
   /* Magic-link return: supabase-js reads the session from the URL

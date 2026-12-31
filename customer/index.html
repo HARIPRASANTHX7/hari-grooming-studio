@@ -3,6 +3,8 @@
 <head>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' https://cdn.jsdelivr.net; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; font-src 'self' https://fonts.gstatic.com; img-src 'self' https: data:; connect-src 'self' https://pvoyrdakuakurkhfdbwx.supabase.co wss://pvoyrdakuakurkhfdbwx.supabase.co; object-src 'none'; base-uri 'self'; form-action 'self'">
+<meta name="referrer" content="strict-origin-when-cross-origin">
 <title>Hari Grooming Studio — Find &amp; Book Grooming Studios</title>
 <meta name="description" content="Find a grooming studio near you and book your slot in seconds.">
 <link rel="icon" type="image/svg+xml" href="logo.svg">
@@ -40,7 +42,7 @@
       <p class="hero-sub">Grooming studios near you — compare price and rating, pick a time slot, done.</p>
       <div class="searchbar" role="search">
         <span class="search-ico" aria-hidden="true">⌕</span>
-        <input id="searchInput" type="search" placeholder="Search studio, service or area" aria-label="Search studios, services or areas">
+        <input id="searchInput" type="search" maxlength="80" placeholder="Search studio, service or area" aria-label="Search studios, services or areas">
       </div>
       <div class="chips" id="areaChips" aria-label="Filter by area"></div>
     </div>
@@ -164,7 +166,7 @@
 
 <div class="toast" id="toast" role="status" aria-live="polite" hidden></div>
 
-<script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
+<script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.121.0/dist/umd/supabase.js" integrity="sha384-8iyj9fdzaHyaEbnrpV+/XO7DfQDpyCLUCXjvf8ZUSCdo2V6Tl2aFEkgp+PKsaN+p" crossorigin="anonymous"></script>
 <script src="../shared/config.js"></script>
 <script src="script.js"></script>
 </body>

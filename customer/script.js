@@ -34,7 +34,7 @@ const DEMO_STUDIOS = [
     offer: '20% OFF first booking', openHour: 10, closeHour: 21, hoursLabel: '10 AM – 9 PM · All days',
     tags: ['Premium', 'Skin fade', 'Hot towel shave'],
     photo: IMG('1622286342621-4bd786c2447c'),
-    gallery: [IMG('1503951914875-452162b0f3f1', 700), IMG('1599351431202-1e0f0137899a', 700), IMG('1521490878406-4d6cb6e4ec13', 700)],
+    gallery: [IMG('1503951914875-452162b0f3f1', 700), IMG('1599351431202-1e0f0137899a', 700), IMG('1605497788044-5a32c7078486', 700)],
     about: 'Our flagship premium grooming lounge — precision cuts, classic hot-towel shaves and modern styling with old-school craftsmanship.',
     services: [svc('classic', 250), svc('premium', 450), svc('beard', 150), svc('combo', 350), svc('styling', 200), svc('massage', 300), svc('royal', 799)],
     barbers: [
@@ -91,7 +91,7 @@ const DEMO_STUDIOS = [
     phone: '+91 98765 43210', rating: 4.9, reviews: 431, distanceKm: 4.5,
     offer: 'Free head massage on Royal', openHour: 10, closeHour: 20, hoursLabel: '10 AM – 8 PM · Tue closed',
     tags: ['Premium', 'Hot towel shave', 'Quiet & calm'],
-    photo: IMG('1521490878406-4d6cb6e4ec13'),
+    photo: IMG('1605497788044-5a32c7078486'),
     gallery: [IMG('1585747860715-2ba37e788b70', 700), IMG('1622286342621-4bd786c2447c', 700), IMG('1596728325488-58c87691e9af', 700)],
     about: 'A calm, classic barbershop experience — hot towel rituals, straight-razor shaves and unhurried craftsmanship.',
     services: [svc('classic', 300), svc('premium', 500), svc('beard', 200), svc('facial', 550), svc('royal', 899)],
@@ -131,7 +131,7 @@ const DEMO_STUDIOS = [
     offer: '20% OFF facial', openHour: 10, closeHour: 21, hoursLabel: '10 AM – 9 PM · All days',
     tags: ['Facial', 'Hair spa', 'IT corridor'],
     photo: IMG('1605497788044-5a32c7078486'),
-    gallery: [IMG('1521490878406-4d6cb6e4ec13', 700), IMG('1599351431202-1e0f0137899a', 700), IMG('1622286342621-4bd786c2447c', 700)],
+    gallery: [IMG('1605497788044-5a32c7078486', 700), IMG('1599351431202-1e0f0137899a', 700), IMG('1622286342621-4bd786c2447c', 700)],
     about: 'Modern unisex-style grooming near the IT corridor — hair spa, facials and styling for busy professionals.',
     services: [svc('classic', 230), svc('premium', 420), svc('beard', 140), svc('facial', 499), svc('colour', 799), svc('massage', 350)],
     barbers: [
@@ -150,7 +150,7 @@ const DEMO_STUDIOS = [
     offer: 'Kids cut ₹149', openHour: 9, closeHour: 20, hoursLabel: '9 AM – 8 PM · Sun 10 AM – 2 PM',
     tags: ['Family friendly', 'Kids haircut', 'Classic cuts'],
     photo: IMG('1596728325488-58c87691e9af'),
-    gallery: [IMG('1585747860715-2ba37e788b70', 700), IMG('1503951914875-452162b0f3f1', 700), IMG('1521490878406-4d6cb6e4ec13', 700)],
+    gallery: [IMG('1585747860715-2ba37e788b70', 700), IMG('1503951914875-452162b0f3f1', 700), IMG('1605497788044-5a32c7078486', 700)],
     about: 'A trusted family barbershop in Vadavalli — patient with kids, precise with classic cuts, fair prices always.',
     services: [svc('classic', 170), svc('premium', 300), svc('beard', 110), svc('combo', 260), svc('kids', 149)],
     barbers: [
@@ -227,7 +227,7 @@ function mapStudio(row, services, barbers, reviews) {
     closeHour: hourOf(row.close_time, 21),
     hoursLabel: row.hours_label || `${fmtTime((row.open_time || '10:00').slice(0, 5))} – ${fmtTime((row.close_time || '21:00').slice(0, 5))}`,
     closedManually: row.is_open === false,
-    tags: row.tags || [], photo: row.image_url || IMG('1585747860715-2ba37e788b70'),
+    tags: row.tags || [], photo: safeImg(row.image_url, IMG('1585747860715-2ba37e788b70')),
     gallery: row.gallery_urls || [], about: row.about || '',
     services: services.map(x => ({
       id: x.slug || x.id, dbId: x.id, name: x.name, desc: x.description || '',
@@ -236,7 +236,7 @@ function mapStudio(row, services, barbers, reviews) {
     barbers: barbers.map(b => ({
       id: b.slug || b.id, dbId: b.id, name: b.name, role: b.role || 'Barber',
       exp: b.experience_label || '', rating: Number(b.rating) || 0,
-      img: b.image_url || FACE(11)
+      img: safeImg(b.image_url, FACE(11))
     })),
     reviewsList: reviews.map(r => ({ name: r.customer_name, rating: r.rating, text: r.review_text || '' }))
   };
@@ -284,6 +284,10 @@ function showDemoNote() {
 /* ---------- Utils ---------- */
 const $ = (id) => document.getElementById(id);
 const esc = (s) => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+/* Only https images from the database may render — blocks
+   javascript:/data: URLs a malicious partner could store. */
+const safeImg = (u, fb) => { try { const x = new URL(String(u || '')); return x.protocol === 'https:' ? x.href : fb; } catch (e) { return fb; } };
+const safePhone = (p) => { const d = String(p || '').replace(/\D/g, '').slice(-10); return /^[6-9]\d{9}$/.test(d) ? d : '9876543210'; };
 const inr = (n) => '₹' + Number(n).toLocaleString('en-IN');
 const startPrice = (studio) => Math.min(...studio.services.map(s => s.price));
 const isOpenNow = (studio) => { if (studio.closedManually) return false; const h = new Date().getHours(); return h >= studio.openHour && h < studio.closeHour; };
@@ -458,9 +462,9 @@ function openStudio(id) {
         <button class="btn btn-gold btn-block btn-lg" id="detailBookBtn" style="margin:14px 0">Book a slot</button>
         <div class="info-row">📍<span>${esc(s.address)}</span></div>
         <div class="info-row">🕐<span>${esc(s.hoursLabel)}</span></div>
-        <div class="info-row">📞<span><a href="tel:${esc(s.phone.replace(/\s/g, ''))}">${esc(s.phone)}</a></span></div>
+        <div class="info-row">📞<span><a href="tel:+91${safePhone(s.phone)}">${esc(s.phone)}</a></span></div>
         <div class="btn-row" style="justify-content:stretch">
-          <a class="btn btn-ghost" style="flex:1" href="https://wa.me/91${esc(s.phone.replace(/\D/g, '').slice(-10))}" target="_blank" rel="noopener">WhatsApp</a>
+          <a class="btn btn-ghost" style="flex:1" href="https://wa.me/91${safePhone(s.phone)}" target="_blank" rel="noopener">WhatsApp</a>
           <a class="btn btn-ghost" style="flex:1" href="https://maps.google.com/?q=${encodeURIComponent(s.name + ' ' + s.area + ' ' + s.city)}" target="_blank" rel="noopener">Directions</a>
         </div>
       </aside>
@@ -687,7 +691,7 @@ function stepHtml(s) {
         <button class="btn btn-ghost btn-sm" id="editCustomer" type="button">Change</button>
       </div>` : `
       <div class="sheet-form">
-        <label>Your name *<input id="custName" type="text" placeholder="e.g. Arjun Kumar" autocomplete="name" value="${esc(customer ? customer.name : '')}"><small class="err" id="errName"></small></label>
+        <label>Your name *<input id="custName" type="text" maxlength="60" placeholder="e.g. Arjun Kumar" autocomplete="name" value="${esc(customer ? customer.name : '')}"><small class="err" id="errName"></small></label>
         <label>Mobile number *<input id="custPhone" type="tel" inputmode="numeric" maxlength="10" placeholder="10-digit mobile" autocomplete="tel" value="${esc(customer ? customer.phone : '')}"><small class="err" id="errPhone"></small></label>
       </div>`;
     return `

@@ -3,6 +3,8 @@
 <head>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' https://cdn.jsdelivr.net; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; font-src 'self' https://fonts.gstatic.com; img-src 'self' https: data:; connect-src 'self' https://pvoyrdakuakurkhfdbwx.supabase.co wss://pvoyrdakuakurkhfdbwx.supabase.co; object-src 'none'; base-uri 'self'; form-action 'self'">
+<meta name="referrer" content="strict-origin-when-cross-origin">
 <title>Hari Grooming Studio Partner — Grow your studio</title>
 <meta name="description" content="Partner dashboard for grooming studio owners: bookings, services, earnings.">
 <link rel="icon" type="image/svg+xml" href="logo.svg">
@@ -53,7 +55,7 @@
       <div id="loginStepEmail">
         <h3>Login with your email</h3>
         <p class="page-sub" style="margin-bottom:16px">We will email you a login link. No password needed — just click the link in your email.</p>
-        <label>Email address *<input id="loginEmail" type="email" placeholder="you@example.com" autocomplete="email"><small class="err" id="loginErr"></small></label>
+        <label>Email address *<input id="loginEmail" maxlength="254" type="email" placeholder="you@example.com" autocomplete="email"><small class="err" id="loginErr" role="alert"></small><p class="fine" id="loginStatus" role="status" aria-live="polite" hidden></p></label>
         <button class="btn btn-gold btn-block btn-lg" type="submit" id="sendLinkBtn">Send login link →</button>
         <p class="fine" style="margin-top:12px">Login link by email is free. Mobile OTP login comes later (SMS charges apply per message).</p>
       </div>
@@ -73,12 +75,12 @@
       <h3>Register your studio</h3>
       <p class="page-sub" style="margin-bottom:16px">Just the essentials. You will login with email first; our admin approves your studio before customers can book it.</p>
       <div class="form-grid">
-        <label>Owner name *<input id="pOwner" type="text" placeholder="Your name" autocomplete="name"><small class="err" data-err="pOwner"></small></label>
+        <label>Owner name *<input id="pOwner" maxlength="60" type="text" placeholder="Your name" autocomplete="name"><small class="err" data-err="pOwner"></small></label>
         <label>Mobile number *<input id="pPhone" type="tel" inputmode="numeric" maxlength="10" placeholder="10-digit mobile" autocomplete="tel"><small class="err" data-err="pPhone"></small></label>
-        <label>Studio name *<input id="pStudio" type="text" placeholder="e.g. Royal Cuts Studio"><small class="err" data-err="pStudio"></small></label>
-        <label>Area *<input id="pArea" type="text" placeholder="e.g. RS Puram"><small class="err" data-err="pArea"></small></label>
+        <label>Studio name *<input id="pStudio" maxlength="80" type="text" placeholder="e.g. Royal Cuts Studio"><small class="err" data-err="pStudio"></small></label>
+        <label>Area *<input id="pArea" maxlength="60" type="text" placeholder="e.g. RS Puram"><small class="err" data-err="pArea"></small></label>
       </div>
-      <label>Address *<input id="pAddress" type="text" placeholder="Shop no, street, landmark"><small class="err" data-err="pAddress"></small></label>
+      <label>Address *<input id="pAddress" maxlength="200" type="text" placeholder="Shop no, street, landmark"><small class="err" data-err="pAddress"></small></label>
       <label>Starting price (₹) *<input id="pPrice" type="number" min="50" max="5000" placeholder="e.g. 200"><small class="err" data-err="pPrice"></small></label>
       <button class="btn btn-gold btn-block btn-lg" type="submit">Submit for approval</button>
     </form>
@@ -148,7 +150,7 @@
 
 <div class="toast" id="toast" role="status" aria-live="polite" hidden></div>
 
-<script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
+<script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.121.0/dist/umd/supabase.js" integrity="sha384-8iyj9fdzaHyaEbnrpV+/XO7DfQDpyCLUCXjvf8ZUSCdo2V6Tl2aFEkgp+PKsaN+p" crossorigin="anonymous"></script>
 <script src="../shared/config.js"></script>
 <script src="script.js"></script>
 </body>
