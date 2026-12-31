@@ -82,6 +82,7 @@
       <button class="btn btn-ghost btn-sm" id="clearFilters">Clear</button>
     </div>
 
+    <p class="fine" id="dataNote" hidden></p>
     <div class="studio-grid" id="studioGrid"></div>
     <div class="empty" id="emptyState" hidden>
       <div class="empty-ico">✂</div>
@@ -135,7 +136,7 @@
       <p class="fine">Demo contact — to be replaced with real details.</p>
     </div>
   </div>
-  <div class="container footer-bottom">© <span id="year"></span> Hari Grooming Studio · Demo build — Phase 1<br><a class="partner-site-link" href="../partner/">Are you a studio owner? Partner site →</a></div>
+  <div class="container footer-bottom">© <span id="year"></span> Hari Grooming Studio · Live booking<br><a class="partner-site-link" href="../partner/">Are you a studio owner? Partner site →</a></div>
 </footer>
 
 <!-- ============ BOOKING SHEET (fixed, steps animate in place) ============ -->
@@ -163,6 +164,8 @@
 
 <div class="toast" id="toast" role="status" aria-live="polite" hidden></div>
 
+<script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
+<script src="../shared/config.js"></script>
 <script src="script.js"></script>
 </body>
 </html>

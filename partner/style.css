@@ -342,3 +342,10 @@ form.panel label{display:block;margin-bottom:16px}
 .price-input input{width:96px;padding:9px 11px;text-align:right}
 .dash-grid{display:grid;grid-template-columns:1.5fr 1fr;gap:20px;align-items:start}
 @media(max-width:900px){.dash-grid{grid-template-columns:1fr}.toggle-row{margin-left:0}}
+
+/* Email OTP steps slide in place (no page jumping) */
+.auth-panel.enter-next{animation:stepNext .28s ease}
+.auth-panel.enter-prev{animation:stepPrev .28s ease}
+@media (prefers-reduced-motion: reduce){
+  .auth-panel.enter-next,.auth-panel.enter-prev{animation:none}
+}

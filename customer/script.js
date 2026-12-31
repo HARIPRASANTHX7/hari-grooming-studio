@@ -1,12 +1,11 @@
 'use strict';
 /* =========================================================
-   HARI GROOMING STUDIO — CUSTOMER site (Phase 1 demo)
-   Customers only: discover studios + book slots. Partner/admin live
-   in ../partner/ and share data via the same localStorage keys
-   (same origin when hosted as /customer/ and /partner/).
-   Data layer: replace DEMO_STUDIOS / services / barbers below with
-   API calls in Phase 2 (backend + database + login). UI code only
-   talks to the store functions, so the swap stays small.
+   HARI GROOMING STUDIO — CUSTOMER site (live Supabase backend)
+   Customers only: discover studios + book slots (guest, name+mobile).
+   Studios/services/barbers/reviews load from Supabase; booking uses
+   the create_booking RPC so double-booking is impossible. If the
+   backend cannot be reached, embedded demo data is shown instead
+   (with a small demo-mode note) so the page never breaks.
 ========================================================= */
 
 /* ---------- Demo data ---------- */
@@ -193,38 +192,94 @@ const studioSlotTimes = (studio) => SLOT_TIMES.filter(t => {
   return h >= studio.openHour && h < studio.closeHour;
 });
 
-/* ---------- Store (localStorage demo; swap for API in Phase 2) ---------- */
-/* Shared with the partner site (same origin):
-   hgp_bookings · hgp_approved_studios · hgp_studio_overrides
-   Customer-only: hgp_customer. Partner-only: hgp_applications,
-   hgp_seeded_v1, hgp_partner_session, hgp_partner_seeded_v1. */
-const LS = { bookings: 'hgp_bookings', approved: 'hgp_approved_studios', overrides: 'hgp_studio_overrides', customer: 'hgp_customer' };
+/* ---------- Store ----------
+   Live data comes from Supabase (../shared/config.js). Only two
+   things stay on this device: the customer's name+mobile (prefill)
+   and their booking codes (to show My Bookings). */
+const LS = { customer: 'hgp_customer', myBookings: 'hgp_my_bookings' };
 const readLS = (k, fb) => { try { const v = localStorage.getItem(k); return v ? JSON.parse(v) : fb; } catch (e) { return fb; } };
 const writeLS = (k, v) => { try { localStorage.setItem(k, JSON.stringify(v)); } catch (e) { /* storage unavailable */ } };
 
-const getBookings = () => readLS(LS.bookings, []);
-const saveBookings = (list) => writeLS(LS.bookings, list);
-const getApprovedStudios = () => readLS(LS.approved, []);
-const saveApprovedStudios = (list) => writeLS(LS.approved, list);
-const getOverrides = () => readLS(LS.overrides, {});
-/* Partner dashboard writes hgp_studio_overrides (service price edits +
-   open/closed toggle); customers see those changes here. */
-function applyOverrides(studio) {
-  const o = getOverrides()[studio.id];
-  if (!o) return studio;
-  return {
-    ...studio,
-    closedManually: !!o.closedManually,
-    services: studio.services.map(s =>
-      o.servicePrices && o.servicePrices[s.id] ? { ...s, price: o.servicePrices[s.id] } : s)
-  };
-}
-const getAllStudios = () => [...getApprovedStudios(), ...DEMO_STUDIOS].map(applyOverrides);
-const findStudio = (id) => getAllStudios().find(s => s.id === id);
+const sb = (window.HGP_SUPABASE && window.supabase)
+  ? window.supabase.createClient(window.HGP_SUPABASE.url, window.HGP_SUPABASE.publishableKey)
+  : null;
+let STUDIOS = DEMO_STUDIOS;   // replaced by DB rows on load
+let demoMode = true;          // until Supabase data arrives
+const getAllStudios = () => STUDIOS;
+const findStudio = (id) => STUDIOS.find(s => s.id === id);
 /* Only name + mobile are ever asked from a customer — and remembered,
    so the next booking is a single tap. */
 const getCustomer = () => readLS(LS.customer, null);
 const saveCustomer = (c) => writeLS(LS.customer, c);
+/* My booking codes on this device: [{code, mobile, snapshot}] */
+const getMyBookings = () => readLS(LS.myBookings, []);
+const saveMyBookings = (list) => writeLS(LS.myBookings, list);
+
+const hourOf = (t, fb) => { const h = parseInt(String(t || '').split(':')[0], 10); return Number.isFinite(h) ? h : fb; };
+function mapStudio(row, services, barbers, reviews) {
+  return {
+    id: row.slug || row.id, dbId: row.id,
+    name: row.name, area: row.area, city: row.city || 'Coimbatore',
+    address: row.address, phone: row.phone || '+91 98765 43210',
+    rating: Number(row.rating) || 0, reviews: row.review_count || 0,
+    distanceKm: Number(row.distance_km) || 99,
+    offer: row.offer_text || '', openHour: hourOf(row.open_time, 10),
+    closeHour: hourOf(row.close_time, 21),
+    hoursLabel: row.hours_label || `${fmtTime((row.open_time || '10:00').slice(0, 5))} – ${fmtTime((row.close_time || '21:00').slice(0, 5))}`,
+    closedManually: row.is_open === false,
+    tags: row.tags || [], photo: row.image_url || IMG('1585747860715-2ba37e788b70'),
+    gallery: row.gallery_urls || [], about: row.about || '',
+    services: services.map(x => ({
+      id: x.slug || x.id, dbId: x.id, name: x.name, desc: x.description || '',
+      price: x.price, duration: x.duration_min
+    })),
+    barbers: barbers.map(b => ({
+      id: b.slug || b.id, dbId: b.id, name: b.name, role: b.role || 'Barber',
+      exp: b.experience_label || '', rating: Number(b.rating) || 0,
+      img: b.image_url || FACE(11)
+    })),
+    reviewsList: reviews.map(r => ({ name: r.customer_name, rating: r.rating, text: r.review_text || '' }))
+  };
+}
+
+async function loadStudios() {
+  const note = $('dataNote');
+  if (!sb) { showDemoNote(); return; }
+  note.hidden = false;
+  note.textContent = 'Loading live studios…';
+  try {
+    const [studios, services, barbers, reviews] = await Promise.all([
+      sb.from('studios').select('*').eq('status', 'approved'),
+      sb.from('services').select('*').eq('is_active', true),
+      sb.from('barbers').select('*').eq('is_active', true),
+      sb.from('reviews').select('*')
+    ]);
+    const err = studios.error || services.error || barbers.error || reviews.error;
+    if (err) throw err;
+    if (!studios.data.length) throw new Error('no studios');
+    const byStudio = (rows) => rows.reduce((m, r) => {
+      (m[r.studio_id] = m[r.studio_id] || []).push(r); return m;
+    }, {});
+    const svcBy = byStudio(services.data), barBy = byStudio(barbers.data), revBy = byStudio(reviews.data);
+    STUDIOS = studios.data
+      .map(row => mapStudio(row, svcBy[row.id] || [], barBy[row.id] || [], revBy[row.id] || []))
+      .filter(s => s.services.length);
+    if (!STUDIOS.length) throw new Error('no bookable studios');
+    demoMode = false;
+    note.hidden = true;
+  } catch (e) {
+    STUDIOS = DEMO_STUDIOS;
+    demoMode = true;
+    showDemoNote();
+  }
+  renderAreaChips();
+  renderStudios(true);
+}
+function showDemoNote() {
+  const note = $('dataNote');
+  note.hidden = false;
+  note.textContent = 'Demo mode — live studios could not be loaded, showing sample studios.';
+}
 
 /* ---------- Utils ---------- */
 const $ = (id) => document.getElementById(id);
@@ -266,7 +321,7 @@ function showView(name) {
   refreshBadges();
 }
 function refreshBadges() {
-  const active = getBookings().filter(b => b.status === 'confirmed' && !b.demo).length;
+  const active = getMyBookings().filter(b => (b.snapshot || {}).status === 'confirmed').length;
   $('bookingCount').hidden = active === 0;
   $('bookingCount').textContent = active;
 }
@@ -447,21 +502,49 @@ function nextDays(n) {
   }
   return days;
 }
-/* Deterministic demo "already booked" slots so the grid feels real. */
+/* Deterministic demo "already booked" slots (demo mode only). */
 function demoBooked(studioId, date, time, barberId) {
   const key = `${studioId}|${date}|${time}|${barberId}`;
   let h = 0;
   for (let i = 0; i < key.length; i++) h = (h * 31 + key.charCodeAt(i)) >>> 0;
   return h % 4 === 0;
 }
+/* Live booked slots from the booked_slots RPC, cached per studio+date.
+   Value: array of {time:'HH:MM', barberDbId} or 'loading'. */
+const bookedCache = {};
+const bookedKey = (studio, date) => `${studio.dbId || studio.id}|${date}`;
+async function fetchBookedSlots(studio, date) {
+  if (demoMode || !sb || !studio.dbId) return;
+  const key = bookedKey(studio, date);
+  if (Array.isArray(bookedCache[key])) return;
+  bookedCache[key] = 'loading';
+  const { data, error } = await sb.rpc('booked_slots', { p_studio_id: studio.dbId, p_date: date });
+  bookedCache[key] = error ? [] : (data || []).map(r => ({
+    time: String(r.slot_time).slice(0, 5), barberDbId: r.barber_id
+  }));
+}
 function slotTaken(studioId, date, time, barberId) {
-  const local = getBookings().some(b =>
-    b.status === 'confirmed' && b.studioId === studioId && b.date === date && b.time === time &&
-    (barberId === 'any' || b.barberId === 'any' || b.barberId === barberId));
-  if (local) return true;
-  if (barberId !== 'any') return demoBooked(studioId, date, time, barberId);
   const studio = findStudio(studioId);
-  return studio.barbers.every(b => demoBooked(studioId, date, time, b.id));
+  if (!studio) return true;
+  if (demoMode || !studio.dbId) {
+    const mine = getMyBookings().some(b => {
+      const x = b.snapshot || {};
+      return x.status === 'confirmed' && x.studioId === studioId && x.date === date && x.time === time;
+    });
+    if (mine) return true;
+    if (barberId !== 'any') return demoBooked(studioId, date, time, barberId);
+    return studio.barbers.length > 0 &&
+      studio.barbers.every(b => demoBooked(studioId, date, time, b.id));
+  }
+  const booked = bookedCache[bookedKey(studio, date)];
+  if (!Array.isArray(booked)) return false;  // still loading; grid shows loading state
+  const atTime = booked.filter(b => b.time === time);
+  if (barberId !== 'any') {
+    const barber = studio.barbers.find(b => b.id === barberId);
+    return !!barber && atTime.some(b => b.barberDbId === barber.dbId);
+  }
+  /* Any barber: full only when every barber is booked at that time. */
+  return studio.barbers.length > 0 && atTime.length >= studio.barbers.length;
 }
 function isPastSlot(date, time) {
   return new Date(`${date}T${time}:00`) <= new Date();
@@ -616,7 +699,7 @@ function stepHtml(s) {
         <div><span>When</span><strong>${fmtDate(booking.date)} · ${fmtTime(booking.time)}</strong></div>
         <div class="total"><span>Pay at studio</span><strong>${inr(svcSel.price)}</strong></div>
       </div>
-      <p class="fine" style="text-align:center">No advance payment. Demo: booking is saved on this device.</p>`;
+      <p class="fine" style="text-align:center">No advance payment — pay at the studio.</p>`;
   }
   /* Step 5 — Done, still inside the same sheet */
   const b = lastBooking;
@@ -638,6 +721,9 @@ function stepHtml(s) {
 }
 
 function slotsHtml(s) {
+  if (!demoMode && s.dbId && bookedCache[bookedKey(s, booking.date)] === 'loading') {
+    return `<p class="no-slots">Loading available slots…</p>`;
+  }
   const times = studioSlotTimes(s);
   const available = times.filter(t => !slotTaken(s.id, booking.date, t, booking.barberId) && !isPastSlot(booking.date, t));
   if (!available.length) return `<p class="no-slots">No slots left on this date — please pick another day.</p>`;
@@ -667,6 +753,23 @@ function wireStep(s) {
       }));
   }
   if (sheetStep === 3) {
+    /* Load live booked slots for this date, then refresh grid in place. */
+    if (!demoMode && s.dbId && !Array.isArray(bookedCache[bookedKey(s, booking.date)])) {
+      fetchBookedSlots(s, booking.date).then(() => {
+        if (!sheetOpen || sheetStep !== 3) return;
+        const grid = $('bookingSlots');
+        if (grid) {
+          grid.innerHTML = slotsHtml(s);
+          grid.querySelectorAll('[data-time]:not(:disabled)').forEach(btn =>
+            btn.addEventListener('click', () => {
+              booking.time = btn.dataset.time;
+              grid.querySelectorAll('[data-time]').forEach(b => b.classList.toggle('is-selected', b === btn));
+              $('sheetNext').disabled = false;
+              autoAdvance(4);
+            }));
+        }
+      });
+    }
     const wireSlots = () => {
       body.querySelectorAll('[data-time]:not(:disabled)').forEach(btn =>
         btn.addEventListener('click', () => {
@@ -689,7 +792,9 @@ function wireStep(s) {
         const grid = $('bookingSlots');
         grid.classList.add('is-updating');
         clearTimeout(slotTimer);
-        slotTimer = setTimeout(() => {
+        slotTimer = setTimeout(async () => {
+          if (!sheetOpen || sheetStep !== 3) return;
+          await fetchBookedSlots(s, booking.date);
           if (!sheetOpen || sheetStep !== 3) return;
           grid.innerHTML = slotsHtml(s);
           grid.classList.remove('is-updating');
@@ -717,7 +822,7 @@ function sheetNextAction() {
   if (sheetStep === 4) confirmBooking();
 }
 
-function confirmBooking() {
+async function confirmBooking() {
   const customer = getCustomer();
   let name, phone;
   if (customer && !editingCustomer) {
@@ -736,6 +841,66 @@ function confirmBooking() {
 
   const s = findStudio(booking.studioId);
   const svcSel = selectedService();
+  const barber = booking.barberId === 'any' ? null
+    : s.barbers.find(b => b.id === booking.barberId);
+
+  if (!demoMode && sb && s.dbId && svcSel.dbId) {
+    const next = $('sheetNext');
+    next.disabled = true;
+    next.textContent = 'Booking…';
+    const { data, error } = await sb.rpc('create_booking', {
+      p_studio_id: s.dbId,
+      p_service_id: svcSel.dbId,
+      p_barber_id: barber ? barber.dbId : null,
+      p_date: booking.date,
+      p_slot: booking.time,
+      p_name: name,
+      p_mobile: phone
+    });
+    next.disabled = false;
+    next.textContent = 'Confirm booking ✓';
+    if (error) {
+      const msg = String(error.message || '');
+      if (msg.includes('slot_full')) {
+        toast('Sorry, that slot was just taken. Pick another time.');
+        delete bookedCache[bookedKey(s, booking.date)];
+        booking.time = null;
+        goStep(3, 'prev');
+      } else if (msg.includes('slot_in_past')) {
+        toast('That time has passed. Pick another slot.');
+        booking.time = null;
+        goStep(3, 'prev');
+      } else if (msg.includes('studio_not_bookable')) {
+        toast('This studio is not taking bookings right now.');
+        closeSheet();
+      } else {
+        toast('Booking failed — please try again.');
+      }
+      return;
+    }
+    const row = Array.isArray(data) ? data[0] : data;
+    const assigned = s.barbers.find(b => b.dbId === row.barber_id);
+    const record = {
+      id: row.booking_code, studioId: s.id, studioName: s.name, area: s.area,
+      serviceId: svcSel.id, serviceName: svcSel.name, price: row.price,
+      barberId: assigned ? assigned.id : booking.barberId,
+      barberName: assigned ? assigned.name : selectedBarberName(),
+      date: row.booking_date, time: String(row.slot_time).slice(0, 5),
+      customerName: name, customerPhone: phone, status: row.status
+    };
+    const mine = getMyBookings().filter(b => b.code !== record.id);
+    mine.unshift({ code: record.id, mobile: phone, snapshot: record });
+    saveMyBookings(mine);
+    saveCustomer({ name, phone });
+    /* The slot is now taken for everyone — refresh the cache. */
+    delete bookedCache[bookedKey(s, booking.date)];
+    lastBooking = record;
+    refreshBadges();
+    goStep(5, 'next');
+    return;
+  }
+
+  /* Demo mode fallback (backend unreachable): local booking only. */
   if (slotTaken(s.id, booking.date, booking.time, booking.barberId)) {
     toast('Sorry, that slot was just taken. Pick another time.');
     booking.time = null;
@@ -745,16 +910,15 @@ function confirmBooking() {
   const record = {
     id: 'HGS-' + Date.now().toString(36).toUpperCase().slice(-5) + Math.random().toString(36).slice(2, 5).toUpperCase(),
     studioId: s.id, studioName: s.name, area: s.area,
-    serviceId: svcSel.id, serviceName: svcSel.name, price: svcSel.price, duration: svcSel.duration,
+    serviceId: svcSel.id, serviceName: svcSel.name, price: svcSel.price,
     barberId: booking.barberId, barberName: selectedBarberName(),
     date: booking.date, time: booking.time,
-    customerName: name, customerPhone: phone,
-    status: 'confirmed', createdAt: new Date().toISOString()
+    customerName: name, customerPhone: phone, status: 'confirmed'
   };
-  const list = getBookings();
-  list.unshift(record);
-  saveBookings(list);
-  saveCustomer({ name, phone });   /* next booking = one tap */
+  const mine = getMyBookings();
+  mine.unshift({ code: record.id, mobile: phone, snapshot: record, demo: true });
+  saveMyBookings(mine);
+  saveCustomer({ name, phone });
   lastBooking = record;
   refreshBadges();
   goStep(5, 'next');
@@ -762,8 +926,8 @@ function confirmBooking() {
 
 /* ---------- My bookings ---------- */
 function renderMyBookings() {
-  const list = getBookings().filter(b => !b.demo);
-  if (!list.length) {
+  const entries = getMyBookings();
+  if (!entries.length) {
     $('myBookings').innerHTML = `
       <div class="empty"><div class="empty-ico">✂</div>
       <h3>No bookings yet</h3><p>Find a studio near you and book your first slot.</p>
@@ -771,28 +935,69 @@ function renderMyBookings() {
     bindNav($('myBookings'));
     return;
   }
-  $('myBookings').innerHTML = list.map(b => `
-    <article class="booking-card ${b.status}">
+  $('myBookings').innerHTML = entries.map(e => {
+    const b = e.snapshot || {};
+    return `
+    <article class="booking-card ${esc(b.status || 'confirmed')}">
       <div class="booking-head">
-        <strong>${esc(b.studioName)} · ${esc(b.area)}</strong>
-        <span class="status ${b.status}">${esc(b.status)}</span>
+        <strong>${esc(b.studioName || 'Studio')} · ${esc(b.area || '')}</strong>
+        <span class="status ${esc(b.status || 'confirmed')}">${esc(b.status || 'confirmed')}</span>
       </div>
-      <p class="booking-meta">${esc(b.serviceName)} with ${esc(b.barberName)}<br>
-      ${fmtDate(b.date)} · ${fmtTime(b.time)} · ${inr(b.price)} · Booking ID ${esc(b.id)}</p>
+      <p class="booking-meta">${esc(b.serviceName || '')} with ${esc(b.barberName || 'Any barber')}<br>
+      ${b.date ? fmtDate(b.date) : ''} · ${fmtTime(b.time)} · ${inr(b.price || 0)} · Booking ID ${esc(e.code)}</p>
       ${b.status === 'confirmed' ? `<div class="booking-actions">
-        <button class="btn btn-danger btn-sm" data-cancel="${esc(b.id)}">Cancel booking</button>
-        <button class="btn btn-ghost btn-sm" data-rebook="${esc(b.studioId)}">Book again</button>
+        <button class="btn btn-danger btn-sm" data-cancel="${esc(e.code)}">Cancel booking</button>
+        ${b.studioId ? `<button class="btn btn-ghost btn-sm" data-rebook="${esc(b.studioId)}">Book again</button>` : ''}
       </div>` : ''}
-    </article>`).join('');
+    </article>`;
+  }).join('');
   $('myBookings').querySelectorAll('[data-cancel]').forEach(btn =>
-    btn.addEventListener('click', () => {
-      saveBookings(getBookings().map(b => b.id === btn.dataset.cancel ? { ...b, status: 'cancelled' } : b));
-      toast('Booking cancelled. The slot is free again.');
-      renderMyBookings();      /* in place — no scroll change */
-      refreshBadges();
-    }));
+    btn.addEventListener('click', () => cancelBooking(btn.dataset.cancel, btn)));
   $('myBookings').querySelectorAll('[data-rebook]').forEach(btn =>
     btn.addEventListener('click', () => startBooking(btn.dataset.rebook)));
+  refreshMyBookings(entries);
+}
+
+/* Refresh each booking's real status from the backend (code+mobile). */
+async function refreshMyBookings(entries) {
+  if (!sb || demoMode) return;
+  let changed = false;
+  for (const e of entries) {
+    if (e.demo) continue;
+    const { data, error } = await sb.rpc('get_my_booking', { p_code: e.code, p_mobile: e.mobile });
+    const row = Array.isArray(data) ? data[0] : data;
+    if (!error && row && e.snapshot && row.status !== e.snapshot.status) {
+      e.snapshot.status = row.status;
+      changed = true;
+    }
+  }
+  if (changed) {
+    saveMyBookings(entries);
+    if ($('view-bookings').classList.contains('is-active')) renderMyBookings();
+    refreshBadges();
+  }
+}
+
+async function cancelBooking(code, btn) {
+  const entries = getMyBookings();
+  const entry = entries.find(e => e.code === code);
+  if (!entry) return;
+  if (btn) { btn.disabled = true; btn.textContent = 'Cancelling…'; }
+  if (!entry.demo && sb && !demoMode) {
+    const { error } = await sb.rpc('cancel_my_booking', { p_code: code, p_mobile: entry.mobile });
+    if (error) {
+      toast('Could not cancel — the slot may have already started.');
+      if (btn) { btn.disabled = false; btn.textContent = 'Cancel booking'; }
+      return;
+    }
+    const studio = entry.snapshot && findStudio(entry.snapshot.studioId);
+    if (studio) delete bookedCache[bookedKey(studio, entry.snapshot.date)];
+  }
+  entry.snapshot = { ...(entry.snapshot || {}), status: 'cancelled' };
+  saveMyBookings(entries);
+  toast('Booking cancelled. The slot is free again.');
+  renderMyBookings();      /* in place — no scroll change */
+  refreshBadges();
 }
 
 /* ---------- Wiring ---------- */
@@ -811,8 +1016,9 @@ function init() {
   $('year').textContent = new Date().getFullYear();
   bindNav();
   renderAreaChips();
-  renderStudios(true);
+  renderStudios(true);   /* demo data first paint, replaced when live data lands */
   refreshBadges();
+  loadStudios();
 
   $('hamburger').addEventListener('click', () => {
     const nav = $('mobileNav');

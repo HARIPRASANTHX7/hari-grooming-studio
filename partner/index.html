@@ -21,14 +21,14 @@
     </a>
     <nav class="nav" id="partnerNav" aria-label="Partner" hidden>
       <button class="nav-link is-active" data-nav="dashboard">My Studio</button>
-      <button class="nav-link" data-nav="admin">Admin <span class="nav-badge" id="pendingCount" hidden>0</span></button>
+      <button class="nav-link admin-only" data-nav="admin" hidden>Admin <span class="nav-badge" id="pendingCount" hidden>0</span></button>
       <button class="nav-link" id="logoutBtn">Logout</button>
     </nav>
     <button class="hamburger" id="hamburger" aria-label="Open menu" aria-expanded="false" hidden>☰</button>
   </div>
   <div class="mobile-nav" id="mobileNav" hidden>
     <button data-nav="dashboard">My Studio</button>
-    <button data-nav="admin">Admin</button>
+    <button data-nav="admin" class="admin-only" hidden>Admin</button>
     <button id="logoutBtnMobile">Logout</button>
   </div>
 </header>
@@ -50,15 +50,28 @@
     </div>
 
     <form class="panel auth-panel" id="loginForm" novalidate>
-      <h3>Login with your mobile number</h3>
-      <p class="page-sub" style="margin-bottom:16px">Demo login — any 10-digit number opens the demo partner dashboard. Real OTP login in Phase 2.</p>
-      <label>Mobile number *<input id="loginPhone" type="tel" inputmode="numeric" maxlength="10" placeholder="10-digit mobile" autocomplete="tel"><small class="err" id="loginErr"></small></label>
-      <button class="btn btn-gold btn-block btn-lg" type="submit">Login to dashboard →</button>
+      <div id="otpStepEmail">
+        <h3>Login with your email</h3>
+        <p class="page-sub" style="margin-bottom:16px">We will email you a 6-digit code. No password needed.</p>
+        <label>Email address *<input id="loginEmail" type="email" placeholder="you@example.com" autocomplete="email"><small class="err" id="loginErr"></small></label>
+        <button class="btn btn-gold btn-block btn-lg" type="submit" id="sendCodeBtn">Email me a code →</button>
+        <p class="fine" style="margin-top:12px">Mobile OTP login comes later (SMS charges apply per message); email login is free.</p>
+      </div>
+      <div id="otpStepCode" hidden>
+        <h3>Enter the 6-digit code</h3>
+        <p class="page-sub" style="margin-bottom:16px" id="otpSentTo"></p>
+        <label>Code *<input id="loginCode" type="text" inputmode="numeric" maxlength="6" placeholder="123456" autocomplete="one-time-code"><small class="err" id="codeErr"></small></label>
+        <button class="btn btn-gold btn-block btn-lg" type="submit" id="verifyCodeBtn">Verify &amp; open dashboard →</button>
+        <div class="btn-row" style="margin-top:12px">
+          <button class="btn btn-ghost btn-sm" type="button" id="resendCode">Resend code</button>
+          <button class="btn btn-ghost btn-sm" type="button" id="changeEmail">Use a different email</button>
+        </div>
+      </div>
     </form>
 
     <form class="panel auth-panel" id="partnerForm" novalidate hidden>
       <h3>Register your studio</h3>
-      <p class="page-sub" style="margin-bottom:16px">Just the essentials. Our admin approves your studio before customers can book it.</p>
+      <p class="page-sub" style="margin-bottom:16px">Just the essentials. You will login with email first; our admin approves your studio before customers can book it.</p>
       <div class="form-grid">
         <label>Owner name *<input id="pOwner" type="text" placeholder="Your name" autocomplete="name"><small class="err" data-err="pOwner"></small></label>
         <label>Mobile number *<input id="pPhone" type="tel" inputmode="numeric" maxlength="10" placeholder="10-digit mobile" autocomplete="tel"><small class="err" data-err="pPhone"></small></label>
@@ -76,7 +89,7 @@
       <p id="partnerSuccessText"></p>
       <p class="fine">Status: <strong>Pending admin approval</strong> — once approved, your studio appears on the customer site.</p>
       <div class="btn-row">
-        <button class="btn btn-gold" id="successLogin">Login to dashboard</button>
+        <button class="btn btn-gold" id="successLogin">Open my dashboard</button>
         <button class="btn btn-ghost" id="successRegisterAnother">Register another studio</button>
       </div>
     </div>
@@ -96,7 +109,7 @@
 <section class="view" id="view-admin">
   <div class="container page">
     <h2 class="page-title">Admin</h2>
-    <p class="page-sub">Approve new studios before they go live on the customer site. Demo admin — real login in Phase 2.</p>
+    <p class="page-sub">Approve new studios before they go live on the customer site.</p>
     <div class="admin-stats" id="adminStats"></div>
     <h3 class="admin-head">Pending studio applications</h3>
     <div id="pendingList"></div>
@@ -120,7 +133,7 @@
     <div>
       <h4>Partner</h4>
       <button data-nav="dashboard">My studio dashboard</button>
-      <button data-nav="admin">Admin approvals</button>
+      <button data-nav="admin" class="admin-only" hidden>Admin approvals</button>
     </div>
     <div>
       <h4>Contact</h4>
@@ -130,11 +143,13 @@
       <p><a class="partner-site-link" href="../customer/">← Customer site</a></p>
     </div>
   </div>
-  <div class="container footer-bottom">© <span id="year"></span> Hari Grooming Studio Partner · Demo build — Phase 1</div>
+  <div class="container footer-bottom">© <span id="year"></span> Hari Grooming Studio Partner · Live dashboard</div>
 </footer>
 
 <div class="toast" id="toast" role="status" aria-live="polite" hidden></div>
 
+<script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
+<script src="../shared/config.js"></script>
 <script src="script.js"></script>
 </body>
 </html>

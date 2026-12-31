@@ -1,112 +1,97 @@
-# Supabase backend — what happens next
+# Supabase backend — live
 
-The customer + partner sites are live on GitHub Pages with demo
-localStorage data. This folder holds the real backend design.
-`schema.sql` is ready; it needs a Supabase project to run in.
-No project URL/key exists yet — never invent or hard-code fake ones.
+The customer + partner sites now run on a real Supabase backend
+(free plan, Mumbai region). Schema is loaded, demo studios are
+seeded, and both sites read/write the database. Project URL and
+the **publishable** key live in [`../shared/config.js`](../shared/config.js)
+— that key is safe in website code because Row Level Security in
+[`schema.sql`](schema.sql) protects the data.
 
-## Step 1 — Create the Supabase project (Hari, ~5 minutes)
+⚠️ Never put the secret key or the database password in website
+code or GitHub. They stay only in the Supabase dashboard.
 
-1. Go to [supabase.com](https://supabase.com) → sign in (Google login is fine).
-2. **New project** → name: `hari-grooming-studio`, set a strong database
-   password (save it in a password manager), region: **Mumbai (ap-south-1)**
-   for lowest latency in India. Free plan is enough to start.
-3. Wait for the project to finish provisioning.
+## How it works now
 
-## Step 2 — Run the schema
+- **Customer site** loads approved studios, services, barbers and
+  reviews from Supabase. Booking is guest-only (name + mobile):
+  the slot grid uses the `booked_slots` RPC and confirming calls
+  `create_booking`, so a slot can never be double-booked. Booking
+  codes are kept on the device; My Bookings refreshes status and
+  cancels via `get_my_booking` / `cancel_my_booking` (code + mobile
+  must both match). If the backend is unreachable, the site falls
+  back to embedded demo studios with a small "demo mode" note.
+- **Partner site** login is **email OTP** (Supabase Auth): enter
+  email → 6-digit code by email → dashboard. Session persists on
+  the device; logout works. Registering a studio needs login and
+  inserts it as `pending` with the owner attached, plus a starting
+  "Classic Haircut" service and the owner as first barber, so it is
+  bookable as soon as it is approved.
+- **Dashboard** shows the partner's own studio(s) with status
+  (live / pending / rejected), today's + upcoming bookings, stats,
+  service price edits and the open/closed toggle — all writing
+  straight to the database, so the customer site sees changes.
+- **Admin tab** appears only when `profiles.role = 'admin'`.
+  Admin sees pending studios, approves/rejects via the
+  `set_studio_status` RPC, all studios, recent bookings and counts.
 
-1. In the Supabase dashboard: **SQL Editor → New query**.
-2. Paste the whole of [`schema.sql`](schema.sql) and click **Run**.
-3. Check **Table Editor**: you should see `profiles`, `studios` (10 rows:
-   8 approved demo + 2 pending), `services`, `barbers`, `bookings`, `reviews`.
-4. The script is safe to re-run if something was interrupted.
+## Make Hari admin (one time)
 
-## Step 3 — Copy the connection details into a shared config
+1. Open the partner site and login once with Hari's email
+   (`hariprasanthx7@gmail.com`) using the email code. This creates
+   his auth user + profile row.
+2. In the Supabase dashboard → **SQL Editor**, run:
 
-In the dashboard: **Project Settings → API**. Copy:
+   ```sql
+   update public.profiles set role = 'admin'
+   where id = (select id from auth.users
+               where email = 'hariprasanthx7@gmail.com');
+   ```
 
-- **Project URL** (looks like `https://xxxx.supabase.co`)
-- **Publishable / anon key** (safe to put in website code — Row Level
-  Security in `schema.sql` is what protects the data)
+3. Logout and login again on the partner site — the **Admin** tab
+   now appears, with the pending studios waiting for approval.
 
-Create `shared/config.js` (loaded by both sites before their scripts):
+## Email OTP notes
 
-```js
-// shared/config.js — fill in AFTER creating the Supabase project.
-window.HGP_SUPABASE = {
-  url: 'PASTE_PROJECT_URL_HERE',
-  publishableKey: 'PASTE_PUBLISHABLE_KEY_HERE'
-};
-```
+- **One-time template check:** the partner login asks for a
+  6-digit code, so the email must contain the code. In Supabase →
+  Authentication → Email Templates → **Magic Link**, make sure the
+  body includes `{{ .Token }}` (e.g. "Your code is {{ .Token }}").
+  If the template only has a link, partners get a link instead of
+  a code and cannot type it into the site.
 
-⚠️ Never put the **service_role / secret key** in website code or GitHub.
-That key bypasses all security rules. It stays only in the dashboard.
+- Supabase's built-in email sender is free but **rate-limited**
+  (only a few emails per hour on the free plan, and messages can
+  land in spam). Fine for launch/testing; before heavy use, connect
+  a custom SMTP sender (e.g. Resend/Brevo) in
+  Supabase → Authentication → Emails.
+- Codes expire quickly; partners can tap "Resend code" (also
+  rate-limited — wait a minute between requests).
+- **Mobile OTP later:** phone auth needs an SMS provider and every
+  message costs money, so it waits until there is revenue.
 
-## Step 4 — Replace the localStorage data layer with Supabase queries
+## Phase 3 (not built yet)
 
-Both sites already isolate data access in store functions
-(`getAllStudios`, `getBookings`, `saveBookings`, `getApplications`, …),
-so the UI barely changes. Plan, in order:
+- Mobile OTP login (SMS provider + cost per message)
+- WhatsApp/SMS booking confirmations
+- Online payments (UPI advance via Razorpay + KYC), commission
+- Studio photo upload (Supabase Storage) + more services/barbers
+  editing in the dashboard
+- Reviews submission from customers, offers/coupons
+- Replace Coimbatore demo seed studios with real shops, custom
+  domain, terms/privacy pages
 
-1. Add the Supabase JS client (CDN script tag) + `shared/config.js`
-   to `customer/index.html` and `partner/index.html`.
-2. **Customer listing/detail:** `select` from `studios` where
-   `status='approved'`, joined with `services`, `barbers`, `reviews`.
-   Map DB fields back to the UI shape (`open_time` → `openHour`,
-   `offer_text` → `offer`, `image_url` → `photo`, …) or update the UI
-   to use DB names — decide once, keep it consistent.
-3. **Slot grid:** call `booked_slots(studio_id, date)` RPC instead of
-   scanning local bookings + the fake `demoBooked()` hash.
-4. **Booking:** call `create_booking(...)` RPC. It validates hours,
-   picks a real barber for "Any barber", and the unique index makes
-   double-booking impossible. Errors come back as `slot_full`,
-   `slot_in_past`, `studio_not_bookable`, etc. — show friendly toasts.
-5. **My Bookings (guest):** store only booking codes in localStorage,
-   fetch each with `get_my_booking(code, mobile)`; cancel with
-   `cancel_my_booking(code, mobile)`. Logged-in customers instead
-   query `bookings` where `customer_id = auth.uid()`.
-6. **Partner register:** insert into `studios` with
-   `owner_id = auth.uid()`, `status='pending'` (RLS forces this).
-7. **Partner dashboard:** bookings where studio is owned by the
-   partner; service price edits update `services.price`;
-   open/closed toggle updates `studios.is_open`.
-8. **Admin approve/reject:** call `set_studio_status(id, 'approved')`.
-   Only `role='admin'` can do it — partners cannot approve themselves.
-9. Delete the demo seeding code (`seedIfNeeded`, `seedPartnerBookings`,
-   `DEMO_STUDIOS`) once the DB path is verified, then push to GitHub.
+## localStorage → database mapping (done)
 
-## Step 5 — Auth plan
-
-- **First (free):** email + password and/or Google login via Supabase Auth.
-  A trigger auto-creates a `profiles` row with `role='customer'`.
-- **Partner role:** when a user registers a studio, set their profile
-  `role='partner'` (admin action or a small RPC — decide in Step 4).
-- **Admin (Hari):** sign up once, then in SQL Editor run:
-  ```sql
-  update public.profiles set role = 'admin'
-  where id = (select id from auth.users
-              where email = 'hariprasanthx7@gmail.com');
-  ```
-- **Mobile OTP later:** Supabase phone auth needs an SMS provider
-  (Twilio etc.) and every OTP costs money, so it comes after launch,
-  when there is revenue/commission to cover it. Until then customers
-  can book as guests with name + mobile only, as today.
-- **Guest vs login booking:** schema supports both. Guests use the
-  RPCs with booking code + mobile as proof; logged-in customers get
-  `customer_id` linked automatically inside `create_booking`.
-
-## localStorage → database mapping
-
-| Today (localStorage key) | Tomorrow (Supabase) |
+| Before (localStorage key) | Now (Supabase) |
 |---|---|
-| `hgp_bookings` | `bookings` table (+ `create_booking` / `booked_slots` RPCs) |
+| `hgp_bookings` | `bookings` table + booking RPCs |
 | `hgp_approved_studios` | `studios` where `status='approved'` |
-| `hgp_applications` | `studios` where `status='pending'` (+ `owner_name`) |
-| `hgp_studio_overrides` | `services.price` edits + `studios.is_open` directly |
-| `hgp_customer` | stays local (name+mobile prefill) or `profiles` when logged in |
+| `hgp_applications` | `studios` where `status='pending'` |
+| `hgp_studio_overrides` | `services.price` + `studios.is_open` |
+| `hgp_customer` | stays local (name+mobile prefill) |
+| `hgp_my_bookings` | stays local (booking codes only) |
 | `hgp_partner_session` | Supabase Auth session |
-| `hgp_seeded_v1`, `hgp_partner_seeded_v1` | gone — seed data lives in `schema.sql` |
-| `DEMO_STUDIOS` in both scripts | `studios` + `services` + `barbers` + `reviews` seed rows |
+| seeding flags / `DEMO_STUDIOS` | seed rows in `schema.sql` (demo fallback copy kept on customer site only) |
 
 ## Design decisions worth knowing
 
@@ -114,28 +99,23 @@ so the UI barely changes. Plan, in order:
   `(studio_id, barber_id, booking_date, slot_time)` for confirmed
   bookings. "Any barber" is resolved to a real free barber inside
   `create_booking`, so the index always applies.
-- **Privacy:** guests cannot read the `bookings` table at all (mobile
-  numbers). They only get their own booking via code + mobile check.
+- **Privacy:** guests cannot read the `bookings` table at all
+  (mobile numbers). They only get their own booking via
+  code + mobile check.
 - **Approval safety:** partners can insert a studio only as
   `pending` with rating 0, and column grants stop them editing
   `status`/`rating` later. Only admin approves, via RPC.
 - **Price snapshot:** booking stores the price at booking time.
-- **Starting price:** stored on `studios`, auto-refreshed by trigger
-  when service prices change (fast listing, no join needed).
+- **Starting price:** stored on `studios`, auto-refreshed by
+  trigger when service prices change.
 - **Times:** slot date/time stored as local `date` + `time`;
   "past slot" checks use `Asia/Kolkata` explicitly.
 
 ## Open questions for Hari
 
-1. **Guest booking or login compulsory?** Schema supports both;
-   guest (name+mobile) is simpler and matches the current site.
-2. **Commission:** does the platform take a cut per booking later?
-   If yes, add `commission_percent` on studios + amount on bookings
-   before payments go live.
-3. **Cancellation window:** free cancel any time before the slot
-   (current), or e.g. up to 2 hours before? One line in
-   `cancel_my_booking` once decided.
-4. **Advance payment:** pay-at-studio now; UPI advance later needs a
-   payment account + KYC (Razorpay) and a `payments` table.
-5. **Real launch city/shops:** demo data is Coimbatore; replace seed
-   studios with real ones (or delete them) before public launch.
+1. **Commission:** does the platform take a cut per booking later?
+2. **Cancellation window:** free cancel any time before the slot
+   (current), or e.g. up to 2 hours before?
+3. **Advance payment:** pay-at-studio now; UPI advance later.
+4. **Real launch city/shops:** demo data is Coimbatore; replace
+   seed studios with real ones before public launch.
