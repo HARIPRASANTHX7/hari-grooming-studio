@@ -787,3 +787,31 @@ input,select,textarea{min-width:0;max-width:100%}
 .feedback-reply-label{display:flex;flex-direction:column;gap:6px;font-weight:600;font-size:.9rem;margin-top:10px;min-width:0}
 .feedback-reply-label textarea{font:inherit;color:var(--ink);background:var(--surface);border:1.5px solid var(--line);border-radius:var(--radius-sm);padding:12px 14px;width:100%;max-width:100%;resize:vertical}
 .feedback-reply-label textarea:focus{outline:2px solid var(--gold);outline-offset:1px;border-color:transparent}
+
+/* Features batch 1 */
+.alert-panel{display:flex;flex-wrap:wrap;gap:.7rem;align-items:center;justify-content:space-between}
+.earn-bars{display:flex;gap:.5rem;align-items:flex-end;max-width:100%;margin-top:.6rem}
+.earn-bar-wrap{flex:1;min-width:0;display:flex;flex-direction:column;align-items:center;gap:.25rem}
+.earn-bar{width:70%;max-width:3rem;background:linear-gradient(180deg,#f3c96b,#b8860b);border-radius:.4rem .4rem 0 0}
+.earn-bar-val{font-size:.68rem;color:var(--muted);white-space:nowrap;overflow:hidden;max-width:100%}
+.partner-review{border:1px solid var(--border);border-radius:1rem;padding:.8rem;margin:.7rem 0;max-width:100%}
+.partner-review textarea{width:100%;box-sizing:border-box}
+.review-reply{margin:.4rem 0;padding:.5rem .7rem;border-left:3px solid #d9a441;background:rgba(217,164,65,.08);border-radius:.4rem;overflow-wrap:anywhere}
+.poster-modal{max-width:min(94vw,30rem)}
+.poster{background:#000;color:#fff;text-align:center;padding:1.4rem 1rem;border:3px solid #d9a441;border-radius:1.4rem;max-width:100%;box-sizing:border-box}
+.poster-logo{width:7.5rem;max-width:60%;height:auto}
+.poster h2{margin:.4rem 0 .1rem;overflow-wrap:anywhere}
+.poster-area{color:#ddd;margin:.1rem 0}
+.poster-offer{color:#ffe9b8;font-weight:700}
+.poster-qr svg{width:min(16rem,72vw);height:auto;background:#fff;border-radius:.8rem}
+.poster-url{word-break:break-all;color:#d9a441;font-size:.85rem}
+.poster-actions{margin-top:.8rem;justify-content:center}
+.report-toolbar{align-items:flex-end;flex-wrap:wrap}
+.report-top{margin:.6rem 0}
+.report-text{white-space:pre-wrap;overflow-wrap:anywhere;border:1px solid var(--border);border-radius:1rem;padding:.8rem;max-width:100%;box-sizing:border-box;font-family:inherit}
+@media print{
+  body *{visibility:hidden}
+  #posterSheet,#posterSheet *{visibility:visible}
+  #posterSheet{position:absolute;inset:0;margin:auto;width:90vw}
+  .poster-actions{display:none}
+}

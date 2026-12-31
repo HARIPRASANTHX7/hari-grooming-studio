@@ -73,6 +73,12 @@
         <button class="search-clear" id="searchClear" type="button" aria-label="Clear search" hidden>✕</button>
       </div>
       <div class="chips" id="areaChips" aria-label="Filter by area"></div>
+      <div class="hero-actions">
+        <button class="btn btn-ghost btn-sm" id="nearMeBtn" type="button">📍 Near me</button>
+        <button class="btn btn-ghost btn-sm" id="favFilterBtn" type="button" aria-pressed="false">❤️ My favourites</button>
+        <button class="btn btn-ghost btn-sm" id="shareMudizoBtn" type="button">💬 Share on WhatsApp</button>
+      </div>
+      <p class="fine" id="nearMeStatus" role="status" aria-live="polite" hidden></p>
     </div>
   </div>
 
@@ -112,6 +118,8 @@
       <button class="btn btn-ghost btn-sm" id="clearFilters">Clear</button>
     </div>
 
+    <div id="reminderBanner"></div>
+    <div id="offersStrip"></div>
     <p class="fine" id="dataNote" hidden></p>
     <div class="studio-grid" id="studioGrid"></div>
     <div class="empty" id="emptyState" hidden>
@@ -138,6 +146,7 @@
   <div class="container page narrow">
     <h2 class="page-title">My bookings</h2>
     <p class="page-sub" id="bookingsSub">Login with Google to see your bookings on any device.</p>
+    <div id="reminderBannerBookings"></div>
     <div id="accountCard"></div>
     <div id="feedbackSection"></div>
     <div id="myBookings"></div>
@@ -161,6 +170,7 @@
       <button data-nav="home">All studios</button>
       <button data-nav="bookings">My bookings</button>
       <button type="button" data-feedback-open>💬 Tell us anything</button>
+      <button type="button" id="shareMudizoBtnFooter">💬 Share Mudizo on WhatsApp</button>
     </div>
     <div>
       <h4>Tell us anything</h4>

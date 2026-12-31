@@ -197,6 +197,7 @@
       <button class="admin-tab is-active" role="tab" aria-selected="true" data-admin-tab="shops" id="adminTabShops">🏪 Shops <span class="admin-tab-badge" id="adminShopsBadge" hidden>0</span></button>
       <button class="admin-tab" role="tab" aria-selected="false" data-admin-tab="bookings" id="adminTabBookings">🎟 Bookings <span class="admin-tab-badge" id="adminBookingsBadge" hidden>0</span></button>
       <button class="admin-tab" role="tab" aria-selected="false" data-admin-tab="feedback" id="adminTabFeedback">💬 Feedback <span class="admin-tab-badge" id="adminFeedbackBadge" hidden>0</span></button>
+      <button class="admin-tab" role="tab" aria-selected="false" data-admin-tab="report" id="adminTabReport">📊 Daily report</button>
       <button class="admin-tab" role="tab" aria-selected="false" data-admin-tab="blocked" id="adminTabBlocked">⛔ Blocked <span class="admin-tab-badge" id="adminBlockedBadge" hidden>0</span></button>
     </div>
 
@@ -229,6 +230,13 @@
         <div class="filter-chips" id="adminFeedbackChips" role="group" aria-label="Filter feedback by status"></div>
       </div>
       <div id="adminFeedback"></div>
+    </div>
+
+    <div class="admin-panel" id="adminPanelReport" role="tabpanel" aria-labelledby="adminTabReport" hidden>
+      <h3 class="admin-head">📊 Daily report</h3>
+      <div id="adminReport"></div>
+      <h3 class="admin-head">🏆 Top studios (last 30 days)</h3>
+      <div id="adminTopStudios"></div>
     </div>
 
     <div class="admin-panel" id="adminPanelBlocked" role="tabpanel" aria-labelledby="adminTabBlocked" hidden>

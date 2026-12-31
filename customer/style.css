@@ -879,3 +879,25 @@ img,svg,video{max-width:100%}
   .assistant-fab{bottom:calc(92px + env(safe-area-inset-bottom));right:12px;padding:11px 15px}
   .assistant-sheet{bottom:calc(156px + env(safe-area-inset-bottom));max-height:calc(100dvh - 176px)}
 }
+
+/* Features batch 1 */
+.studio-card{position:relative}
+.fav-btn{position:absolute;top:.55rem;right:.55rem;z-index:3;width:2.6rem;height:2.6rem;border-radius:999px;border:1px solid var(--border);background:rgba(0,0,0,.55);font-size:1.15rem;line-height:1;cursor:pointer}
+.fav-btn.is-fav{background:rgba(120,10,30,.75)}
+.verified-badge{display:inline-block;vertical-align:middle;font-size:.68rem;font-weight:700;color:#0b3d2e;background:#b9f2d5;border-radius:999px;padding:.12rem .5rem;white-space:nowrap}
+.offers-strip{max-width:100%;margin:.6rem 0 1rem}
+.offers-strip h3{margin:.2rem 0 .5rem}
+.offers-row{display:flex;gap:.6rem;overflow-x:auto;max-width:100%;padding-bottom:.3rem;scrollbar-width:none}
+.offers-row::-webkit-scrollbar{display:none}
+.offer-card{flex:0 0 auto;max-width:78vw;text-align:left;border:1px solid #d9a441;background:linear-gradient(135deg,#2a1f08,#171106);color:#ffe9b8;border-radius:1rem;padding:.7rem .9rem;cursor:pointer}
+.offer-card strong{display:block;overflow-wrap:anywhere}
+.offer-card span{display:block;font-size:.82rem;opacity:.85;margin-top:.2rem}
+.reminder-banner{display:flex;flex-wrap:wrap;gap:.5rem;align-items:center;border:1px solid #d9a441;background:#241a05;color:#ffe9b8;border-radius:1rem;padding:.7rem .9rem;margin:.6rem 0;max-width:100%}
+.reminder-box{border:1px solid var(--border);border-radius:1rem;padding:.8rem;margin:.8rem 0;max-width:100%}
+.family-box{margin-bottom:.6rem}
+.family-title{font-weight:700;margin:.2rem 0 .5rem}
+.family-row{display:flex;gap:.5rem;flex-wrap:wrap;margin-bottom:.5rem}
+.family-chip{border:1px solid var(--border);background:transparent;color:inherit;border-radius:999px;padding:.55rem .9rem;cursor:pointer;min-height:2.75rem}
+.family-chip.is-selected{border-color:#d9a441;background:rgba(217,164,65,.18);font-weight:700}
+.review-reply{margin:.4rem 0 0;padding:.5rem .7rem;border-left:3px solid #d9a441;background:rgba(217,164,65,.08);border-radius:.4rem;overflow-wrap:anywhere}
+#favFilterBtn.is-active{border-color:#e0457b;color:#ff8fb3;font-weight:700}

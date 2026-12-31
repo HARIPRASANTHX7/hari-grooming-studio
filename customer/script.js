@@ -304,6 +304,11 @@ let profileLoading = false;
 let verificationReady = true; // false until customer-verification.sql runs
 let accountBookings = [];     // bookings loaded from the account
 let accountBookingsLoadedFor = null;
+let favouriteIds = new Set();       // studio db ids (server-side)
+let favouritesLoadedFor = null;
+let userLocation = null;            // {lat,lng} after Near me opt-in
+let studioHolidays = {};            // studio db id -> {date: reason}
+let holidaysLoaded = false;
 
 const googleName = () => {
   const m = (currentUser && currentUser.user_metadata) || {};
@@ -411,7 +416,10 @@ async function logoutCustomer() {
   myReviewsLoadedFor = null;
   myFeedback = [];
   myFeedbackLoadedFor = null;
+  favouriteIds = new Set();
+  favouritesLoadedFor = null;
   renderAuthChrome();
+  renderStudios(true);
   refreshBadges();
   if ($('view-bookings').classList.contains('is-active')) renderMyBookings();
   if (sheetOpen) renderSheet('next');
@@ -491,7 +499,7 @@ function mapStudio(row, services, barbers, reviews) {
       exp: b.experience_label || '', rating: Number(b.rating) || 0,
       img: safeImg(b.image_url, FACE(11))
     })),
-    reviewsList: reviews.map(r => ({ name: r.customer_name, rating: r.rating, text: r.review_text || '', date: r.created_at || null }))
+    reviewsList: reviews.map(r => ({ name: r.customer_name, rating: r.rating, text: r.review_text || '', date: r.created_at || null, reply: r.partner_reply || '' }))
   };
 }
 
@@ -507,8 +515,18 @@ async function loadStudios() {
         .eq('status', 'approved'),
       sb.from('services').select('id, studio_id, slug, name, description, price, duration_min, is_active').eq('is_active', true),
       sb.from('barbers').select('id, studio_id, slug, name, role, experience_label, rating, image_url, is_active').eq('is_active', true),
-      sb.from('reviews').select('id, studio_id, customer_name, rating, review_text, created_at')
+      sb.from('reviews').select('id, studio_id, customer_name, rating, review_text, partner_reply, created_at')
         .order('created_at', { ascending: false }).limit(500)
+        .then(async (r) => {
+          /* partner_reply arrives with features-batch-1; retry
+             without it so reviews still load before migration. */
+          if (r.error && /partner_reply|column|schema cache/i.test(String(r.error.message || ''))) {
+            return sb.from('reviews')
+              .select('id, studio_id, customer_name, rating, review_text, created_at')
+              .order('created_at', { ascending: false }).limit(500);
+          }
+          return r;
+        })
     ]);
     const err = studios.error || services.error || barbers.error || reviews.error;
     if (err) throw err;
@@ -531,6 +549,9 @@ async function loadStudios() {
   renderAreaChips();
   renderStudios(true);
   fetchTodayAvailability();
+  loadHolidays();
+  if (currentUser) loadFavourites();
+  openStudioFromLink();
 }
 function showDemoNote() {
   const note = $('dataNote');
@@ -610,11 +631,22 @@ function validWeeklyOff(v) {
 }
 const weeklyOffOf = (s) => validWeeklyOff(s && s.weeklyOff);
 const dayName = (d) => d.charAt(0).toUpperCase() + d.slice(1);
+const holidayReason = (s, ds) =>
+  (s && s.dbId && studioHolidays[s.dbId] &&
+   Object.prototype.hasOwnProperty.call(studioHolidays[s.dbId], ds))
+    ? studioHolidays[s.dbId][ds] : null;
+const isHoliday = (s, ds) => holidayReason(s, ds) !== null;
 const isClosedDay = (s, ds) => {
+  if (isHoliday(s, ds)) return true;
   const off = weeklyOffOf(s);
   return !!off && weekdayOfDateStr(ds) === off;
 };
-const closedDayMessage = (s) => `Studio closed on ${dayName(weeklyOffOf(s))}s — pick another day.`;
+const closedDayMessage = (s, ds) => {
+  const reason = ds ? holidayReason(s, ds) : null;
+  if (reason !== null)
+    return `Studio is on holiday${reason ? ' (' + reason + ')' : ''} — pick another day.`;
+  return `Studio closed on ${dayName(weeklyOffOf(s))}s — pick another day.`;
+};
 function directionsUrl(s) {
   if (s.mapsUrl) return s.mapsUrl;
   if (s.latitude != null && s.longitude != null)
@@ -742,7 +774,7 @@ function refreshBadges() {
 }
 
 /* ---------- Listing: search / filter / sort (updates in place) ---------- */
-const filters = { query: '', area: 'All', rating: 0, price: 9999, openNow: false, sort: 'rating' };
+const filters = { query: '', area: 'All', rating: 0, price: 9999, openNow: false, sort: 'rating', favouritesOnly: false };
 
 function renderAreaChips() {
   const areas = ['All', ...new Set(getAllStudios().map(s => s.area))];
@@ -756,13 +788,14 @@ function renderAreaChips() {
 
 function studioMatches(s) {
   const q = filters.query.trim().toLowerCase();
-  const hay = [s.name, s.area, s.city, s.pincode || '', ...s.tags, ...s.services.map(x => x.name)].join(' ').toLowerCase();
+  const hay = [s.name, s.area, s.city, s.pincode || '', ...s.tags, ...s.services.flatMap(x => [x.name, x.desc || ''])].join(' ').toLowerCase();
   if (q && !hay.includes(q)) return false;
   if (filters.area !== 'All' && s.area !== filters.area) return false;
   if (s.rating < filters.rating) return false;
   const sp = startPrice(s);
   if (sp != null && sp > filters.price) return false;
   if (filters.openNow && !isOpenNow(s)) return false;
+  if (filters.favouritesOnly && !(s.dbId && favouriteIds.has(s.dbId))) return false;
   return true;
 }
 
@@ -793,7 +826,7 @@ function renderStudios(immediate = false) {
       'rating': (a, b) => b.rating - a.rating || b.reviews - a.reviews,
       'price-low': (a, b) => (startPrice(a) ?? Infinity) - (startPrice(b) ?? Infinity),
       'price-high': (a, b) => (startPrice(b) ?? -1) - (startPrice(a) ?? -1),
-      'distance': (a, b) => a.distanceKm - b.distanceKm
+      'distance': (a, b) => distanceOf(a) - distanceOf(b)
     };
     list.sort(sorters[filters.sort] || sorters.rating);
     $('resultCount').textContent = `· ${list.length} studio${list.length === 1 ? '' : 's'}`;
@@ -811,14 +844,17 @@ function renderStudios(immediate = false) {
       <article class="studio-card">
         <button class="studio-photo" data-open="${esc(s.id)}" aria-label="Open ${esc(s.name)}">
           <img src="${esc(s.photo)}" alt="${esc(s.name)} interior" loading="lazy">
-          ${s.offer ? `<span class="offer-badge">${esc(s.offer)}</span>` : ''}
+          ${s.offer ? `<span class="offer-badge">🎁 ${esc(s.offer)}</span>` : ''}
         </button>
+        <button class="fav-btn ${s.dbId && favouriteIds.has(s.dbId) ? 'is-fav' : ''}" data-fav="${esc(s.id)}" type="button"
+          aria-label="${s.dbId && favouriteIds.has(s.dbId) ? 'Remove' : 'Add'} ${esc(s.name)} ${s.dbId && favouriteIds.has(s.dbId) ? 'from' : 'to'} favourites"
+          aria-pressed="${String(!!(s.dbId && favouriteIds.has(s.dbId)))}">${s.dbId && favouriteIds.has(s.dbId) ? '❤️' : '🤍'}</button>
         <div class="studio-body">
           <div class="studio-top">
-            <button class="studio-name" data-open="${esc(s.id)}">${esc(s.name)}</button>
+            <button class="studio-name" data-open="${esc(s.id)}">${esc(s.name)} <span class="verified-badge" title="Approved by Mudizo">✓ Verified</span></button>
             <span class="rating">${s.rating.toFixed(1)} ★</span>
           </div>
-          <p class="studio-meta">${esc(s.area)} · <span class="${open ? 'open-now' : 'closed-now'}">${open ? 'Open now' : 'Closed'}</span></p>
+          <p class="studio-meta">${esc(s.area)}${distanceLabel(s) ? ' · 📍 ' + esc(distanceLabel(s)) : ''} · <span class="${open ? 'open-now' : 'closed-now'}">${open ? 'Open now' : 'Closed'}</span></p>
           ${availabilityLineHtml(s)}
           <div class="studio-foot">
             <span class="price-from">From<strong>${priceLabel(s)}</strong></span>
@@ -833,6 +869,10 @@ function renderStudios(immediate = false) {
       el.addEventListener('click', () => openStudio(el.dataset.open)));
     grid.querySelectorAll('[data-book]').forEach(el =>
       el.addEventListener('click', () => startBooking(el.dataset.book)));
+    grid.querySelectorAll('[data-fav]').forEach(el =>
+      el.addEventListener('click', () => toggleFavourite(el.dataset.fav)));
+    renderOffersStrip();
+    renderReminderBanners();
     grid.classList.remove('is-updating');
   };
   if (immediate || reducedMotion()) { clearTimeout(gridTimer); draw(); return; }
@@ -846,7 +886,8 @@ function syncSearchClear() {
   $('searchClear').hidden = !$('searchInput').value;
 }
 function clearAllFilters() {
-  filters.query = ''; filters.area = 'All'; filters.rating = 0; filters.price = 9999; filters.openNow = false; filters.sort = 'rating';
+  filters.query = ''; filters.area = 'All'; filters.rating = 0; filters.price = 9999; filters.openNow = false; filters.sort = 'rating'; filters.favouritesOnly = false;
+  const favBtn = $('favFilterBtn'); if (favBtn) { favBtn.classList.remove('is-active'); favBtn.setAttribute('aria-pressed', 'false'); }
   $('searchInput').value = '';
   $('ratingFilter').value = '0';
   $('priceFilter').value = '9999';
@@ -872,8 +913,8 @@ function openStudio(id) {
       <img src="${esc(s.photo)}" alt="${esc(s.name)}">
       <div class="shade"></div>
       <div class="detail-hero-text">
-        <h2>${esc(s.name)}</h2>
-        <p><span class="rating">${s.rating.toFixed(1)} ★</span> ${s.reviews.toLocaleString('en-IN')} reviews · ${esc(s.area)} · ${open ? 'Open now' : 'Closed now'}</p>
+        <h2>${esc(s.name)} <span class="verified-badge">✓ Verified</span></h2>
+        <p><span class="rating">${s.rating.toFixed(1)} ★</span> ${s.reviews.toLocaleString('en-IN')} reviews · ${esc(s.area)}${distanceLabel(s) ? ' · 📍 ' + esc(distanceLabel(s)) : ''} · ${open ? 'Open now' : 'Closed now'}</p>
       </div>
     </div>
     <div class="detail-grid">
@@ -906,7 +947,7 @@ function openStudio(id) {
             : '<p class="about">Barber details coming soon.</p>'}
           <h3>Reviews</h3>
           ${s.reviewsList.length ? s.reviewsList.map(r => `
-            <div class="review"><strong>${esc(r.name)}</strong> <span class="stars">${stars(r.rating)}</span>${r.date ? ` <span class="review-date">${esc(fmtReviewDate(r.date))}</span>` : ''}${r.text ? `<p>${esc(r.text)}</p>` : ''}</div>`).join('')
+            <div class="review"><strong>${esc(r.name)}</strong> <span class="stars">${stars(r.rating)}</span>${r.date ? ` <span class="review-date">${esc(fmtReviewDate(r.date))}</span>` : ''}${r.text ? `<p>${esc(r.text)}</p>` : ''}${r.reply ? `<p class="review-reply">💬 Studio reply: ${esc(r.reply)}</p>` : ''}</div>`).join('')
             : '<p class="about">No reviews yet — be the first to visit.</p>'}
         </div>
       </div>
@@ -921,6 +962,8 @@ function openStudio(id) {
         <div class="info-row">🕐<span>${esc(hoursLine(s))}</span></div>
         <div class="btn-row" style="justify-content:stretch">
           <a class="btn btn-ghost" style="flex:1" href="${esc(directionsUrl(s))}" target="_blank" rel="noopener">📍 Directions</a>
+          <button class="btn btn-ghost" style="flex:1" id="detailFavBtn" type="button">${s.dbId && favouriteIds.has(s.dbId) ? '❤️ Favourite' : '🤍 Favourite'}</button>
+          <button class="btn btn-ghost" style="flex:1" id="detailShareBtn" type="button">💬 Share</button>
         </div>
         <p class="fine">Questions for the studio? Add a note while booking — communication stays inside the app.</p>
       </aside>
@@ -932,6 +975,10 @@ function openStudio(id) {
         : '<button class="btn btn-gold" disabled>Booking opens soon</button>'}
     </div>`;
   if (bookable(s)) $('detailBookBtn').addEventListener('click', () => startBooking(s.id));
+  const favBtn = $('detailFavBtn');
+  if (favBtn) favBtn.addEventListener('click', () => toggleFavourite(s.id, true));
+  const shareBtn = $('detailShareBtn');
+  if (shareBtn) shareBtn.addEventListener('click', () => shareStudioWhatsApp(s));
   wireTodaySlots(s);
   if (!todayAvailLoaded) fetchTodayAvailability();
   $('studioDetail').querySelectorAll('[data-book-service]').forEach(btn =>
@@ -947,7 +994,7 @@ function openStudio(id) {
    slides in within the same sheet. Selecting auto-advances. */
 /* Multi-service: serviceIds is the selection (1..5); serviceId
    stays as the first/primary service for older code paths. */
-const booking = { studioId: null, serviceId: null, serviceIds: [], barberId: 'any', date: null, time: null, note: '' };
+const booking = { studioId: null, serviceId: null, serviceIds: [], barberId: 'any', date: null, time: null, note: '', bookedForMode: 'myself', bookedForName: '' };
 const MAX_SERVICES = 5;
 let sheetStep = 1;               // 1 Service · 2 Barber · 3 Date & time · 4 Details · 5 Done
 let sheetOpen = false;
@@ -1282,10 +1329,15 @@ function startBooking(studioId, serviceId = null, opts = {}) {
   if (!s) return;
   if (!s.services.length) { toast('Services being added — online booking opens soon'); return; }
   booking.studioId = studioId;
-  setSelectedServices([(serviceId && s.services.some(x => x.id === serviceId))
-    ? serviceId : s.services[0].id]);
+  const wantedIds = (Array.isArray(opts.serviceIds) ? opts.serviceIds : [])
+    .filter(id => s.services.some(x => x.id === id));
+  setSelectedServices(wantedIds.length ? wantedIds
+    : [(serviceId && s.services.some(x => x.id === serviceId))
+      ? serviceId : s.services[0].id]);
   booking.barberId = 'any';
   booking.note = '';
+  booking.bookedForMode = 'myself';
+  booking.bookedForName = '';
   const dur = totalDuration();
   /* Start on the first day that actually has a free FUTURE slot, so
      opening the sheet at 8 PM doesn't land on a dead today. */
@@ -1300,7 +1352,7 @@ function startBooking(studioId, serviceId = null, opts = {}) {
   lastBooking = null;
   /* Time tapped on the detail page → straight to verify (service can
      still be changed with Back). Service chosen → start at Barber. */
-  sheetStep = booking.time ? 4 : serviceId ? 2 : 1;
+  sheetStep = booking.time ? 4 : (serviceId || wantedIds.length) ? 2 : 1;
   openSheet();
 }
 
@@ -1434,7 +1486,7 @@ function stepHtml(s) {
         const closed = isClosedDay(s, ds);
         return `<button class="date-btn ${booking.date === ds ? 'is-selected' : ''} ${closed ? 'is-closed' : ''}" data-date="${ds}"${closed ? ` aria-label="${fmtDate(ds)} — studio closed"` : ''}>
           <small>${i === 0 ? 'Today' : d.toLocaleDateString('en-IN', { weekday: 'short', timeZone: 'UTC' })}</small>
-          <strong>${dd}</strong><span>${d.toLocaleDateString('en-IN', { month: 'short', timeZone: 'UTC' })}</span>
+          <strong>${dd}</strong><span>${isHoliday(s, ds) ? 'Holiday' : d.toLocaleDateString('en-IN', { month: 'short', timeZone: 'UTC' })}</span>
         </button>`;
       }).join('')}</div>
       <p class="sheet-subhead">Available slots</p>
@@ -1494,6 +1546,18 @@ function stepHtml(s) {
     }
     return `
       ${details}
+      <div class="sheet-form family-box">
+        <p class="family-title">Who is this booking for?</p>
+        <div class="family-row" role="radiogroup" aria-label="Booking for">
+          <button type="button" class="family-chip ${booking.bookedForMode !== 'other' ? 'is-selected' : ''}" data-booked-for="myself" role="radio" aria-checked="${String(booking.bookedForMode !== 'other')}">🙋 Myself</button>
+          <button type="button" class="family-chip ${booking.bookedForMode === 'other' ? 'is-selected' : ''}" data-booked-for="other" role="radio" aria-checked="${String(booking.bookedForMode === 'other')}">👨‍👩‍👦 Someone else</button>
+        </div>
+        ${booking.bookedForMode === 'other' ? `<label>Their name *
+          <input id="bookedForName" type="text" maxlength="60" placeholder="e.g. Appa / Anna / Son name" value="${esc(booking.bookedForName || '')}">
+          <small class="err" id="errBookedFor"></small>
+          <small class="fine">Booking stays on your account and mobile — the studio will see both names.</small>
+        </label>` : ''}
+      </div>
       <div class="sheet-form">
         <label>Note for the studio (optional)
           <textarea id="custNote" maxlength="200" rows="2" placeholder="e.g. Please keep it short on the sides">${esc(booking.note || '')}</textarea>
@@ -1507,6 +1571,7 @@ function stepHtml(s) {
         <div><span>Total time</span><strong>${totalDuration()} mins</strong></div>
         <div><span>Barber</span><strong>${esc(selectedBarberName())}</strong></div>
         <div><span>When</span><strong>${fmtDate(booking.date)} · ${esc(timeRangeLabel(booking.time))}</strong></div>
+        ${booking.bookedForMode === 'other' && booking.bookedForName ? `<div><span>Booking for</span><strong>${esc(booking.bookedForName)}</strong></div>` : ''}
       </div>
       ${payAtShopHtml(totalPrice())}
       <p class="fine" style="text-align:center">Max 2 upcoming bookings per account.</p>`;
@@ -1544,7 +1609,7 @@ function nextDayBtnHtml(s) {
 }
 function slotsHtml(s) {
   if (isClosedDay(s, booking.date))
-    return `<p class="no-slots closed-day-msg">${esc(closedDayMessage(s))}</p>${nextDayBtnHtml(s)}`;
+    return `<p class="no-slots closed-day-msg">${esc(closedDayMessage(s, booking.date))}</p>${nextDayBtnHtml(s)}`;
   if (!demoMode && s.dbId && bookedCache[bookedKey(s, booking.date)] === 'loading') {
     return `<p class="no-slots">Loading available slots…</p>`;
   }
@@ -1696,6 +1761,20 @@ function wireStep(s) {
   if (sheetStep === 4) {
     const g = $('sheetGoogleLogin');
     if (g) g.addEventListener('click', loginWithGoogle);
+    body.querySelectorAll('[data-booked-for]').forEach(btn =>
+      btn.addEventListener('click', () => {
+        booking.bookedForMode = btn.dataset.bookedFor;
+        if (booking.bookedForMode === 'myself') booking.bookedForName = '';
+        renderSheet('next');
+        const input = $('bookedForName');
+        if (input) input.focus();
+      }));
+    const forEl = $('bookedForName');
+    if (forEl) forEl.addEventListener('input', () => {
+      booking.bookedForName = forEl.value.slice(0, 60);
+      const err = $('errBookedFor');
+      if (err) err.textContent = '';
+    });
     const noteEl = $('custNote');
     if (noteEl) noteEl.addEventListener('input', () => {
       booking.note = noteEl.value.slice(0, 200);
@@ -1730,7 +1809,7 @@ function sheetNextAction() {
 async function confirmBooking() {
   const s = findStudio(booking.studioId);
   if (!s) return;
-  if (isClosedDay(s, booking.date)) { toast(closedDayMessage(s)); booking.time = null; goStep(3, 'prev'); return; }
+  if (isClosedDay(s, booking.date)) { toast(closedDayMessage(s, booking.date)); booking.time = null; goStep(3, 'prev'); return; }
   if (!booking.time || isPastSlot(booking.date, booking.time)) {
     booking.time = null;
     toast('That time has passed — please choose another slot.');
@@ -1776,6 +1855,17 @@ async function confirmBooking() {
       freshNext.textContent = 'Booking…';
     }
 
+    const forEl = $('bookedForName');
+    if (forEl) booking.bookedForName = forEl.value.trim().slice(0, 60);
+    const bookedFor = booking.bookedForMode === 'other'
+      ? (booking.bookedForName || '').trim() : '';
+    if (booking.bookedForMode === 'other' &&
+        (bookedFor.length < 2 || hasContactInfo(bookedFor))) {
+      if ($('errBookedFor')) $('errBookedFor').textContent =
+        'Please enter their name (no phone numbers).';
+      toast('Please enter the name of the person this booking is for.');
+      return;
+    }
     const noteEl = $('custNote');
     if (noteEl) booking.note = noteEl.value.trim().slice(0, 200);
     const note = (booking.note || '').trim();
@@ -1798,10 +1888,15 @@ async function confirmBooking() {
       p_slot: booking.time,
       p_name: name,
       p_mobile: phone,
-      p_note: note || null
+      p_note: note || null,
+      p_booked_for_name: bookedFor || null
     });
     /* Migration not run yet: retry without the note (old RPC),
        single-service via create_booking; multi asks to pick one. */
+    if (error && bookedFor && /function|schema cache|does not exist/i.test(String(error.message || ''))) {
+      toast('Book-for-family is not live yet — please try again shortly.');
+      return;
+    }
     if (error && /function|schema cache|does not exist/i.test(String(error.message || ''))) {
       ({ data, error } = await sb.rpc('create_booking_multi', {
         p_studio_id: s.dbId,
@@ -1841,8 +1936,14 @@ async function confirmBooking() {
         toast('That time has passed. Pick another slot.');
         booking.time = null;
         goStep(3, 'prev');
+      } else if (msg.includes('studio_holiday')) {
+        toast(closedDayMessage(s, booking.date));
+        booking.time = null;
+        goStep(3, 'prev');
+      } else if (msg.includes('invalid_booked_for_name')) {
+        toast('Please enter a valid name for the person this booking is for.');
       } else if (msg.includes('studio_closed_day')) {
-        toast(closedDayMessage(s));
+        toast(closedDayMessage(s, booking.date));
         booking.time = null;
         goStep(3, 'prev');
       } else if (msg.includes('slot_outside_hours')) {
@@ -1882,6 +1983,7 @@ async function confirmBooking() {
       date: row.booking_date, time: String(row.slot_time).slice(0, 5),
       customerName: name, customerPhone: phone, status: row.status,
       customerNote: row.customer_note || note || null,
+      bookedForName: row.booked_for_name || bookedFor || null,
       partnerMessage: row.partner_message || null
     };
     const mine = getMyBookings().filter(b => b.code !== record.id);
@@ -1892,6 +1994,8 @@ async function confirmBooking() {
     delete bookedCache[bookedKey(s, booking.date)];
     lastBooking = record;
     booking.note = '';
+    booking.bookedForMode = 'myself';
+    booking.bookedForName = '';
     refreshBadges();
     goStep(5, 'next');
   } finally {
@@ -1931,6 +2035,12 @@ function renderAccountCard() {
       <p>${profileMobile() ? '+91 ' + esc(profileMobile()) + ' · linked mobile' : 'Mobile number not saved yet — it will be asked at booking.'}</p></div>
       <button class="btn btn-ghost btn-sm" id="accountLogout" type="button">Logout</button>
     </div>
+    <div class="reminder-box">
+      <strong>⏰ Booking reminders</strong>
+      <p>${reminderStatusText()}</p>
+      <button class="btn btn-ghost btn-sm" id="reminderToggle" type="button">${remindersEnabled() ? 'Turn off reminders' : 'Turn on reminders'}</button>
+      <p class="fine">We remind you about 1 hour and 15 minutes before your slot while the app is open or installed. Keep notifications allowed for best results.</p>
+    </div>
     ${blocked ? `<p class="account-warn">⛔ Booking blocked until ${esc(blocked.toLocaleDateString('en-IN', { day: 'numeric', month: 'short', year: 'numeric' }))} due to repeated no-shows.</p>` : ''}
     ${profileMobile() ? `<div class="mobile-change">
       <label>Change mobile number
@@ -1945,6 +2055,8 @@ function renderAccountCard() {
   </div>`;
   const out = $('accountLogout');
   if (out) out.addEventListener('click', logoutCustomer);
+  const remBtn = $('reminderToggle');
+  if (remBtn) remBtn.addEventListener('click', toggleReminders);
   const changeBtn = $('changeMobileBtn');
   if (changeBtn) changeBtn.addEventListener('click', async () => {
     const input = $('newMobile');
@@ -2019,7 +2131,9 @@ async function loadAccountBookings(force = false) {
       cancelNote: row.cancel_note || null,
       cancelledBy: row.cancelled_by || null,
       customerNote: row.customer_note || null,
-      partnerMessage: row.partner_message || null
+      partnerMessage: row.partner_message || null,
+      bookedForName: row.booked_for_name || null,
+      serviceDbIds: Array.isArray(row.service_ids) ? row.service_ids : null
     }
   }));
   accountBookingsLoadedFor = currentUser.id;
@@ -2454,6 +2568,7 @@ function reviewBoxHtml(e, b) {
   if (mine) {
     return `<div class="review-done">⭐ Your review: ${esc(String(mine.rating))}★ ${stars(mine.rating)}
       ${mine.review_text ? `<p>${esc(mine.review_text)}</p>` : ''}
+      ${mine.partner_reply ? `<p class="review-reply">💬 Studio reply: ${esc(mine.partner_reply)}</p>` : ''}
     </div>`;
   }
   if (!e.account) {
@@ -2577,6 +2692,7 @@ function bookingCardHtml(e) {
       ${upcoming ? `<p class="pay-line">💵 Pay at shop: <strong>${inr(b.price || 0)}</strong> <span>· pay directly at the studio</span></p>`
         : status === 'completed' ? `<p class="pay-line done">✓ Completed · amount ${inr(b.price || 0)} (paid at shop)</p>`
         : (status === 'confirmed' && past) ? '<p class="past-note">⏰ Your visit time is over — once the studio marks it complete, it will show ✓ Completed here.</p>' : ''}
+      ${b.bookedForName ? `<p class="booking-note">👨‍👩‍👦 Booking for: <strong>${esc(b.bookedForName)}</strong></p>` : ''}
       ${b.customerNote ? `<p class="booking-note">📝 Your note: ${esc(b.customerNote)}</p>` : ''}
       ${b.partnerMessage ? `<p class="booking-note">💬 Studio message: ${esc(b.partnerMessage)}</p>` : ''}
       ${reason ? `<p class="cancel-reason">${byStudio ? 'Studio said: ' : 'Reason: '}${esc(reason)}${b.cancelNote ? ' — ' + esc(b.cancelNote) : ''}</p>` : ''}
@@ -2584,15 +2700,16 @@ function bookingCardHtml(e) {
       ${status === 'completed' ? reviewBoxHtml(e, b) : ''}
       ${upcoming ? `<div class="booking-actions">
         <button class="btn btn-danger btn-sm" data-cancel="${esc(e.code)}">Cancel booking</button>
-        ${b.studioId ? `<button class="btn btn-ghost btn-sm" data-rebook="${esc(b.studioId)}">Book again</button>` : ''}
+        ${b.studioId ? `<button class="btn btn-ghost btn-sm" data-rebook="${esc(e.code)}">Book again</button>` : ''}
       </div>` : (b.studioId ? `<div class="booking-actions">
-        <button class="btn btn-ghost btn-sm" data-rebook="${esc(b.studioId)}">Book again</button>
+        <button class="btn btn-ghost btn-sm" data-rebook="${esc(e.code)}">Book again</button>
       </div>` : '')}
     </article>`;
 }
 
 function renderMyBookings() {
   renderAccountCard();
+  renderReminderBanners();
   renderFeedbackSection();
   if (currentUser && myFeedbackLoadedFor !== currentUser.id) {
     loadMyFeedback().then(() => renderFeedbackSection());
@@ -2643,7 +2760,7 @@ function renderMyBookings() {
   $('myBookings').querySelectorAll('[data-cancel]').forEach(btn =>
     btn.addEventListener('click', () => cancelBooking(btn.dataset.cancel, btn)));
   $('myBookings').querySelectorAll('[data-rebook]').forEach(btn =>
-    btn.addEventListener('click', () => startBooking(btn.dataset.rebook)));
+    btn.addEventListener('click', () => bookAgain(btn.dataset.rebook)));
   /* Star picker: tap fills 1..n, value kept on the box. */
   $('myBookings').querySelectorAll('[data-review-box]').forEach(box => {
     box.querySelectorAll('[data-review-star]').forEach(star =>
@@ -2684,6 +2801,7 @@ async function refreshMyBookings(entries) {
         totalDuration: row.total_duration_min || e.snapshot.totalDuration || null,
         customerNote: row.customer_note || e.snapshot.customerNote || null,
         partnerMessage: row.partner_message || e.snapshot.partnerMessage || null,
+        bookedForName: row.booked_for_name || e.snapshot.bookedForName || null,
         cancelNote: row.cancel_note || e.snapshot.cancelNote || null,
         price: row.price != null ? row.price : e.snapshot.price
       };
@@ -2745,6 +2863,283 @@ async function cancelBooking(code, btn) {
   refreshBadges();
 }
 
+
+/* ---------- Features batch 1: favourites, near me, offers,
+   share, holidays, reminders, book again ---------- */
+async function loadFavourites(force = false) {
+  if (!sb || !currentUser || demoMode) return;
+  if (!force && favouritesLoadedFor === currentUser.id) return;
+  const { data, error } = await sb.rpc('my_favourites');
+  if (error) return; /* migration not run yet */
+  favouriteIds = new Set((data || []).map(r => r.studio_id));
+  favouritesLoadedFor = currentUser.id;
+  renderStudios(true);
+  if (currentStudioId && $('view-studio').classList.contains('is-active'))
+    openStudio(currentStudioId);
+}
+async function toggleFavourite(studioId, reopenDetail = false) {
+  const s = findStudio(studioId);
+  if (!s || !s.dbId || demoMode) { toast('Favourites need the live app — please refresh.'); return; }
+  if (!currentUser) { toast('Login with Google to save favourites ❤️'); loginWithGoogle(); return; }
+  const was = favouriteIds.has(s.dbId);
+  if (was) favouriteIds.delete(s.dbId); else favouriteIds.add(s.dbId);
+  renderStudios(true);
+  if (reopenDetail) openStudio(studioId);
+  const { data, error } = await sb.rpc('toggle_favourite', { p_studio_id: s.dbId });
+  if (error) {
+    if (was) favouriteIds.add(s.dbId); else favouriteIds.delete(s.dbId);
+    renderStudios(true);
+    if (reopenDetail) openStudio(studioId);
+    toast(/function|schema cache|does not exist/i.test(String(error.message || ''))
+      ? 'Favourites are not live yet — please try again shortly.'
+      : 'Could not update favourite — please try again.');
+    return;
+  }
+  if (data === true) favouriteIds.add(s.dbId); else favouriteIds.delete(s.dbId);
+  toast(data ? '❤️ Added to favourites' : 'Removed from favourites');
+  renderStudios(true);
+  if (reopenDetail) openStudio(studioId);
+}
+async function loadHolidays() {
+  if (!sb || demoMode || holidaysLoaded) return;
+  const from = istToday();
+  const { data, error } = await sb.rpc('studio_holidays_range', {
+    p_from: from, p_to: addDaysStr(from, 60)
+  });
+  if (error) return; /* migration not run yet */
+  studioHolidays = {};
+  (data || []).forEach(r => {
+    const ds = String(r.holiday_date).slice(0, 10);
+    (studioHolidays[r.studio_id] = studioHolidays[r.studio_id] || {})[ds] =
+      r.reason || '';
+  });
+  holidaysLoaded = true;
+  renderStudios(true);
+  refreshAvailabilityUi();
+  if (sheetOpen && sheetStep === 3) renderSheet('next');
+}
+function haversineKm(lat1, lng1, lat2, lng2) {
+  const rad = (d) => d * Math.PI / 180;
+  const dLat = rad(lat2 - lat1), dLng = rad(lng2 - lng1);
+  const a = Math.sin(dLat / 2) ** 2 +
+    Math.cos(rad(lat1)) * Math.cos(rad(lat2)) * Math.sin(dLng / 2) ** 2;
+  return 6371 * 2 * Math.atan2(Math.sqrt(a), Math.sqrt(1 - a));
+}
+function distanceOf(s) {
+  if (userLocation && s.latitude != null && s.longitude != null)
+    return haversineKm(userLocation.lat, userLocation.lng,
+      Number(s.latitude), Number(s.longitude));
+  return Number(s.distanceKm) || 99;
+}
+function distanceLabel(s) {
+  if (!userLocation) return '';
+  if (s.latitude == null || s.longitude == null) return 'distance unknown';
+  const km = distanceOf(s);
+  return km < 1 ? `${Math.round(km * 1000)} m away` : `${km.toFixed(1)} km away`;
+}
+function useNearMe(btn) {
+  const status = $('nearMeStatus');
+  const show = (msg) => { if (status) { status.hidden = false; status.textContent = msg; } };
+  if (!navigator.geolocation) { show('Location is not available on this device.'); return; }
+  btn.disabled = true;
+  show('Finding your location…');
+  navigator.geolocation.getCurrentPosition((pos) => {
+    btn.disabled = false;
+    userLocation = { lat: pos.coords.latitude, lng: pos.coords.longitude };
+    filters.sort = 'distance';
+    $('sortSelect').value = 'distance';
+    show('📍 Showing nearest studios first. Distance shows on each card.');
+    renderStudios(true);
+  }, () => {
+    btn.disabled = false;
+    show('Location permission denied — no problem, browse by area instead.');
+  }, { timeout: 10000, maximumAge: 300000 });
+}
+function renderOffersStrip() {
+  const wrap = $('offersStrip');
+  if (!wrap) return;
+  const offers = getAllStudios().filter(s => s.offer && bookable(s)).slice(0, 8);
+  if (!offers.length) { wrap.innerHTML = ''; return; }
+  wrap.innerHTML = `<div class="offers-strip">
+    <h3>🎁 Offers near you</h3>
+    <div class="offers-row">${offers.map(s => `
+      <button class="offer-card" data-offer-open="${esc(s.id)}" type="button">
+        <strong>${esc(s.offer)}</strong>
+        <span>${esc(s.name)} · ${esc(s.area)}</span>
+      </button>`).join('')}</div>
+  </div>`;
+  wrap.querySelectorAll('[data-offer-open]').forEach(btn =>
+    btn.addEventListener('click', () => openStudio(btn.dataset.offerOpen)));
+}
+const mudizoUrl = () => window.location.origin + window.location.pathname;
+function shareWhatsApp(text) {
+  window.open('https://wa.me/?text=' + encodeURIComponent(text),
+    '_blank', 'noopener');
+}
+function shareMudizoWhatsApp() {
+  shareWhatsApp('💈 No more waiting for a haircut! Book your chair on Mudizo — choose a grooming studio near you and pick your time slot: ' + mudizoUrl());
+}
+function shareStudioWhatsApp(s) {
+  shareWhatsApp(`💈 ${s.name} (${s.area}) is on Mudizo — book your chair, no waiting: ${mudizoUrl()}?studio=${encodeURIComponent(s.id)}`);
+}
+function openStudioFromLink() {
+  try {
+    const id = new URLSearchParams(window.location.search).get('studio');
+    if (id && findStudio(id)) openStudio(id);
+  } catch (e) { /* ignore */ }
+}
+function bookAgain(code) {
+  const entry = mergedBookings().find(e => e.code === code);
+  const b = (entry && entry.snapshot) || {};
+  const s = findStudio(b.studioId) ||
+    STUDIOS.find(x => x.dbId && x.dbId === b.studioDbId);
+  if (!s) { toast('This studio is not available right now.'); return; }
+  let ids = [];
+  if (Array.isArray(b.serviceDbIds) && b.serviceDbIds.length) {
+    ids = b.serviceDbIds
+      .map(dbId => (s.services.find(x => x.dbId === dbId) || {}).id)
+      .filter(Boolean);
+  }
+  if (!ids.length && Array.isArray(b.serviceIds)) {
+    ids = b.serviceIds.filter(id => s.services.some(x => x.id === id));
+  }
+  if (!ids.length && b.serviceId && s.services.some(x => x.id === b.serviceId))
+    ids = [b.serviceId];
+  if (!ids.length && b.serviceNames) {
+    const names = String(b.serviceNames).split(' + ').map(x => x.trim().toLowerCase());
+    ids = s.services.filter(x => names.includes(x.name.toLowerCase()))
+      .map(x => x.id);
+  }
+  startBooking(s.id, ids[0] || null, { serviceIds: ids });
+  toast(ids.length
+    ? '🔁 Same services selected — pick your date and time.'
+    : 'Pick your services, date and time.');
+}
+/* Reminders: opt-in browser notifications + in-app banner.
+   No push server on the free plan, so notifications fire
+   while the app/PWA is open (checked every minute); the
+   banner always shows for bookings within 2 hours. */
+const REMINDER_KEY = 'hg-reminders';
+const reminderPrefs = () => {
+  const p = readLS(REMINDER_KEY, null);
+  return (p && typeof p === 'object')
+    ? { enabled: !!p.enabled, sent: p.sent || {} }
+    : { enabled: false, sent: {} };
+};
+const saveReminderPrefs = (p) => writeLS(REMINDER_KEY, p);
+const remindersEnabled = () => reminderPrefs().enabled;
+function reminderStatusText() {
+  if (!('Notification' in window))
+    return 'Notifications are not supported on this browser — the in-app reminder banner below will still show.';
+  if (Notification.permission === 'denied')
+    return 'Notifications are blocked in browser settings — allow them for Mudizo to get reminders. The in-app banner still shows.';
+  return remindersEnabled()
+    ? 'Reminders are ON for your upcoming bookings.'
+    : 'Turn on to get a reminder before your haircut.';
+}
+async function toggleReminders() {
+  const prefs = reminderPrefs();
+  if (prefs.enabled) {
+    prefs.enabled = false;
+    saveReminderPrefs(prefs);
+    toast('Reminders turned off');
+    renderMyBookings();
+    return;
+  }
+  if ('Notification' in window && Notification.permission === 'default') {
+    try { await Notification.requestPermission(); } catch (e) { /* ignore */ }
+  }
+  prefs.enabled = true;
+  saveReminderPrefs(prefs);
+  toast('⏰ Reminders on — we will remind you before your slot.');
+  renderMyBookings();
+  checkReminders();
+}
+function upcomingSoonBookings(withinMins = 120) {
+  const today = istToday();
+  const nowMins = istNowSeconds() / 60;
+  return mergedBookings().map(e => e.snapshot || {}).filter(b => {
+    if (safeStatus(b.status) !== 'confirmed' || !b.date || !b.time) return false;
+    const days = (Date.parse(b.date + 'T00:00:00Z') -
+      Date.parse(today + 'T00:00:00Z')) / 86400000;
+    const mins = days * 1440 + toMins(b.time) - nowMins;
+    return mins > 0 && mins <= withinMins;
+  }).map(b => {
+    const days = (Date.parse(b.date + 'T00:00:00Z') -
+      Date.parse(today + 'T00:00:00Z')) / 86400000;
+    return { ...b, minsLeft: Math.round(days * 1440 + toMins(b.time) - nowMins) };
+  }).sort((a, b) => a.minsLeft - b.minsLeft);
+}
+function renderReminderBanners() {
+  const soon = upcomingSoonBookings(120);
+  const html = soon.length ? `<div class="reminder-banner">
+      ⏰ <strong>Your haircut is soon:</strong>
+      ${soon.map(b => `${esc(b.studioName || 'Studio')} at ${fmtTime(b.time)} (in ${b.minsLeft} mins)`).join(' · ')}
+      <button class="btn btn-gold btn-sm" data-reminder-bookings type="button">My bookings</button>
+    </div>` : '';
+  ['reminderBanner', 'reminderBannerBookings'].forEach(id => {
+    const el = $(id);
+    if (!el) return;
+    el.innerHTML = html;
+    el.querySelectorAll('[data-reminder-bookings]').forEach(btn =>
+      btn.addEventListener('click', () => showView('bookings')));
+  });
+}
+function checkReminders() {
+  renderReminderBanners();
+  const prefs = reminderPrefs();
+  if (!prefs.enabled || !('Notification' in window) ||
+      Notification.permission !== 'granted') return;
+  let changed = false;
+  upcomingSoonBookings(70).forEach(b => {
+    [60, 15].forEach(mark => {
+      const key = `${b.id}-${mark}`;
+      if (b.minsLeft <= mark + 5 && b.minsLeft > mark - 10 &&
+          !prefs.sent[key]) {
+        prefs.sent[key] = Date.now();
+        changed = true;
+        const title = '⏰ Mudizo reminder';
+        const body = `${b.studioName || 'Your studio'} at ${fmtTime(b.time)} — about ${b.minsLeft} mins to your chair. Pay at shop ${inr(b.price || 0)}.`;
+        try {
+          if (navigator.serviceWorker && navigator.serviceWorker.ready) {
+            navigator.serviceWorker.ready.then(reg =>
+              reg.showNotification(title, { body, icon: 'icons/icon-192.png' }))
+              .catch(() => new Notification(title, { body }));
+          } else {
+            new Notification(title, { body });
+          }
+        } catch (e) { /* banner still shows */ }
+      }
+    });
+  });
+  if (changed) saveReminderPrefs(prefs);
+}
+let reminderTimer = null;
+function startReminderChecks() {
+  if (reminderTimer) return;
+  checkReminders();
+  reminderTimer = setInterval(checkReminders, 60000);
+}
+function bindHomeActions() {
+  const near = $('nearMeBtn');
+  if (near) near.addEventListener('click', () => useNearMe(near));
+  const fav = $('favFilterBtn');
+  if (fav) fav.addEventListener('click', () => {
+    if (!currentUser) { toast('Login with Google to see your favourites ❤️'); loginWithGoogle(); return; }
+    filters.favouritesOnly = !filters.favouritesOnly;
+    fav.classList.toggle('is-active', filters.favouritesOnly);
+    fav.setAttribute('aria-pressed', String(filters.favouritesOnly));
+    if (filters.favouritesOnly && !favouriteIds.size)
+      toast('No favourites yet — tap 🤍 on a studio to save it.');
+    renderStudios(true);
+  });
+  ['shareMudizoBtn', 'shareMudizoBtnFooter'].forEach(id => {
+    const btn = $(id);
+    if (btn) btn.addEventListener('click', shareMudizoWhatsApp);
+  });
+}
+
+
 /* ---------- Wiring ---------- */
 function bindNav(root = document) {
   root.querySelectorAll('[data-nav]').forEach(el => {
@@ -2796,7 +3191,7 @@ async function initAuth() {
     const { data } = await sb.auth.getSession();
     currentUser = data && data.session ? data.session.user : null;
   } catch (e) { currentUser = null; }
-  if (currentUser) await loadProfile();
+  if (currentUser) { await loadProfile(); loadFavourites(); loadAccountBookings().then(renderReminderBanners); }
   authReady = true;
   renderAuthChrome();
   refreshBadges();
@@ -2809,7 +3204,8 @@ async function initAuth() {
     if (changed) {
       accountBookings = [];
       accountBookingsLoadedFor = null;
-      if (currentUser) await loadProfile(); else currentProfile = null;
+      if (currentUser) { await loadProfile(); loadFavourites(); loadAccountBookings().then(renderReminderBanners); }
+      else { currentProfile = null; favouriteIds = new Set(); favouritesLoadedFor = null; renderStudios(true); }
     }
     authReady = true;
     renderAuthChrome();
@@ -2875,6 +3271,8 @@ function init() {
   bindNav();
   bindFeedbackButtons();
   bindAssistant();
+  bindHomeActions();
+  startReminderChecks();
   watchHeaderShadow();
   if (sb) {
     showStudioSkeletons();   /* shimmer placeholders, replaced by live studios */
