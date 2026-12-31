@@ -1,7 +1,9 @@
 'use strict';
 /* =========================================================
    HARI GROOMING STUDIO — CUSTOMER site (live Supabase backend)
-   Customers only: discover studios + book slots (guest, name+mobile).
+   Customers only: discover studios (guest) + book slots after a
+   small Google-login verification; the mobile number is saved
+   once on the account and locked to it (change once / 30 days).
    Studios/services/barbers/reviews load from Supabase; booking uses
    the create_booking RPC so double-booking is impossible. If the
    backend cannot be reached, embedded demo data is shown instead
@@ -265,10 +267,13 @@ const studioSlotTimes = (studio) => SLOT_TIMES.filter(t => {
 });
 
 /* ---------- Store ----------
-   Live data comes from Supabase (../shared/config.js). Only two
-   things stay on this device: the customer's name+mobile (prefill)
-   and their booking codes (to show My Bookings). */
+   Live data comes from Supabase (../shared/config.js). Browsing
+   is guest-friendly; booking needs Google login. The account
+   profile (name + locked mobile) lives in the database. This
+   device only keeps legacy guest booking codes (code+mobile
+   lookup for bookings made before verification existed). */
 const LS = { customer: 'hgp_customer', myBookings: 'hgp_my_bookings' };
+const SS_PENDING = 'hgp_pending_booking';
 const readLS = (k, fb) => { try { const v = localStorage.getItem(k); return v ? JSON.parse(v) : fb; } catch (e) { return fb; } };
 const writeLS = (k, v) => { try { localStorage.setItem(k, JSON.stringify(v)); } catch (e) { /* storage unavailable */ } };
 
@@ -279,13 +284,175 @@ let STUDIOS = DEMO_STUDIOS;   // replaced by DB rows on load
 let demoMode = true;          // until Supabase data arrives
 const getAllStudios = () => STUDIOS;
 const findStudio = (id) => STUDIOS.find(s => s.id === id);
-/* Only name + mobile are ever asked from a customer — and remembered,
-   so the next booking is a single tap. */
+/* Legacy prefill only (name/mobile typed before verification
+   existed) — used to prefill the one-time mobile form, never
+   as proof of anything. */
 const getCustomer = () => { const c = readLS(LS.customer, null); return (c && c.name && c.phone) ? c : null; };
 const saveCustomer = (c) => writeLS(LS.customer, c);
-/* My booking codes on this device: [{code, mobile, snapshot}] */
+/* Legacy booking codes on this device: [{code, mobile, snapshot}] */
 const getMyBookings = () => { const l = readLS(LS.myBookings, []); return Array.isArray(l) ? l.filter(e => e && e.code) : []; };
 const saveMyBookings = (list) => writeLS(LS.myBookings, list);
+
+/* ---------- Customer verification (Google login) ----------
+   currentUser = Supabase Auth user, currentProfile = profiles
+   row (role may be customer/partner/admin — booking works for
+   every role; the role itself is never touched here). */
+let currentUser = null;
+let currentProfile = null;
+let authReady = false;        // first session check finished
+let profileLoading = false;
+let verificationReady = true; // false until customer-verification.sql runs
+let accountBookings = [];     // bookings loaded from the account
+let accountBookingsLoadedFor = null;
+
+const googleName = () => {
+  const m = (currentUser && currentUser.user_metadata) || {};
+  return m.full_name || m.name || (currentProfile && currentProfile.name) ||
+    (currentUser && currentUser.email ? currentUser.email.split('@')[0] : '');
+};
+const profileName = () => (currentProfile && currentProfile.name) || googleName();
+const profileMobile = () => (currentProfile && currentProfile.mobile) || '';
+const mobileChangeDate = () => {
+  const at = currentProfile && currentProfile.mobile_changed_at;
+  if (!at) return null;
+  const d = new Date(at);
+  return Number.isNaN(d.getTime()) ? null : new Date(d.getTime() + 30 * 24 * 60 * 60 * 1000);
+};
+const canChangeMobile = () => {
+  if (!profileMobile()) return true;
+  const next = mobileChangeDate();
+  return !next || next <= new Date();
+};
+const blockedUntil = () => {
+  const at = currentProfile && currentProfile.booking_blocked_until;
+  if (!at) return null;
+  const d = new Date(at);
+  return (!Number.isNaN(d.getTime()) && d > new Date()) ? d : null;
+};
+const emailVerified = () => !!(currentUser &&
+  (currentUser.email_confirmed_at ||
+   (currentUser.user_metadata && currentUser.user_metadata.email_verified)));
+
+async function loadProfile() {
+  if (!sb || !currentUser) { currentProfile = null; return; }
+  profileLoading = true;
+  try {
+    const { data, error } = await sb.from('profiles')
+      .select('id, role, name, mobile, mobile_changed_at, booking_blocked_until')
+      .eq('id', currentUser.id).maybeSingle();
+    if (error) {
+      /* mobile_changed_at missing = migration not run yet.
+         Keep a basic profile for display, but booking stays
+         blocked with a friendly update message. */
+      verificationReady = false;
+      const basic = await sb.from('profiles')
+        .select('id, role, name, mobile')
+        .eq('id', currentUser.id).maybeSingle();
+      currentProfile = basic.data || null;
+    } else {
+      verificationReady = true;
+      currentProfile = data || null;
+    }
+  } catch (e) {
+    currentProfile = null;
+  } finally {
+    profileLoading = false;
+  }
+}
+
+function renderAuthChrome() {
+  const loginBtn = $('authLoginBtn');
+  const profileBtn = $('authProfileBtn');
+  const mobileBtn = $('mobileAuthBtn');
+  if (!loginBtn || !profileBtn) return;
+  if (currentUser) {
+    loginBtn.hidden = true;
+    profileBtn.hidden = false;
+    const name = profileName() || 'Account';
+    $('authProfileName').textContent = name.split(' ')[0];
+    $('authAvatar').textContent = (name.trim()[0] || '✓').toUpperCase();
+    if (mobileBtn) mobileBtn.textContent = 'My account · ' + name.split(' ')[0];
+  } else {
+    loginBtn.hidden = false;
+    profileBtn.hidden = true;
+    if (mobileBtn) mobileBtn.textContent = 'Login with Google';
+  }
+}
+
+async function loginWithGoogle() {
+  if (!sb) { toast('Login service could not load — please refresh the page.'); return; }
+  /* Remember the half-finished booking so the Google redirect
+     does not lose the chosen studio/service/date/slot. */
+  if (sheetOpen && booking.studioId) {
+    try {
+      sessionStorage.setItem(SS_PENDING, JSON.stringify({
+        studioId: booking.studioId, serviceId: booking.serviceId,
+        barberId: booking.barberId, date: booking.date,
+        time: booking.time, ts: Date.now()
+      }));
+    } catch (e) { /* private mode — booking restarts after login */ }
+  }
+  toast('Opening Google sign-in…');
+  const { error } = await sb.auth.signInWithOAuth({
+    provider: 'google',
+    options: { redirectTo: window.location.origin + window.location.pathname }
+  });
+  if (error) toast('Could not open Google login. Please try again.');
+}
+
+async function logoutCustomer() {
+  if (sb) { try { await sb.auth.signOut(); } catch (e) { /* already gone */ } }
+  currentUser = null;
+  currentProfile = null;
+  accountBookings = [];
+  accountBookingsLoadedFor = null;
+  renderAuthChrome();
+  refreshBadges();
+  if ($('view-bookings').classList.contains('is-active')) renderMyBookings();
+  if (sheetOpen) renderSheet('next');
+  toast('Logged out');
+}
+
+/* Save (first time) or change (30-day rule) the account mobile
+   through the RPC — the database enforces uniqueness + limit. */
+async function saveProfileMobile(mobile, name) {
+  const { data, error } = await sb.rpc('set_customer_mobile', {
+    p_mobile: mobile, p_name: name || null
+  });
+  if (error) throw error;
+  const row = Array.isArray(data) ? data[0] : data;
+  if (row) currentProfile = row;
+  verificationReady = true;
+  renderAuthChrome();
+  return row;
+}
+
+function friendlyVerifyError(error) {
+  const msg = String((error && error.message) || '');
+  if (msg.includes('mobile_already_used'))
+    return 'This mobile number is already linked to another account. Use that account, or a different number.';
+  if (msg.includes('mobile_change_too_soon'))
+    return 'Mobile number can be changed only once in 30 days.';
+  if (msg.includes('invalid_mobile'))
+    return 'Enter a valid 10-digit mobile number';
+  if (msg.includes('invalid_name'))
+    return 'Please enter your name';
+  if (msg.includes('login_required'))
+    return 'Please login with Google first.';
+  if (msg.includes('email_not_verified'))
+    return 'Your email is not verified yet — please verify it, then try again.';
+  if (msg.includes('booking_blocked'))
+    return 'Booking is blocked for this account due to repeated no-shows.';
+  if (msg.includes('daily_booking_limit'))
+    return 'Daily booking limit reached (3 per day). Please try tomorrow.';
+  if (msg.includes('too_many_bookings'))
+    return 'You already have 2 upcoming bookings. Finish or cancel one first.';
+  if (msg.includes('mobile_required') || msg.includes('mobile_mismatch'))
+    return 'Your saved mobile number is needed to book.';
+  if (/function|schema cache|does not exist|not found/i.test(msg))
+    return 'Verification update is not live yet — please try again shortly.';
+  return 'Something went wrong — please try again.';
+}
 
 const hourOf = (t, fb) => { const h = parseInt(String(t || '').split(':')[0], 10); return Number.isFinite(h) ? h : fb; };
 function mapStudio(row, services, barbers, reviews) {
@@ -330,10 +497,12 @@ async function loadStudios() {
   note.textContent = 'Loading live studios…';
   try {
     const [studios, services, barbers, reviews] = await Promise.all([
-      sb.from('studios').select('*').eq('status', 'approved'),
-      sb.from('services').select('*').eq('is_active', true),
-      sb.from('barbers').select('*').eq('is_active', true),
-      sb.from('reviews').select('*')
+      sb.from('studios')
+        .select('id, slug, name, area, city, address, pincode, phone, whatsapp, maps_url, latitude, longitude, image_url, gallery_urls, about, tags, rating, review_count, distance_km, offer_text, open_time, close_time, hours_label, weekly_off, is_open, status, starting_price')
+        .eq('status', 'approved'),
+      sb.from('services').select('id, studio_id, slug, name, description, price, duration_min, is_active').eq('is_active', true),
+      sb.from('barbers').select('id, studio_id, slug, name, role, experience_label, rating, image_url, is_active').eq('is_active', true),
+      sb.from('reviews').select('id, studio_id, customer_name, rating, review_text, created_at')
     ]);
     const err = studios.error || services.error || barbers.error || reviews.error;
     if (err) throw err;
@@ -415,7 +584,7 @@ function addressLine(s) {
 }
 const galleryOf = (s) => (Array.isArray(s.gallery) ? s.gallery : [])
   .map(u => safeImg(u, null)).filter(Boolean).slice(0, 8);
-const safeStatus = (st) => ['confirmed', 'cancelled', 'pending', 'completed'].includes(st) ? st : 'confirmed';
+const safeStatus = (st) => ['confirmed', 'cancelled', 'pending', 'completed', 'no_show'].includes(st) ? st : 'confirmed';
 function cancelReasonLabel(reason) {
   const known = {
     studio_closed: 'Studio closed', barber_unavailable: 'Barber unavailable',
@@ -497,7 +666,13 @@ function showView(name) {
   refreshBadges();
 }
 function refreshBadges() {
-  const active = getMyBookings().filter(b => (b.snapshot || {}).status === 'confirmed').length;
+  const codes = new Set();
+  let active = 0;
+  [...accountBookings, ...getMyBookings()].forEach(b => {
+    if (codes.has(b.code)) return;
+    codes.add(b.code);
+    if ((b.snapshot || {}).status === 'confirmed') active++;
+  });
   $('bookingCount').hidden = active === 0;
   $('bookingCount').textContent = active;
 }
@@ -717,7 +892,7 @@ function cancelAdvance() {
 let editingCustomer = false;
 let lastBooking = null;
 let returnFocus = null;
-const STEP_LABELS = { 1: 'Choose a service', 2: 'Choose your barber', 3: 'Pick date & time', 4: 'Your details', 5: 'Done' };
+const STEP_LABELS = { 1: 'Choose a service', 2: 'Choose your barber', 3: 'Pick date & time', 4: 'Verify & confirm', 5: 'Done' };
 
 function nextDays(n) {
   const days = [];
@@ -886,8 +1061,10 @@ function renderSheet(direction = 'next') {
   $('sheetTotal').innerHTML = svcSel
     ? `${esc(svcSel.name)}<strong>${inr(svcSel.price)}</strong>` : '';
   const next = $('sheetNext');
-  next.textContent = sheetStep === 4 ? 'Confirm booking ✓' : 'Next →';
-  next.disabled = sheetStep === 3 && (!booking.time || isClosedDay(s, booking.date));
+  next.textContent = sheetStep === 4
+    ? (!currentUser ? 'Login to confirm' : 'Confirm booking ✓') : 'Next →';
+  next.disabled = (sheetStep === 3 && (!booking.time || isClosedDay(s, booking.date))) ||
+    (sheetStep === 4 && (!!blockedUntil() || (currentUser && !emailVerified())));
 }
 
 function stepHtml(s) {
@@ -924,16 +1101,54 @@ function stepHtml(s) {
   }
   if (sheetStep === 4) {
     const svcSel = selectedService();
-    const customer = getCustomer();
-    const details = (customer && !editingCustomer) ? `
-      <div class="saved-customer">
-        <div><strong>${esc(customer.name)}</strong><p>+91 ${esc(customer.phone)}</p></div>
-        <button class="btn btn-ghost btn-sm" id="editCustomer" type="button">Change</button>
-      </div>` : `
-      <div class="sheet-form">
-        <label>Your name *<input id="custName" type="text" maxlength="60" placeholder="e.g. Arjun Kumar" autocomplete="name" value="${esc(customer ? customer.name : '')}"><small class="err" id="errName"></small></label>
-        <label>Mobile number *<input id="custPhone" type="tel" inputmode="numeric" maxlength="10" placeholder="10-digit mobile" autocomplete="tel" value="${esc(customer ? customer.phone : '')}"><small class="err" id="errPhone"></small></label>
+    const legacy = getCustomer();
+    const blocked = blockedUntil();
+    let details;
+    if (!sb || demoMode) {
+      details = `<div class="verify-card warn">
+        <strong>Booking verification unavailable</strong>
+        <p>Live booking could not be reached right now. Please check your internet and try again shortly — guest booking is closed to stop fake bookings.</p>
       </div>`;
+    } else if (!authReady || profileLoading) {
+      details = `<div class="verify-card"><strong>Checking login…</strong><p>One moment.</p></div>`;
+    } else if (!currentUser) {
+      details = `<div class="verify-card">
+        <strong>Small verification to book</strong>
+        <p>Login with Google so fake bookings with random numbers cannot be made. Your mobile number will be linked to your account.</p>
+        <button class="btn btn-google btn-block" id="sheetGoogleLogin" type="button"><span class="google-g" aria-hidden="true">G</span> Continue with Google</button>
+        <p class="fine">Your slot selection will be remembered after login.</p>
+      </div>`;
+    } else if (blocked) {
+      details = `<div class="verify-card warn">
+        <strong>Booking blocked</strong>
+        <p>Repeated no-shows: booking is blocked until ${esc(blocked.toLocaleDateString('en-IN', { day: 'numeric', month: 'short', year: 'numeric' }))}. Please contact the studio if this is a mistake.</p>
+      </div>`;
+    } else if (!emailVerified()) {
+      details = `<div class="verify-card warn">
+        <strong>Email not verified</strong>
+        <p>Please verify your email (${esc(currentUser.email || '')}) first, then login again to book.</p>
+      </div>`;
+    } else if (!verificationReady) {
+      details = `<div class="verify-card warn">
+        <strong>Verification update pending</strong>
+        <p>Booking verification is being switched on. Please try again shortly.</p>
+      </div>`;
+    } else if (!profileMobile()) {
+      details = `<div class="verify-card">
+        <strong>✓ ${esc(profileName())}</strong>
+        <p>${esc(currentUser.email || '')} · Google verified</p>
+      </div>
+      <div class="sheet-form">
+        <label>Your name *<input id="custName" type="text" maxlength="60" placeholder="e.g. Arjun Kumar" autocomplete="name" value="${esc(profileName() || (legacy ? legacy.name : ''))}"><small class="err" id="errName"></small></label>
+        <label>Mobile number *<input id="custPhone" type="tel" inputmode="numeric" maxlength="10" placeholder="10-digit mobile" autocomplete="tel" value="${esc(legacy ? legacy.phone : '')}"><small class="err" id="errPhone"></small></label>
+        <p class="fine">This number will be linked to your account. It can be changed only once in 30 days — please check it carefully.</p>
+      </div>`;
+    } else {
+      details = `<div class="saved-customer verified">
+        <div><strong>✓ ${esc(profileName())}</strong>
+        <p>${esc(currentUser.email || '')}<br>+91 ${esc(profileMobile())} · linked to your account</p></div>
+      </div>`;
+    }
     return `
       ${details}
       <div class="summary">
@@ -943,7 +1158,7 @@ function stepHtml(s) {
         <div><span>When</span><strong>${fmtDate(booking.date)} · ${fmtTime(booking.time)}</strong></div>
         <div class="total"><span>Pay at studio</span><strong>${inr(svcSel.price)}</strong></div>
       </div>
-      <p class="fine" style="text-align:center">No advance payment — pay at the studio.</p>`;
+      <p class="fine" style="text-align:center">No advance payment — pay at the studio. Max 2 upcoming bookings per account.</p>`;
   }
   /* Step 5 — Done, still inside the same sheet */
   const b = lastBooking;
@@ -1049,8 +1264,8 @@ function wireStep(s) {
       }));
   }
   if (sheetStep === 4) {
-    const edit = $('editCustomer');
-    if (edit) edit.addEventListener('click', () => { editingCustomer = true; renderSheet('next'); });
+    const g = $('sheetGoogleLogin');
+    if (g) g.addEventListener('click', loginWithGoogle);
   }
   if (sheetStep === 5) {
     $('doneClose').addEventListener('click', closeSheet);
@@ -1070,32 +1285,53 @@ function sheetNextAction() {
 }
 
 async function confirmBooking() {
-  const customer = getCustomer();
-  let name, phone;
-  if (customer && !editingCustomer) {
-    name = customer.name;
-    phone = customer.phone;
-  } else {
-    name = $('custName').value.trim();
-    phone = $('custPhone').value.trim();
-    let ok = true;
-    $('errName').textContent = name.length >= 2 ? '' : 'Please enter your name';
-    if (name.length < 2) ok = false;
-    $('errPhone').textContent = /^[6-9]\d{9}$/.test(phone) ? '' : 'Enter a valid 10-digit mobile number';
-    if (!/^[6-9]\d{9}$/.test(phone)) ok = false;
-    if (!ok) return;
-  }
-
   const s = findStudio(booking.studioId);
+  if (!s) return;
   if (isClosedDay(s, booking.date)) { toast(closedDayMessage(s)); booking.time = null; goStep(3, 'prev'); return; }
-  const svcSel = selectedService();
-  const barber = booking.barberId === 'any' ? null
-    : s.barbers.find(b => b.id === booking.barberId);
+  if (!sb || demoMode || !s.dbId) {
+    toast('Live booking unavailable right now — please try again shortly.');
+    return;
+  }
+  if (!currentUser) { loginWithGoogle(); return; }
+  if (blockedUntil()) { toast(friendlyVerifyError({ message: 'booking_blocked' })); return; }
+  if (!emailVerified()) { toast(friendlyVerifyError({ message: 'email_not_verified' })); return; }
+  if (!verificationReady) { toast('Verification update is not live yet — please try again shortly.'); return; }
 
-  if (!demoMode && sb && s.dbId && svcSel.dbId) {
-    const next = $('sheetNext');
-    next.disabled = true;
-    next.textContent = 'Booking…';
+  const next = $('sheetNext');
+  next.disabled = true;
+  next.textContent = 'Booking…';
+  try {
+    /* First booking: save + link the mobile to this account. */
+    if (!profileMobile()) {
+      const nameEl = $('custName');
+      const phoneEl = $('custPhone');
+      const name = nameEl ? nameEl.value.trim() : profileName();
+      const phone = phoneEl ? phoneEl.value.trim() : '';
+      let ok = true;
+      if ($('errName')) $('errName').textContent = name.length >= 2 ? '' : 'Please enter your name';
+      if (name.length < 2) ok = false;
+      if ($('errPhone')) $('errPhone').textContent = /^[6-9]\d{9}$/.test(phone) ? '' : 'Enter a valid 10-digit mobile number';
+      if (!/^[6-9]\d{9}$/.test(phone)) ok = false;
+      if (!ok) return;
+      try {
+        await saveProfileMobile(phone, name);
+      } catch (e) {
+        const message = friendlyVerifyError(e);
+        if ($('errPhone') && /mobile|number/i.test(message)) $('errPhone').textContent = message;
+        toast(message);
+        return;
+      }
+      renderSheet('next');   /* now shows the verified card */
+      const freshNext = $('sheetNext');
+      freshNext.disabled = true;
+      freshNext.textContent = 'Booking…';
+    }
+
+    const name = profileName();
+    const phone = profileMobile();
+    const svcSel = selectedService();
+    const barber = booking.barberId === 'any' ? null
+      : s.barbers.find(b => b.id === booking.barberId);
     const { data, error } = await sb.rpc('create_booking', {
       p_studio_id: s.dbId,
       p_service_id: svcSel.dbId,
@@ -1105,8 +1341,6 @@ async function confirmBooking() {
       p_name: name,
       p_mobile: phone
     });
-    next.disabled = false;
-    next.textContent = 'Confirm booking ✓';
     if (error) {
       const msg = String(error.message || '');
       if (msg.includes('slot_full')) {
@@ -1125,6 +1359,10 @@ async function confirmBooking() {
       } else if (msg.includes('studio_not_bookable')) {
         toast('This studio is not taking bookings right now.');
         closeSheet();
+      } else if (/login_required|mobile_|email_not_verified|booking_blocked|too_many|daily_booking/.test(msg)) {
+        toast(friendlyVerifyError(error));
+        await loadProfile();
+        renderSheet('next');
       } else {
         toast('Booking failed — please try again.');
       }
@@ -1145,41 +1383,140 @@ async function confirmBooking() {
     mine.unshift({ code: record.id, mobile: phone, snapshot: record });
     saveMyBookings(mine);
     saveCustomer({ name, phone });
-    /* The slot is now taken for everyone — refresh the cache. */
+    accountBookingsLoadedFor = null;   /* reload account list next view */
     delete bookedCache[bookedKey(s, booking.date)];
     lastBooking = record;
     refreshBadges();
     goStep(5, 'next');
-    return;
+  } finally {
+    const btn = $('sheetNext');
+    if (btn && sheetStep === 4) {
+      btn.disabled = !!blockedUntil() || (currentUser && !emailVerified());
+      btn.textContent = currentUser ? 'Confirm booking ✓' : 'Login to confirm';
+    }
   }
-
-  /* Demo mode fallback (backend unreachable): local booking only. */
-  if (slotTaken(s.id, booking.date, booking.time, booking.barberId)) {
-    toast('Sorry, that slot was just taken. Pick another time.');
-    booking.time = null;
-    goStep(3, 'prev');
-    return;
-  }
-  const record = {
-    id: 'HGS-' + Date.now().toString(36).toUpperCase().slice(-5) + Math.random().toString(36).slice(2, 5).toUpperCase(),
-    studioId: s.id, studioName: s.name, area: s.area,
-    serviceId: svcSel.id, serviceName: svcSel.name, price: svcSel.price,
-    barberId: booking.barberId, barberName: selectedBarberName(),
-    date: booking.date, time: booking.time,
-    customerName: name, customerPhone: phone, status: 'confirmed'
-  };
-  const mine = getMyBookings();
-  mine.unshift({ code: record.id, mobile: phone, snapshot: record, demo: true });
-  saveMyBookings(mine);
-  saveCustomer({ name, phone });
-  lastBooking = record;
-  refreshBadges();
-  goStep(5, 'next');
 }
 
-/* ---------- My bookings ---------- */
+/* ---------- My bookings (account + legacy device list) ---------- */
+function renderAccountCard() {
+  const wrap = $('accountCard');
+  if (!wrap) return;
+  const sub = $('bookingsSub');
+  if (!currentUser) {
+    if (sub) sub.textContent = 'Login with Google to see your bookings on any device.';
+    wrap.innerHTML = `<div class="account-card">
+      <div><strong>Login to book &amp; see bookings</strong>
+      <p>Small Google verification stops fake bookings with random numbers.</p></div>
+      <button class="btn btn-google" id="accountGoogleLogin" type="button"><span class="google-g" aria-hidden="true">G</span> Continue with Google</button>
+    </div>`;
+    const btn = $('accountGoogleLogin');
+    if (btn) btn.addEventListener('click', loginWithGoogle);
+    return;
+  }
+  if (sub) sub.textContent = 'Your appointments, saved to your account.';
+  const blocked = blockedUntil();
+  const nextChange = mobileChangeDate();
+  const canChange = canChangeMobile();
+  wrap.innerHTML = `<div class="account-card">
+    <div class="account-head">
+      <span class="auth-avatar large" aria-hidden="true">${esc((profileName().trim()[0] || '✓').toUpperCase())}</span>
+      <div><strong>✓ ${esc(profileName())}</strong>
+      <p>${esc(currentUser.email || '')}${emailVerified() ? ' · verified' : ' · email not verified'}</p>
+      <p>${profileMobile() ? '+91 ' + esc(profileMobile()) + ' · linked mobile' : 'Mobile number not saved yet — it will be asked at booking.'}</p></div>
+      <button class="btn btn-ghost btn-sm" id="accountLogout" type="button">Logout</button>
+    </div>
+    ${blocked ? `<p class="account-warn">⛔ Booking blocked until ${esc(blocked.toLocaleDateString('en-IN', { day: 'numeric', month: 'short', year: 'numeric' }))} due to repeated no-shows.</p>` : ''}
+    ${profileMobile() ? `<div class="mobile-change">
+      <label>Change mobile number
+        <input id="newMobile" type="tel" inputmode="numeric" maxlength="10" placeholder="New 10-digit mobile" ${canChange ? '' : 'disabled'}>
+      </label>
+      <button class="btn btn-ghost btn-sm" id="changeMobileBtn" type="button" ${canChange ? '' : 'disabled'}>Change</button>
+      <p class="fine">${canChange
+        ? 'Mobile can be changed once in 30 days.'
+        : 'Next change allowed on ' + esc(nextChange ? nextChange.toLocaleDateString('en-IN', { day: 'numeric', month: 'short', year: 'numeric' }) : '') + '.'}</p>
+      <small class="err" id="changeMobileErr"></small>
+    </div>` : ''}
+  </div>`;
+  const out = $('accountLogout');
+  if (out) out.addEventListener('click', logoutCustomer);
+  const changeBtn = $('changeMobileBtn');
+  if (changeBtn) changeBtn.addEventListener('click', async () => {
+    const input = $('newMobile');
+    const mobile = input.value.trim();
+    const err = $('changeMobileErr');
+    if (!/^[6-9]\d{9}$/.test(mobile)) { err.textContent = 'Enter a valid 10-digit mobile number'; return; }
+    if (mobile === profileMobile()) { err.textContent = 'This is already your saved number.'; return; }
+    if (!window.confirm('Change your linked mobile to +91 ' + mobile + '? Next change only after 30 days.')) return;
+    changeBtn.disabled = true;
+    changeBtn.textContent = 'Changing…';
+    try {
+      await saveProfileMobile(mobile, profileName());
+      toast('Mobile number updated');
+      renderMyBookings();
+    } catch (e) {
+      err.textContent = friendlyVerifyError(e);
+      changeBtn.disabled = false;
+      changeBtn.textContent = 'Change';
+    }
+  });
+}
+
+async function loadAccountBookings() {
+  if (!sb || !currentUser || demoMode) { accountBookings = []; return; }
+  if (accountBookingsLoadedFor === currentUser.id) return;
+  const { data, error } = await sb.from('bookings')
+    .select('*, studios(name, area, slug), services(name, slug), barbers(name, slug)')
+    .eq('customer_id', currentUser.id)
+    .order('booking_date', { ascending: false })
+    .order('slot_time', { ascending: false })
+    .limit(50);
+  if (error) return;   /* keep legacy list; never crash the view */
+  accountBookings = (data || []).map(row => ({
+    code: row.booking_code,
+    mobile: row.customer_mobile,
+    account: true,
+    dbId: row.id,
+    snapshot: {
+      id: row.booking_code,
+      studioId: row.studios ? (row.studios.slug || row.studio_id) : row.studio_id,
+      studioName: row.studios ? row.studios.name : 'Studio',
+      area: row.studios ? row.studios.area : '',
+      serviceName: row.services ? row.services.name : 'Service',
+      barberName: row.barbers ? row.barbers.name : 'Any barber',
+      date: row.booking_date,
+      time: String(row.slot_time).slice(0, 5),
+      price: row.price,
+      customerName: row.customer_name,
+      customerPhone: row.customer_mobile,
+      status: row.status,
+      cancelReason: row.cancel_reason || null,
+      cancelledBy: row.cancelled_by || null
+    }
+  }));
+  accountBookingsLoadedFor = currentUser.id;
+  refreshBadges();
+}
+
+function mergedBookings() {
+  const seen = new Set();
+  const out = [];
+  [...accountBookings, ...getMyBookings()].forEach(e => {
+    if (seen.has(e.code)) return;
+    seen.add(e.code);
+    out.push(e);
+  });
+  return out.sort((a, b) =>
+    String((b.snapshot || {}).date || '').localeCompare(String((a.snapshot || {}).date || '')));
+}
+
 function renderMyBookings() {
-  const entries = getMyBookings();
+  renderAccountCard();
+  if (currentUser && accountBookingsLoadedFor !== currentUser.id) {
+    loadAccountBookings().then(() => {
+      if ($('view-bookings').classList.contains('is-active')) renderMyBookings();
+    });
+  }
+  const entries = mergedBookings();
   if (!entries.length) {
     $('myBookings').innerHTML = `
       <div class="empty"><div class="empty-ico">✂</div>
@@ -1194,19 +1531,22 @@ function renderMyBookings() {
     const status = safeStatus(b.status);
     const byStudio = status === 'cancelled' && b.cancelledBy === 'partner';
     const reason = status === 'cancelled' ? cancelReasonLabel(b.cancelReason) : '';
+    const statusLabel = byStudio ? 'Cancelled by studio'
+      : status === 'no_show' ? 'No-show' : status;
     return `
     <article class="booking-card ${status}">
       <div class="booking-head">
         <strong>${esc(b.studioName || 'Studio')} · ${esc(b.area || '')}</strong>
-        <span class="status ${status}">${byStudio ? 'Cancelled by studio' : status}</span>
+        <span class="status ${status}">${esc(statusLabel)}</span>
       </div>
       <p class="booking-meta">${esc(b.serviceName || '')} with ${esc(b.barberName || 'Any barber')}<br>
       ${b.date ? fmtDate(b.date) : ''} · ${fmtTime(b.time)} · ${inr(b.price || 0)} · Booking ID ${esc(e.code)}</p>
       ${reason ? `<p class="cancel-reason">${byStudio ? 'Studio said: ' : 'Reason: '}${esc(reason)}</p>` : ''}
+      ${status === 'no_show' ? '<p class="cancel-reason">Marked as no-show by the studio. Repeated no-shows block booking for 30 days.</p>' : ''}
       ${status === 'confirmed' ? `<div class="booking-actions">
         <button class="btn btn-danger btn-sm" data-cancel="${esc(e.code)}">Cancel booking</button>
         ${b.studioId ? `<button class="btn btn-ghost btn-sm" data-rebook="${esc(b.studioId)}">Book again</button>` : ''}
-      </div>` : (status === 'cancelled' && b.studioId ? `<div class="booking-actions">
+      </div>` : ((status === 'cancelled' || status === 'completed' || status === 'no_show') && b.studioId ? `<div class="booking-actions">
         <button class="btn btn-ghost btn-sm" data-rebook="${esc(b.studioId)}">Book again</button>
       </div>` : '')}
     </article>`;
@@ -1216,10 +1556,11 @@ function renderMyBookings() {
   $('myBookings').querySelectorAll('[data-rebook]').forEach(btn =>
     btn.addEventListener('click', () => startBooking(btn.dataset.rebook)));
   watchReveal($('myBookings'));
-  refreshMyBookings(entries);
+  refreshMyBookings(getMyBookings());
 }
 
-/* Refresh each booking's real status from the backend (code+mobile). */
+/* Refresh legacy device bookings' status (code+mobile lookup
+   still works for bookings made before verification). */
 async function refreshMyBookings(entries) {
   if (!sb || demoMode) return;
   let changed = false;
@@ -1228,7 +1569,6 @@ async function refreshMyBookings(entries) {
     const { data, error } = await sb.rpc('get_my_booking', { p_code: e.code, p_mobile: e.mobile });
     const row = Array.isArray(data) ? data[0] : data;
     if (!error && row && e.snapshot) {
-      /* cancel_reason / cancelled_by may not exist yet — guard both. */
       const next = {
         status: row.status,
         cancelReason: row.cancel_reason || null,
@@ -1250,12 +1590,24 @@ async function refreshMyBookings(entries) {
 }
 
 async function cancelBooking(code, btn) {
-  const entries = getMyBookings();
-  const entry = entries.find(e => e.code === code);
+  const entry = mergedBookings().find(e => e.code === code);
   if (!entry) return;
   if (btn) { btn.disabled = true; btn.textContent = 'Cancelling…'; }
   if (!entry.demo && sb && !demoMode) {
-    const { error } = await sb.rpc('cancel_my_booking', { p_code: code, p_mobile: entry.mobile });
+    let error = null;
+    if (entry.account && entry.dbId) {
+      ({ error } = await sb.rpc('cancel_own_booking', { p_booking_id: entry.dbId }));
+      /* Migration not run yet: fall back to code+mobile. */
+      if (error && /function|schema cache|does not exist/i.test(String(error.message || ''))) {
+        const res = await sb.rpc('cancel_my_booking', { p_code: code, p_mobile: entry.mobile });
+        error = res.error || (Array.isArray(res.data) && !res.data.length
+          ? new Error('booking_not_cancellable') : null);
+      }
+    } else {
+      const res = await sb.rpc('cancel_my_booking', { p_code: code, p_mobile: entry.mobile });
+      error = res.error || (Array.isArray(res.data) && !res.data.length
+        ? new Error('booking_not_cancellable') : null);
+    }
     if (error) {
       toast('Could not cancel — the slot may have already started.');
       if (btn) { btn.disabled = false; btn.textContent = 'Cancel booking'; }
@@ -1265,9 +1617,15 @@ async function cancelBooking(code, btn) {
     if (studio) delete bookedCache[bookedKey(studio, entry.snapshot.date)];
   }
   entry.snapshot = { ...(entry.snapshot || {}), status: 'cancelled' };
-  saveMyBookings(entries);
+  const local = getMyBookings();
+  const localEntry = local.find(e => e.code === code);
+  if (localEntry) {
+    localEntry.snapshot = { ...(localEntry.snapshot || {}), status: 'cancelled' };
+    saveMyBookings(local);
+  }
+  accountBookingsLoadedFor = null;
   toast('Booking cancelled. The slot is free again.');
-  renderMyBookings();      /* in place — no scroll change */
+  renderMyBookings();
   refreshBadges();
 }
 
@@ -1280,6 +1638,63 @@ function bindNav(root = document) {
       ev.preventDefault();
       showView(el.dataset.nav);
     });
+  });
+}
+
+/* Restore a booking interrupted by the Google redirect. */
+function restorePendingBooking() {
+  let pending = null;
+  try {
+    const raw = sessionStorage.getItem(SS_PENDING);
+    if (raw) pending = JSON.parse(raw);
+    sessionStorage.removeItem(SS_PENDING);
+  } catch (e) { return; }
+  if (!pending || !currentUser || demoMode) return;
+  if (!pending.ts || Date.now() - pending.ts > 30 * 60 * 1000) return;
+  const s = findStudio(pending.studioId);
+  if (!s || !s.services.some(x => x.id === pending.serviceId)) return;
+  if (!nextDays(7).includes(pending.date) || isClosedDay(s, pending.date)) return;
+  booking.studioId = pending.studioId;
+  booking.serviceId = pending.serviceId;
+  booking.barberId = (pending.barberId === 'any' ||
+    s.barbers.some(b => b.id === pending.barberId)) ? pending.barberId : 'any';
+  booking.date = pending.date;
+  booking.time = (pending.time && !isPastSlot(pending.date, pending.time))
+    ? pending.time : null;
+  editingCustomer = false;
+  lastBooking = null;
+  sheetStep = booking.time ? 4 : 3;
+  openSheet();
+  toast('Welcome back — your slot selection is ready.');
+}
+
+async function initAuth() {
+  renderAuthChrome();
+  if (!sb) { authReady = true; renderAuthChrome(); return; }
+  try {
+    const { data } = await sb.auth.getSession();
+    currentUser = data && data.session ? data.session.user : null;
+  } catch (e) { currentUser = null; }
+  if (currentUser) await loadProfile();
+  authReady = true;
+  renderAuthChrome();
+  refreshBadges();
+  if (sheetOpen) renderSheet('next');
+  if ($('view-bookings').classList.contains('is-active')) renderMyBookings();
+  sb.auth.onAuthStateChange(async (event, session) => {
+    const nextUser = session ? session.user : null;
+    const changed = (nextUser && nextUser.id) !== (currentUser && currentUser.id);
+    currentUser = nextUser;
+    if (changed) {
+      accountBookings = [];
+      accountBookingsLoadedFor = null;
+      if (currentUser) await loadProfile(); else currentProfile = null;
+    }
+    authReady = true;
+    renderAuthChrome();
+    refreshBadges();
+    if (sheetOpen) renderSheet('next');
+    if ($('view-bookings').classList.contains('is-active')) renderMyBookings();
   });
 }
 
@@ -1298,8 +1713,16 @@ function init() {
   }
   watchReveal(document);
   refreshBadges();
-  loadStudios();
+  /* Studios + auth in parallel; pending booking restores once
+     both are ready (Google redirect lands back here). */
+  Promise.all([loadStudios(), initAuth()]).then(restorePendingBooking);
 
+  $('authLoginBtn').addEventListener('click', loginWithGoogle);
+  $('authProfileBtn').addEventListener('click', () => showView('bookings'));
+  $('mobileAuthBtn').addEventListener('click', () => {
+    $('mobileNav').hidden = true;
+    if (currentUser) showView('bookings'); else loginWithGoogle();
+  });
   $('hamburger').addEventListener('click', () => {
     const nav = $('mobileNav');
     nav.hidden = !nav.hidden;

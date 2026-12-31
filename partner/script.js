@@ -564,12 +564,18 @@ async function loadAdminData() {
     (svc.data || []).forEach(s => { (services[s.studio_id] = services[s.studio_id] || []).push(s); });
     (bar.data || []).forEach(b => { (barbers[b.studio_id] = barbers[b.studio_id] || []).push(b); });
   }
+  let blockedCustomers = [];
+  try {
+    const blocked = await sb.rpc('admin_list_blocked_customers');
+    if (!blocked.error) blockedCustomers = blocked.data || [];
+  } catch (e) { /* migration not run yet — section stays empty */ }
   adminData = {
     studios: all,
     pending: all.filter(s => s.status === 'pending'),
     bookings: bookings.data || [],
     services,
-    barbers
+    barbers,
+    blockedCustomers
   };
 }
 
@@ -771,7 +777,11 @@ async function submitPartnerForm(ev) {
     toast('Studio application submitted');
     await loadMyData();
   } catch (e) {
-    toast('Could not submit — please try again.');
+    if (/studio_limit_reached/.test(String(e && e.message || ''))) {
+      toast('Maximum 3 studios per account. Contact Hari if you run more shops.');
+    } else {
+      toast('Could not submit — please try again.');
+    }
   } finally { done(); }
 }
 
@@ -786,19 +796,51 @@ function bookingCard(b, opts = {}) {
   const service = b.services ? b.services.name : 'Service';
   const barber = b.barbers ? b.barbers.name : 'Any barber';
   const reason = b.status === 'cancelled' ? cancelReasonLabel(b) : '';
+  const statusLabel = b.status === 'no_show' ? 'No-show' : b.status;
   return `
     <article class="booking-card ${esc(b.status)}">
       <div class="booking-head">
         <strong>${esc(service)} · ${fmtTime(b.slot_time)}</strong>
-        <span class="status ${esc(b.status)}">${esc(b.status)}</span>
+        <span class="status ${esc(b.status)}">${esc(statusLabel)}</span>
       </div>
       <p class="booking-meta">${fmtDate(b.booking_date)} · with ${esc(barber)} · ${inr(b.price)} · ${esc(b.booking_code)}
-      <br>👤 ${esc(b.customer_name)} · 📞 ${esc(b.customer_mobile)}</p>
+      <br>👤 ${esc(b.customer_name)} · 📞 ${esc(b.customer_mobile)}${b.customer_is_new ? ' <span class="new-customer-badge">🆕 New customer</span>' : ''}</p>
       ${reason ? `<p class="booking-meta cancel-reason">${esc(reason)}</p>` : ''}
       ${opts.cancellable ? `<div class="booking-actions">
         <button class="btn btn-danger btn-sm" data-cancel-booking="${b.id}">Cancel booking</button>
       </div>` : ''}
+      ${opts.outcome ? `<div class="booking-actions">
+        <span class="outcome-q">Customer vandhaara?</span>
+        <button class="btn btn-gold btn-sm" data-outcome="completed" data-booking="${b.id}">✓ Vandhaar</button>
+        <button class="btn btn-danger btn-sm" data-outcome="no_show" data-booking="${b.id}">No-show / fake</button>
+      </div>` : ''}
     </article>`;
+}
+
+async function markOutcome(bookingId, outcome, btn) {
+  if (outcome === 'no_show' &&
+      !window.confirm('Mark this customer as no-show? 2 no-shows will block their account + mobile for 30 days.')) return;
+  const done = busy(btn, 'Saving…');
+  try {
+    const { data, error } = await sb.rpc('mark_booking_outcome', {
+      p_booking_id: bookingId, p_outcome: outcome
+    });
+    if (error) throw error;
+    const result = Array.isArray(data) ? data[0] : data;
+    if (outcome === 'no_show' && result && result.blocked_until) {
+      toast('No-show recorded — customer blocked for 30 days ⛔');
+    } else if (outcome === 'no_show') {
+      toast('No-show recorded (' + ((result && result.no_show_count) || 1) + ' of 2 before block)');
+    } else {
+      toast('Marked completed ✓');
+    }
+    await loadMyData();
+    if (isAdmin()) await loadAdminData();
+    renderDashboard();
+  } catch (e) {
+    if (isMissingBackend(e)) toast(MIGRATION_MSG);
+    else toast('Could not save — please try again.');
+  } finally { done(); }
 }
 
 const skeletonPanels = (n = 3) => Array.from({ length: n }, () => `
@@ -1082,6 +1124,19 @@ function renderDashboard() {
       .filter(b => b.studio_id === studio.id && b.status === 'cancelled')
       .sort((a, b) => String(b.cancelled_at || b.created_at).localeCompare(String(a.cancelled_at || a.created_at)))
       .slice(0, 5);
+    const nowTime = new Date().toTimeString().slice(0, 5);
+    const awaitingOutcome = myBookings
+      .filter(b => b.studio_id === studio.id && b.status === 'confirmed' &&
+        (b.booking_date < today ||
+         (b.booking_date === today && String(b.slot_time).slice(0, 5) <= nowTime)))
+      .sort((a, b) => String(b.booking_date).localeCompare(String(a.booking_date)))
+      .slice(0, 10);
+    const recentOutcomes = myBookings
+      .filter(b => b.studio_id === studio.id &&
+        (b.status === 'completed' || b.status === 'no_show'))
+      .sort((a, b) => String(b.outcome_marked_at || b.booking_date)
+        .localeCompare(String(a.outcome_marked_at || a.booking_date)))
+      .slice(0, 5);
     const earnings = mine.reduce((sum, b) => sum + b.price, 0);
     const live = studio.status === 'approved';
     const st = studioStatus(studio);
@@ -1126,6 +1181,11 @@ function renderDashboard() {
         <h3 class="admin-head">Upcoming bookings</h3>
         ${upcoming.length ? upcoming.map(b => bookingCard(b, { cancellable: true })).join('')
           : '<p style="color:var(--muted)">No upcoming bookings yet.</p>'}
+        ${awaitingOutcome.length ? `<h3 class="admin-head">Past bookings — customer vandhaara?</h3>
+          <p style="color:var(--muted);font-size:.9rem">Mark completed or no-show. 2 no-shows block the customer for 30 days.</p>
+          ${awaitingOutcome.map(b => bookingCard(b, { outcome: true })).join('')}` : ''}
+        ${recentOutcomes.length ? `<h3 class="admin-head">Recent completed / no-show</h3>
+          ${recentOutcomes.map(b => bookingCard(b)).join('')}` : ''}
         ${cancelled.length ? `<h3 class="admin-head">Recent cancelled bookings</h3>
           ${cancelled.map(b => bookingCard(b)).join('')}` : ''}
       </div>
@@ -1180,6 +1240,8 @@ function renderDashboard() {
     btn.addEventListener('click', () => removeRow('barbers', btn.dataset.removeBarber, btn, 'Barber removed')));
   body.querySelectorAll('[data-cancel-booking]').forEach(btn =>
     btn.addEventListener('click', () => openCancelModal(btn.dataset.cancelBooking)));
+  body.querySelectorAll('[data-outcome]').forEach(btn =>
+    btn.addEventListener('click', () => markOutcome(btn.dataset.booking, btn.dataset.outcome, btn)));
   body.querySelectorAll('[data-save-studio]').forEach(btn =>
     btn.addEventListener('click', () => saveStudioDetails(btn.dataset.saveStudio, btn)));
   body.querySelectorAll('[data-photo-add]').forEach(input =>
@@ -1372,6 +1434,8 @@ async function renderAdmin() {
     $('adminChips').innerHTML = '';
     $('allStudios').innerHTML = '';
     $('adminBookings').innerHTML = '';
+    const blockedWrap = $('blockedCustomers');
+    if (blockedWrap) blockedWrap.innerHTML = '';
     return;
   }
   if (!adminData) {
@@ -1413,11 +1477,40 @@ async function renderAdmin() {
 
   $('adminBookings').innerHTML = bookings.length ? bookings.slice(0, 20).map(b => `
     <article class="booking-card ${esc(b.status)}">
-      <div class="booking-head"><strong>${esc(b.studios ? b.studios.name : 'Studio')}</strong><span class="status ${esc(b.status)}">${esc(b.status)}</span></div>
-      <p class="booking-meta">${esc(b.customer_name)} (${esc(b.customer_mobile)}) · ${esc(b.services ? b.services.name : 'Service')} · ${fmtDate(b.booking_date)} ${fmtTime(b.slot_time)} · ${inr(b.price)} · ${esc(b.booking_code)}</p>
+      <div class="booking-head"><strong>${esc(b.studios ? b.studios.name : 'Studio')}</strong><span class="status ${esc(b.status)}">${esc(b.status === 'no_show' ? 'No-show' : b.status)}</span></div>
+      <p class="booking-meta">${esc(b.customer_name)} (${esc(b.customer_mobile)})${b.customer_is_new ? ' <span class="new-customer-badge">🆕 New customer</span>' : ''} · ${esc(b.services ? b.services.name : 'Service')} · ${fmtDate(b.booking_date)} ${fmtTime(b.slot_time)} · ${inr(b.price)} · ${esc(b.booking_code)}</p>
       ${b.status === 'cancelled' && cancelReasonLabel(b) ? `<p class="booking-meta cancel-reason">${esc(cancelReasonLabel(b))}</p>` : ''}
     </article>`).join('')
     : `<p style="color:var(--muted)">No bookings yet. Book a slot on the customer site to see it here.</p>`;
+
+  const blockedList = adminData.blockedCustomers || [];
+  $('blockedCustomers').innerHTML = blockedList.length ? blockedList.map(c => `
+    <article class="booking-card cancelled">
+      <div class="booking-head"><strong>${esc(c.name || 'Customer')} · 📞 ${esc(c.mobile || '—')}</strong>
+      <span class="status cancelled">Blocked</span></div>
+      <p class="booking-meta">${esc(String(c.no_show_count || 0))} no-show(s) · blocked until ${esc(fmtDate(String(c.blocked_until).slice(0, 10)))}</p>
+      <div class="booking-actions">
+        <button class="btn btn-gold btn-sm" data-unblock="${esc(c.profile_id || '')}" data-unblock-mobile="${esc(c.mobile || '')}">Unblock customer</button>
+      </div>
+    </article>`).join('')
+    : `<p style="color:var(--muted)">No blocked customers. 2 no-shows will block a customer automatically.</p>`;
+  $('blockedCustomers').querySelectorAll('[data-unblock]').forEach(btn =>
+    btn.addEventListener('click', async () => {
+      if (!window.confirm('Unblock this customer? They can book again immediately.')) return;
+      const done = busy(btn, 'Unblocking…');
+      try {
+        const { error } = await sb.rpc('admin_unblock_customer', {
+          p_profile_id: btn.dataset.unblock || null,
+          p_mobile: btn.dataset.unblockMobile || null
+        });
+        if (error) throw error;
+        toast('Customer unblocked ✓');
+        await refreshAdmin();
+      } catch (e) {
+        if (isMissingBackend(e)) toast(MIGRATION_MSG);
+        else toast('Could not unblock — please try again.');
+      } finally { done(); }
+    }));
   watchReveal($('view-admin'));
   refreshChrome();
 }

@@ -1002,5 +1002,6 @@ where slug = 'gentlemans-den'
 -- SQL Editor after this file (safe to re-run). See
 -- supabase/README.md, "Partner/admin upgrade migration".
 -- NOTE: re-running THIS file after the upgrade restores the
--- older functions/grants above — always re-run
--- partner-admin-upgrade.sql immediately afterwards.
+-- older functions/grants above — always re-run, in order:
+-- partner-admin-upgrade.sql, customer-verification.sql,
+-- security-hardening-2.sql immediately afterwards.

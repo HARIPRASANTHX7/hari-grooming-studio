@@ -13,13 +13,16 @@ code or GitHub. They stay only in the Supabase dashboard.
 ## How it works now
 
 - **Customer site** loads approved studios, services, barbers and
-  reviews from Supabase. Booking is guest-only (name + mobile):
-  the slot grid uses the `booked_slots` RPC and confirming calls
-  `create_booking`, so a slot can never be double-booked. Booking
-  codes are kept on the device; My Bookings refreshes status and
-  cancels via `get_my_booking` / `cancel_my_booking` (code + mobile
-  must both match). If the backend is unreachable, the site falls
-  back to embedded demo studios with a small "demo mode" note.
+  reviews from Supabase. Browsing needs no login; **booking needs
+  Google login + verified email** (see "Customer verification"
+  below). The mobile number is linked to the account (unique,
+  changeable once per 30 days), max 2 upcoming bookings and
+  3 bookings/day per account+mobile, and 2 partner-marked
+  no-shows block booking for 30 days. My Bookings loads from the
+  account; old guest bookings still work via code + mobile
+  (`get_my_booking` / `cancel_my_booking`, rate-limited). If the
+  backend is unreachable, browsing falls back to demo studios
+  and booking stays closed (no guest fallback).
 - **Partner site** login is **Google first, email magic link as
   fallback** (Supabase Auth): "Continue with Google" → pick the
   Google account → back on the partner site, logged in →
@@ -227,6 +230,33 @@ Until the provider is enabled below, the button shows a friendly
   wanted then. **Mobile OTP later:** phone auth needs an SMS
   provider and every message costs money, so it waits until
   there is revenue.
+
+## Customer verification + anti-fake migrations
+
+Run in this order in the Supabase SQL Editor (each file is
+idempotent; re-running an older file means re-running every
+later file after it, in order):
+
+1. `schema.sql`
+2. `partner-admin-upgrade.sql`
+3. `customer-verification.sql` — Google-login booking, verified
+   email, unique + 30-day-locked mobile, 2 upcoming / 3 per day
+   limits, no-show marking + 30-day block, admin unblock,
+   "New customer" flag on first booking from a <24h account.
+4. `security-hardening-2.sql` — full loophole audit fixes:
+   signup mobile-squatting, legacy lookup brute-force throttle,
+   max 3 studios/account, partner cancel limit per account,
+   reviews need a completed booking, storage listing closed +
+   upload cap, tighter grants, field length/format limits.
+
+Deploy order: run migrations 3 and 4 first, then push the
+frontend. The mobile number itself is **not OTP-verified**
+(needs a paid SMS/WhatsApp provider — future); Google identity
++ the limits/no-show block make fake bookings hard, not
+impossible. Verify after running: guest booking via API fails,
+booking with a different mobile fails, partner dashboard shows
+"Customer vandhaara?" on past bookings, admin shows blocked
+customers with Unblock.
 
 ## Phase 3 (not built yet)
 

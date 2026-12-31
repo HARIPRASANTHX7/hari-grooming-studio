@@ -32,11 +32,19 @@
       <button class="nav-link is-active" data-nav="home">Studios</button>
       <button class="nav-link" data-nav="bookings">My Bookings <span class="nav-badge" id="bookingCount" hidden>0</span></button>
     </nav>
+    <div class="auth-area" id="authArea">
+      <button class="btn btn-gold btn-sm auth-login-btn" id="authLoginBtn" type="button">Login</button>
+      <button class="auth-profile-btn" id="authProfileBtn" type="button" hidden aria-label="My account">
+        <span class="auth-avatar" id="authAvatar" aria-hidden="true">✓</span>
+        <span class="auth-profile-name" id="authProfileName">Account</span>
+      </button>
+    </div>
     <button class="hamburger" id="hamburger" aria-label="Open menu" aria-expanded="false">☰</button>
   </div>
   <div class="mobile-nav" id="mobileNav" hidden>
     <button data-nav="home">Studios</button>
     <button data-nav="bookings">My Bookings</button>
+    <button id="mobileAuthBtn" type="button">Login with Google</button>
   </div>
 </header>
 
@@ -124,7 +132,8 @@
 <section class="view" id="view-bookings">
   <div class="container page narrow">
     <h2 class="page-title">My bookings</h2>
-    <p class="page-sub">Your appointments on this device.</p>
+    <p class="page-sub" id="bookingsSub">Login with Google to see your bookings on any device.</p>
+    <div id="accountCard"></div>
     <div id="myBookings"></div>
   </div>
 </section>

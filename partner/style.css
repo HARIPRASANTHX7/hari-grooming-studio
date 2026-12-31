@@ -634,3 +634,10 @@ details.edit-panel[open]>summary::after{content:'▴'}
 .mini-list li:last-child{border-bottom:none}
 .mini-list strong{color:var(--ink)}
 @media(prefers-reduced-motion:reduce){.modal-backdrop,.modal-card{animation:none}}
+
+/* Anti-fake: new customer flag, no-show outcome */
+.new-customer-badge{display:inline-block;background:var(--gold-soft);color:var(--gold-text);font-weight:800;font-size:.72rem;border-radius:99px;padding:2px 8px;vertical-align:1px}
+.status.completed{background:var(--green-soft);color:var(--green)}
+.status.no_show{background:var(--red);color:#fff}
+.booking-card.no_show{opacity:.85}
+.outcome-q{font-weight:700;align-self:center;margin-right:4px}
