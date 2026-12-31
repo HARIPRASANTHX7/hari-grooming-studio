@@ -45,7 +45,11 @@ let myBarbers = {};          // studio_id -> barbers[]
 let myBookings = [];         // bookings for own studios
 let adminData = null;        // {studios, pending, bookings, services, barbers} when admin
 let adminFilter = 'all';     // admin status chip
-let adminSearch = '';        // admin search text (kept across re-renders)
+let adminSearch = '';        // admin shop search text (kept across re-renders)
+let adminTab = 'shops';      // shops | bookings | blocked
+let adminBookingFilter = 'today'; // today|upcoming|completed|cancelled|no_show|all
+let adminBookingSearch = ''; // admin booking search text
+let adminRefreshing = false; // auto-refresh guard
 let dataLoaded = false;      // true once loadMyData finished (skeleton until then)
 let regPhotos = [];          // [{file, url}] picked at registration, uploaded on submit
 let regLatLng = null;        // {lat, lng} from "use my current location"
@@ -859,7 +863,7 @@ function bookingCard(b, opts = {}) {
         <button class="btn btn-danger btn-sm" data-cancel-booking="${b.id}">Cancel booking</button>
       </div>` : ''}
       ${opts.outcome ? `<div class="outcome-box">
-        <span class="outcome-q">Service mudinjiducha?</span>
+        <span class="outcome-q">Is the service done?</span>
         <div class="outcome-btns">
           <button class="btn btn-gold outcome-complete" data-outcome="completed" data-booking="${b.id}">✓ Complete</button>
           <button class="btn btn-danger" data-outcome="no_show" data-booking="${b.id}">No-show / fake</button>
@@ -1405,13 +1409,43 @@ async function removeRow(table, id, btn, msg) {
   renderDashboard();
 }
 
-/* ---------- Admin (Hari only) — Zomato-style studio management ---------- */
+/* ---------- Admin (Hari only) — app-style overview + tabs ----------
+   Reference style: Zomato Partner (stat cards, status chips,
+   prominent pending approvals) + BookMyShow (ticket-style
+   booking cards, date grouping). Shops, bookings and blocked
+   customers live in separate tabs — never one mixed list. */
 const ADMIN_FILTERS = [
   ['all', 'All'], ['pending', 'Pending'], ['approved', 'Approved'],
   ['suspended', 'Suspended'], ['rejected', 'Rejected']
 ];
+const ADMIN_BOOKING_FILTERS = [
+  ['today', 'Today'], ['upcoming', 'Upcoming'], ['completed', 'Completed'],
+  ['cancelled', 'Cancelled'], ['no_show', 'No-show'], ['all', 'All']
+];
+function adminToday() { return istDateStr(new Date()); }
+function adminDatePlus(days) {
+  const d = new Date(adminToday() + 'T00:00:00Z');
+  d.setUTCDate(d.getUTCDate() + days);
+  return d.toISOString().slice(0, 10);
+}
 function adminStudioBookings(studioId) {
   return adminData.bookings.filter(b => b.studio_id === studioId);
+}
+function adminShopStatus(s) {
+  if (s.status === 'pending') return { label: '⏳ Pending', cls: 'pending' };
+  if (s.status === 'approved') return { label: s.is_open ? '✓ Approved · Open' : '✓ Approved · Closed', cls: 'approved' };
+  if (s.status === 'suspended') return { label: 'Suspended', cls: 'suspended' };
+  return { label: 'Rejected', cls: 'rejected' };
+}
+function adminBookingStatus(b) {
+  const map = {
+    confirmed: ['Confirmed', 'confirmed'],
+    completed: ['✓ Completed', 'completed'],
+    cancelled: ['Cancelled', 'cancelled'],
+    no_show: ['No-show', 'no_show']
+  };
+  const [label, cls] = map[b.status] || [cap(String(b.status || '')), String(b.status || '')];
+  return { label, cls };
 }
 function adminActionButtons(s, small = true) {
   const cls = small ? 'btn-sm' : '';
@@ -1426,44 +1460,147 @@ function adminActionButtons(s, small = true) {
   } else if (s.status === 'rejected') {
     btns.push(`<button class="btn btn-gold ${cls}" data-admin-status="approved" data-studio="${s.id}">Approve</button>`);
   }
+  if (small) btns.push(`<button class="btn btn-ghost ${cls}" data-admin-edit-btn="${s.id}">✏️ Edit</button>`);
   return btns.join('');
 }
 function bindAdminButtons(root) {
+  if (!root) return;
   root.querySelectorAll('[data-admin-view]').forEach(btn =>
     btn.addEventListener('click', () => openAdminStudio(btn.dataset.adminView)));
   root.querySelectorAll('[data-admin-status]').forEach(btn =>
     btn.addEventListener('click', () => setStatus(btn.dataset.studio, btn.dataset.adminStatus, btn)));
+  root.querySelectorAll('[data-admin-edit-btn]').forEach(btn =>
+    btn.addEventListener('click', () => openAdminEdit(btn.dataset.adminEditBtn)));
 }
-function renderAdminStudios() {
-  const wrap = $('allStudios');
-  if (!adminData) { wrap.innerHTML = ''; return; }
-  const q = adminSearch.trim().toLowerCase();
-  const list = adminData.studios.filter(s => {
-    if (adminFilter !== 'all' && s.status !== adminFilter) return false;
-    if (!q) return true;
-    return [s.name, s.area, s.city, s.owner_name, s.phone, s.whatsapp]
-      .some(v => String(v || '').toLowerCase().includes(q));
+/* ----- Tabs ----- */
+function setAdminTab(tab) {
+  adminTab = ['shops', 'bookings', 'blocked'].includes(tab) ? tab : 'shops';
+  document.querySelectorAll('[data-admin-tab]').forEach(btn => {
+    const active = btn.dataset.adminTab === adminTab;
+    btn.classList.toggle('is-active', active);
+    btn.setAttribute('aria-selected', String(active));
   });
-  wrap.innerHTML = list.length ? list.map(s => {
-    const st = studioStatus(s);
-    const svcCount = (adminData.services[s.id] || []).filter(x => x.is_active).length;
-    const bkCount = adminStudioBookings(s.id).length;
-    return `<article class="booking-card">
-      <div class="admin-studio-row">
-        <img src="${esc(safeImg(s.image_url, DEFAULT_PHOTO))}" alt="${esc(s.name)}">
-        <div class="grow">
-          <div class="booking-head" style="margin-bottom:2px"><strong>${esc(s.name)} · ${esc(s.area)}</strong>
-          <span class="status ${st.cls}">${st.label}</span></div>
-          <p class="booking-meta">👤 ${esc(s.owner_name || '—')} · 📞 ${esc(s.phone || '—')} ·
-          ${Number(s.rating || 0).toFixed(1)} ★ (${(s.review_count || 0).toLocaleString('en-IN')}) ·
-          From ${inr(s.starting_price)} · ${svcCount} services · ${bkCount} bookings</p>
-        </div>
+  $('adminPanelShops').hidden = adminTab !== 'shops';
+  $('adminPanelBookings').hidden = adminTab !== 'bookings';
+  $('adminPanelBlocked').hidden = adminTab !== 'blocked';
+}
+function adminGo(tab, opts = {}) {
+  if (opts.shopFilter) adminFilter = opts.shopFilter;
+  if (opts.bookingFilter) adminBookingFilter = opts.bookingFilter;
+  setAdminTab(tab);
+  if (adminData) { renderAdminStats(); renderAdminShopsTab(); renderAdminBookingsTab(); }
+  const tabs = document.querySelector('.admin-tabs');
+  if (tabs) tabs.scrollIntoView({ behavior: reducedMotion() ? 'auto' : 'smooth', block: 'start' });
+}
+/* ----- Overview stat cards (Zomato Partner style) ----- */
+function adminOverview() {
+  const today = adminToday();
+  const { studios, pending, bookings } = adminData;
+  const todays = bookings.filter(b => b.booking_date === today && b.status !== 'cancelled');
+  const upcoming = bookings.filter(b => b.status === 'confirmed' && b.booking_date >= today);
+  const completedToday = bookings.filter(b => b.booking_date === today && b.status === 'completed');
+  const revenueToday = bookings
+    .filter(b => b.booking_date === today && (b.status === 'completed' || b.status === 'confirmed'))
+    .reduce((sum, b) => sum + (Number(b.price) || 0), 0);
+  return {
+    totalShops: studios.length,
+    liveShops: studios.filter(s => s.status === 'approved').length,
+    pending: pending.length,
+    todays: todays.length,
+    upcoming: upcoming.length,
+    completedToday: completedToday.length,
+    revenueToday,
+    blocked: (adminData.blockedCustomers || []).length
+  };
+}
+function renderAdminStats() {
+  const o = adminOverview();
+  const card = (value, label, sub, go, extra = '') => `
+    <button type="button" class="admin-stat admin-stat-btn ${extra}" data-admin-go="${go}">
+      <strong>${value}</strong><span>${label}</span>${sub ? `<small>${sub}</small>` : ''}
+    </button>`;
+  $('adminStats').innerHTML =
+    card(o.totalShops, '🏪 Total shops', `${o.liveShops} live`, 'shops:all') +
+    card(o.pending, '⏳ Pending approval', o.pending ? 'Tap to review' : 'All caught up', 'shops:pending', o.pending ? 'is-alert' : '') +
+    card(o.todays, "🎟 Today's bookings", 'Tap to see today', 'bookings:today') +
+    card(o.upcoming, '📅 Current / upcoming', 'Confirmed, today onwards', 'bookings:upcoming') +
+    card(o.completedToday, '✓ Completed today', '', 'bookings:completed') +
+    card(inr(o.revenueToday), "💵 Today's value", 'Pay at shop · confirmed + completed', 'bookings:today');
+  $('adminStats').querySelectorAll('[data-admin-go]').forEach(btn =>
+    btn.addEventListener('click', () => {
+      const [tab, filter] = btn.dataset.adminGo.split(':');
+      if (tab === 'shops') adminGo('shops', { shopFilter: filter });
+      else adminGo('bookings', { bookingFilter: filter });
+    }));
+  const setBadge = (id, n) => { const el = $(id); el.hidden = !n; el.textContent = n; };
+  setBadge('adminShopsBadge', o.pending);
+  setBadge('adminBookingsBadge', o.todays);
+  setBadge('adminBlockedBadge', o.blocked);
+}
+/* ----- Shops tab ----- */
+function adminShopCard(s) {
+  const st = adminShopStatus(s);
+  const today = adminToday();
+  const svcCount = (adminData.services[s.id] || []).filter(x => x.is_active).length;
+  const allBk = adminStudioBookings(s.id);
+  const todayBk = allBk.filter(b => b.booking_date === today && b.status !== 'cancelled').length;
+  const phoneDigits = digits10(s.phone);
+  const waDigits = digits10(s.whatsapp || s.phone);
+  return `<article class="admin-shop-card status-${esc(s.status)}">
+    <img class="admin-shop-photo" src="${esc(safeImg(s.image_url, DEFAULT_PHOTO))}" alt="${esc(s.name)}">
+    <div class="admin-shop-main">
+      <div class="booking-head" style="margin-bottom:2px">
+        <strong class="admin-shop-name">${esc(s.name)}</strong>
+        <span class="status ${st.cls}">${st.label}</span>
       </div>
+      <p class="booking-meta">📍 ${esc(s.area)}${s.city ? ', ' + esc(s.city) : ''} ·
+        <span class="rating">${Number(s.rating || 0).toFixed(1)} ★</span> (${(s.review_count || 0).toLocaleString('en-IN')}) ·
+        From ${inr(s.starting_price)} · ${svcCount} services</p>
+      <p class="booking-meta">👤 ${esc(s.owner_name || '—')} · 📞 ${esc(s.phone || '—')}
+        ${phoneDigits ? `<a class="admin-contact-btn" href="tel:+91${phoneDigits}">Call</a>` : ''}
+        ${waDigits ? `<a class="admin-contact-btn" href="https://wa.me/91${waDigits}" target="_blank" rel="noopener">WhatsApp</a>` : ''}</p>
+      <p class="admin-shop-counts">
+        <span class="count-pill${todayBk ? ' has' : ''}">🎟 Today: ${todayBk} booking${todayBk === 1 ? '' : 's'}</span>
+        <span class="count-pill">Total: ${allBk.length}${adminData.bookings.length >= 500 ? ' (latest 500)' : ''}</span>
+      </p>
       <div class="booking-actions">${adminActionButtons(s)}</div>
-    </article>`;
-  }).join('')
-    : '<div class="empty"><div class="empty-ico">🔍</div><h3>No studios found</h3><p>Try a different search or filter.</p></div>';
-  bindAdminButtons(wrap);
+    </div>
+  </article>`;
+}
+function adminShopMatches(s, q) {
+  if (!q) return true;
+  return [s.name, s.area, s.city, s.owner_name, s.phone, s.whatsapp]
+    .some(v => String(v || '').toLowerCase().includes(q));
+}
+function renderAdminShopsTab() {
+  if (!adminData) return;
+  const q = adminSearch.trim().toLowerCase();
+  /* Pending section: prominent at the top on the All view.
+     On a specific filter the list itself shows those shops,
+     so the section hides to avoid duplicate cards. */
+  const showPending = adminFilter === 'all';
+  $('pendingSection').hidden = !showPending;
+  if (showPending) {
+    const pending = adminData.pending.filter(s => adminShopMatches(s, q));
+    $('pendingList').innerHTML = pending.length
+      ? pending.map(adminShopCard).join('')
+      : `<div class="empty"><div class="empty-ico">✓</div><h3>All caught up</h3><p>No pending studio applications right now.</p></div>`;
+    bindAdminButtons($('pendingList'));
+  }
+  const search = $('adminSearch');
+  if (search.value !== adminSearch) search.value = adminSearch;
+  renderAdminChips();
+  const list = adminData.studios.filter(s => {
+    if (adminFilter === 'all' && s.status === 'pending') return false; /* shown above */
+    if (adminFilter !== 'all' && s.status !== adminFilter) return false;
+    return adminShopMatches(s, q);
+  });
+  $('allStudiosHead').textContent = adminFilter === 'all' ? 'All shops' :
+    (ADMIN_FILTERS.find(([k]) => k === adminFilter) || ['', 'Shops'])[1] + ' shops';
+  $('allStudios').innerHTML = list.length
+    ? list.map(adminShopCard).join('')
+    : `<div class="empty"><div class="empty-ico">🔍</div><h3>No shops found</h3><p>${q ? 'Try a different search.' : 'No shops in this group yet.'}</p></div>`;
+  bindAdminButtons($('allStudios'));
 }
 function renderAdminChips() {
   const wrap = $('adminChips');
@@ -1477,69 +1614,164 @@ function renderAdminChips() {
   wrap.querySelectorAll('[data-admin-filter]').forEach(btn =>
     btn.addEventListener('click', () => {
       adminFilter = btn.dataset.adminFilter;
-      renderAdminChips();
-      renderAdminStudios();
+      renderAdminShopsTab();
     }));
 }
-
-async function renderAdmin() {
-  if (!isAdmin()) {
-    $('adminStats').innerHTML = '';
-    $('pendingList').innerHTML = `
-      <div class="empty"><div class="empty-ico">🔒</div>
-      <h3>Admin access only</h3><p>This section is only for the platform admin.</p></div>`;
-    $('adminChips').innerHTML = '';
-    $('allStudios').innerHTML = '';
-    $('adminBookings').innerHTML = '';
-    const blockedWrap = $('blockedCustomers');
-    if (blockedWrap) blockedWrap.innerHTML = '';
-    return;
-  }
-  if (!adminData) {
-    $('pendingList').innerHTML = skeletonPanels(2);
-    await loadAdminData();
-  }
-  const { studios, pending, bookings } = adminData;
-  const live = studios.filter(s => s.status === 'approved');
-  const suspended = studios.filter(s => s.status === 'suspended');
-  const active = bookings.filter(b => b.status === 'confirmed');
-  $('adminStats').innerHTML = `
-    <div class="admin-stat"><strong>${live.length}</strong><span>Live studios</span></div>
-    <div class="admin-stat"><strong>${pending.length}</strong><span>Pending approvals</span></div>
-    <div class="admin-stat"><strong>${suspended.length}</strong><span>Suspended</span></div>
-    <div class="admin-stat"><strong>${bookings.length}</strong><span>Bookings (latest 500)</span></div>
-    <div class="admin-stat"><strong>${inr(active.reduce((sum, b) => sum + b.price, 0))}</strong><span>Confirmed booking value</span></div>`;
-
-  /* Pending approvals stay prominent, right at the top. */
-  $('pendingList').innerHTML = pending.length ? pending.map(a => `
-    <article class="app-card">
-      <div class="booking-head"><strong>${esc(a.name)}</strong><span class="status pending">Pending</span></div>
-      <div class="app-grid">
-        <p>👤 Owner: <strong style="color:var(--ink)">${esc(a.owner_name || '—')}</strong></p>
-        <p>📞 Mobile: ${esc(a.phone || '—')}</p>
-        <p>📍 Area: ${esc(a.area)}${a.pincode ? ' – ' + esc(a.pincode) : ''}</p>
-        <p>💈 From: ${inr(a.starting_price)}</p>
-        <p>🗓 Applied: ${fmtDate(String(a.created_at).slice(0, 10))}</p>
+/* ----- Bookings tab (BookMyShow ticket style) ----- */
+function adminBookingInFilter(b, filter) {
+  const today = adminToday();
+  if (filter === 'today') return b.booking_date === today;
+  if (filter === 'upcoming') return b.status === 'confirmed' && b.booking_date >= today;
+  if (filter === 'all') return true;
+  return b.status === filter;
+}
+function adminBookingMatches(b, q) {
+  if (!q) return true;
+  return [b.customer_name, b.customer_mobile, b.booking_code,
+    b.studios ? b.studios.name : '', b.studios ? b.studios.area : '',
+    bookingServiceNames(b)]
+    .some(v => String(v || '').toLowerCase().includes(q));
+}
+function adminBookingCard(b) {
+  const st = adminBookingStatus(b);
+  const today = adminToday();
+  const d = new Date(b.booking_date + 'T00:00:00');
+  const dayLabel = b.booking_date === today ? 'Today'
+    : b.booking_date === adminDatePlus(1) ? 'Tomorrow'
+    : d.toLocaleDateString('en-IN', { weekday: 'short' });
+  const dateLabel = d.toLocaleDateString('en-IN', { day: 'numeric', month: 'short' });
+  const phoneDigits = digits10(b.customer_mobile);
+  const cancellable = b.status === 'confirmed' && b.booking_date >= today;
+  return `<article class="admin-ticket ${esc(b.status)}">
+    <div class="admin-ticket-when">
+      <small>${esc(dayLabel)}</small>
+      <strong>${esc(dateLabel)}</strong>
+      <span>${esc(fmtTime(b.slot_time))}</span>
+      <small>${esc(bookingDuration(b))} mins</small>
+    </div>
+    <div class="admin-ticket-main">
+      <div class="booking-head" style="margin-bottom:2px">
+        <strong class="admin-ticket-shop">${esc(b.studios ? b.studios.name : 'Studio')}${b.studios && b.studios.area ? ' · ' + esc(b.studios.area) : ''}</strong>
+        <span class="status ${st.cls}">${st.label}</span>
       </div>
-      <p>${esc(a.address)}</p>
-      <div class="booking-actions">${adminActionButtons(a)}</div>
-    </article>`).join('')
-    : `<div class="empty"><div class="empty-ico">✓</div><h3>All caught up</h3><p>No pending studio applications right now.</p></div>`;
-  bindAdminButtons($('pendingList'));
-
-  const search = $('adminSearch');
-  if (search.value !== adminSearch) search.value = adminSearch;
-  renderAdminChips();
-  renderAdminStudios();
-
-  $('adminBookings').innerHTML = bookings.length ? bookings.slice(0, 20).map(b => `
-    <article class="booking-card ${esc(b.status)}">
-      <div class="booking-head"><strong>${esc(b.studios ? b.studios.name : 'Studio')}</strong><span class="status ${esc(b.status)}">${esc(b.status === 'no_show' ? 'No-show' : b.status)}</span></div>
-      <p class="booking-meta">${esc(b.customer_name)} (${esc(b.customer_mobile)})${b.customer_is_new ? ' <span class="new-customer-badge">🆕 New customer</span>' : ''} · ${esc(bookingServiceNames(b))} · ${fmtDate(b.booking_date)} ${esc(bookingTimeRange(b))} · ${inr(b.price)} · ${esc(b.booking_code)}</p>
+      <p class="booking-meta">✂ ${esc(bookingServiceNames(b))} · ${esc(bookingTimeRange(b))}</p>
+      ${bookingServicesDetailHtml(b)}
+      <p class="booking-meta">👤 ${esc(b.customer_name)} · 📞 ${esc(b.customer_mobile)}${b.customer_is_new ? ' <span class="new-customer-badge">🆕 New customer</span>' : ''}
+        ${phoneDigits ? `<a class="admin-contact-btn" href="tel:+91${phoneDigits}">Call</a> <a class="admin-contact-btn" href="https://wa.me/91${phoneDigits}" target="_blank" rel="noopener">WhatsApp</a>` : ''}</p>
+      <p class="booking-meta">💈 Barber: ${esc(b.barbers ? b.barbers.name : 'Any barber')} · 🎟 ${esc(b.booking_code)} · <strong class="admin-ticket-amount">${inr(b.price)}</strong> <span>(pay at shop)</span></p>
       ${b.status === 'cancelled' && cancelReasonLabel(b) ? `<p class="booking-meta cancel-reason">${esc(cancelReasonLabel(b))}</p>` : ''}
-    </article>`).join('')
-    : `<p style="color:var(--muted)">No bookings yet. Book a slot on the customer site to see it here.</p>`;
-
+      ${cancellable ? `<div class="booking-actions"><button class="btn btn-danger btn-sm" data-admin-cancel="${b.id}">Cancel booking</button></div>` : ''}
+    </div>
+  </article>`;
+}
+function renderAdminBookingChips() {
+  const wrap = $('adminBookingChips');
+  if (!adminData) { wrap.innerHTML = ''; return; }
+  wrap.innerHTML = ADMIN_BOOKING_FILTERS.map(([key, label]) => {
+    const count = adminData.bookings.filter(b => adminBookingInFilter(b, key)).length;
+    return `<button class="filter-chip${adminBookingFilter === key ? ' is-active' : ''}" data-admin-booking-filter="${key}">${label}<span class="chip-count">${count}</span></button>`;
+  }).join('');
+  wrap.querySelectorAll('[data-admin-booking-filter]').forEach(btn =>
+    btn.addEventListener('click', () => {
+      adminBookingFilter = btn.dataset.adminBookingFilter;
+      renderAdminBookingsTab();
+    }));
+}
+function renderAdminBookingsTab() {
+  if (!adminData) return;
+  const search = $('adminBookingSearch');
+  if (search.value !== adminBookingSearch) search.value = adminBookingSearch;
+  renderAdminBookingChips();
+  const q = adminBookingSearch.trim().toLowerCase();
+  const asc = adminBookingFilter === 'today' || adminBookingFilter === 'upcoming';
+  const list = adminData.bookings
+    .filter(b => adminBookingInFilter(b, adminBookingFilter) && adminBookingMatches(b, q))
+    .sort((a, b) => {
+      const ka = `${a.booking_date} ${a.slot_time}`;
+      const kb = `${b.booking_date} ${b.slot_time}`;
+      return asc ? ka.localeCompare(kb) : kb.localeCompare(ka);
+    });
+  const emptyText = {
+    today: ['No bookings today', 'New customer bookings for today will appear here.'],
+    upcoming: ['No upcoming bookings', 'Confirmed bookings from today onwards will appear here.'],
+    completed: ['No completed bookings', 'Bookings marked Complete by shops will appear here.'],
+    cancelled: ['No cancelled bookings', 'Cancelled bookings will appear here.'],
+    no_show: ['No no-shows', 'Customers who did not come will appear here.'],
+    all: ['No bookings yet', 'Book a slot on the customer site to see it here.']
+  }[adminBookingFilter];
+  if (!list.length) {
+    $('adminBookings').innerHTML =
+      `<div class="empty"><div class="empty-ico">🎟</div><h3>${q ? 'No bookings found' : emptyText[0]}</h3><p>${q ? 'Try a different search.' : emptyText[1]}</p></div>`;
+  } else if (asc) {
+    /* Group by day: Today / Tomorrow / date (BookMyShow style). */
+    const groups = [];
+    list.forEach(b => {
+      const last = groups[groups.length - 1];
+      if (last && last.date === b.booking_date) last.items.push(b);
+      else groups.push({ date: b.booking_date, items: [b] });
+    });
+    $('adminBookings').innerHTML = groups.map(g => {
+      const label = g.date === adminToday() ? 'Today'
+        : g.date === adminDatePlus(1) ? 'Tomorrow'
+        : fmtDate(g.date);
+      return `<h3 class="admin-day-head">${esc(label)} <span>· ${g.items.length} booking${g.items.length === 1 ? '' : 's'}</span></h3>` +
+        g.items.map(adminBookingCard).join('');
+    }).join('');
+  } else {
+    $('adminBookings').innerHTML = list.map(adminBookingCard).join('');
+  }
+  $('adminBookingsNote').textContent = adminData.bookings.length >= 500
+    ? 'Showing the latest 500 bookings. Older bookings are not loaded here.'
+    : '';
+  $('adminBookings').querySelectorAll('[data-admin-cancel]').forEach(btn =>
+    btn.addEventListener('click', () => openAdminCancelModal(btn.dataset.adminCancel)));
+}
+/* Admin cancel uses the same RPC as partners; the server lets
+   admin cancel without the partner 3-per-day limit. */
+function openAdminCancelModal(bookingId) {
+  const b = adminData && adminData.bookings.find(x => x.id === bookingId);
+  if (!b) return;
+  openModal(`
+    <div class="modal-head">
+      <div><h3>Cancel this booking?</h3>
+      <p>${esc(b.studios ? b.studios.name : 'Studio')} · ${esc(bookingServiceNames(b))} · ${fmtDate(b.booking_date)} ${esc(bookingTimeRange(b))} · ${esc(b.customer_name)}</p></div>
+      <button class="sheet-close" data-close-modal aria-label="Close">✕</button>
+    </div>
+    <div class="warn-box">⚠ The customer will see this booking as cancelled and the slot will open again.</div>
+    <label>Reason *
+      <select id="adminCancelReason">
+        <option value="shop_closed">Shop closed</option>
+        <option value="barber_unavailable">Barber unavailable</option>
+        <option value="customer_request">Customer requested</option>
+        <option value="other">Other</option>
+      </select></label>
+    <label>Note (optional)<textarea id="adminCancelNote" maxlength="200" rows="2" placeholder="Anything the customer should know?"></textarea></label>
+    <div class="modal-actions">
+      <button class="btn btn-ghost" data-close-modal>Keep booking</button>
+      <button class="btn btn-danger-solid" id="adminConfirmCancelBtn">Yes, cancel booking</button>
+    </div>`);
+  $('adminConfirmCancelBtn').addEventListener('click', async (ev) => {
+    const done = busy(ev.target, 'Cancelling…');
+    try {
+      const { error } = await sb.rpc('partner_cancel_booking', {
+        p_booking_id: b.id,
+        p_reason: $('adminCancelReason').value,
+        p_note: $('adminCancelNote').value.trim() || null
+      });
+      if (error) throw error;
+      closeModal();
+      await refreshAdmin();
+      toast('Booking cancelled');
+    } catch (e) {
+      if (isMissingBackend(e)) toast(MIGRATION_MSG);
+      else if (/booking_not_cancellable/.test(String(e && e.message || ''))) toast('This booking cannot be cancelled now (maybe already cancelled or past).');
+      else toast('Could not cancel — please try again.');
+    } finally { done(); }
+  });
+}
+/* ----- Blocked tab ----- */
+function renderAdminBlockedTab() {
+  if (!adminData) return;
   const blockedList = adminData.blockedCustomers || [];
   $('blockedCustomers').innerHTML = blockedList.length ? blockedList.map(c => `
     <article class="booking-card cancelled">
@@ -1550,7 +1782,7 @@ async function renderAdmin() {
         <button class="btn btn-gold btn-sm" data-unblock="${esc(c.profile_id || '')}" data-unblock-mobile="${esc(c.mobile || '')}">Unblock customer</button>
       </div>
     </article>`).join('')
-    : `<p style="color:var(--muted)">No blocked customers. 2 no-shows will block a customer automatically.</p>`;
+    : `<div class="empty"><div class="empty-ico">✓</div><h3>No blocked customers</h3><p>2 no-shows will block a customer automatically for 30 days.</p></div>`;
   $('blockedCustomers').querySelectorAll('[data-unblock]').forEach(btn =>
     btn.addEventListener('click', async () => {
       if (!window.confirm('Unblock this customer? They can book again immediately.')) return;
@@ -1568,6 +1800,36 @@ async function renderAdmin() {
         else toast('Could not unblock — please try again.');
       } finally { done(); }
     }));
+}
+async function renderAdmin() {
+  if (!isAdmin()) {
+    $('adminStats').innerHTML = '';
+    setAdminTab('shops');
+    $('pendingSection').hidden = false;
+    $('pendingList').innerHTML = `
+      <div class="empty"><div class="empty-ico">🔒</div>
+      <h3>Admin access only</h3><p>This section is only for the platform admin.</p></div>`;
+    $('adminChips').innerHTML = '';
+    $('allStudios').innerHTML = '';
+    $('adminBookings').innerHTML = '';
+    $('adminBookingChips').innerHTML = '';
+    $('blockedCustomers').innerHTML = '';
+    return;
+  }
+  if (!adminData) {
+    $('adminStats').innerHTML = skeletonPanels(1);
+    $('pendingList').innerHTML = skeletonPanels(2);
+    $('allStudios').innerHTML = skeletonPanels(2);
+    $('adminBookings').innerHTML = skeletonPanels(2);
+    $('blockedCustomers').innerHTML = skeletonPanels(1);
+    await loadAdminData();
+    if (!adminData) return;
+  }
+  setAdminTab(adminTab);
+  renderAdminStats();
+  renderAdminShopsTab();
+  renderAdminBookingsTab();
+  renderAdminBlockedTab();
   watchReveal($('view-admin'));
   refreshChrome();
 }
@@ -1577,6 +1839,32 @@ async function refreshAdmin() {
   await loadMyData();
   renderAdmin();
   refreshChrome();
+}
+/* Keep current bookings current: while the admin view is open
+   and visible, reload every 45s (skipped while a modal is open
+   or a refresh is already running). Search text, tab and
+   filters are kept across re-renders. */
+let adminPollStarted = false;
+function startAdminPoll() {
+  if (adminPollStarted) return;
+  adminPollStarted = true;
+  setInterval(async () => {
+    if (adminRefreshing || !isAdmin() || !adminData) return;
+    if (!$('view-admin').classList.contains('is-active')) return;
+    if (document.hidden || $('modalRoot').innerHTML) return;
+    adminRefreshing = true;
+    try {
+      await loadAdminData();
+      if (adminData && $('view-admin').classList.contains('is-active')) {
+        renderAdminStats();
+        renderAdminShopsTab();
+        renderAdminBookingsTab();
+        renderAdminBlockedTab();
+        refreshChrome();
+      }
+    } catch (e) { /* next poll retries */ }
+    finally { adminRefreshing = false; }
+  }, 45000);
 }
 
 async function setStatus(studioId, status, btn) {
@@ -1820,8 +2108,23 @@ async function init() {
   $('logoutBtnMobile').addEventListener('click', logout);
   $('adminSearch').addEventListener('input', (ev) => {
     adminSearch = ev.target.value;
-    renderAdminStudios();   /* list only — search box keeps focus */
+    if (adminData) renderAdminShopsTab();   /* list only — search box keeps focus */
   });
+  $('adminBookingSearch').addEventListener('input', (ev) => {
+    adminBookingSearch = ev.target.value;
+    if (adminData) renderAdminBookingsTab();
+  });
+  document.querySelectorAll('[data-admin-tab]').forEach(btn =>
+    btn.addEventListener('click', () => setAdminTab(btn.dataset.adminTab)));
+  $('adminRefreshBtn').addEventListener('click', async (ev) => {
+    if (!isAdmin() || adminRefreshing) return;
+    adminRefreshing = true;
+    const done = busy(ev.target, 'Refreshing…');
+    try { await refreshAdmin(); toast('Admin data refreshed'); }
+    catch (e) { toast('Could not refresh — please try again.'); }
+    finally { adminRefreshing = false; done(); }
+  });
+  startAdminPoll();
   $('changeEmail').addEventListener('click', () => showLoginStep('email'));
   $('resendLink').addEventListener('click', async (ev) => {
     if (!loginEmailAddress || ev.target.disabled) return;

@@ -651,3 +651,75 @@ details.edit-panel[open]>summary::after{content:'▴'}
 
 /* Multi-service booking: per-service snapshot lines */
 .booking-services-detail{color:var(--muted);font-size:.9rem;line-height:1.55;margin:2px 0 7px;overflow-wrap:anywhere}
+
+/* ============ Admin redesign: overview + tabs (app style) ============
+   Zomato Partner stat cards + BookMyShow ticket bookings.
+   Shops / Bookings / Blocked are separate sticky tabs. */
+.admin-title-row{display:flex;justify-content:space-between;align-items:flex-start;gap:14px;flex-wrap:wrap;margin-bottom:20px}
+.admin-title-row .btn{min-height:44px}
+.admin-stats{grid-template-columns:repeat(auto-fit,minmax(158px,1fr))}
+.admin-stat-btn{text-align:left;width:100%;box-shadow:0 4px 16px rgba(28,24,12,.06);transition:transform .15s,border-color .15s,box-shadow .15s}
+.admin-stat-btn:hover{border-color:var(--gold);transform:translateY(-2px);box-shadow:var(--shadow)}
+.admin-stat-btn:active{transform:scale(.98)}
+.admin-stat-btn small{display:block;color:var(--muted);font-size:.78rem;margin-top:3px}
+.admin-stat-btn.is-alert{background:var(--gold-soft);border:1.5px solid var(--gold)}
+.admin-stat-btn.is-alert strong{color:var(--gold-text)}
+.admin-tabs{position:sticky;top:64px;z-index:40;display:flex;gap:8px;background:var(--bg);padding:10px 0 12px;margin-bottom:8px}
+.admin-tab{flex:1;min-height:52px;border-radius:14px;border:1.5px solid var(--line);background:var(--surface);font-weight:800;font-size:.98rem;color:var(--muted);display:inline-flex;align-items:center;justify-content:center;gap:8px;transition:background .18s,color .18s,border-color .18s,transform .15s;box-shadow:0 4px 14px rgba(28,24,12,.05)}
+.admin-tab:hover{border-color:var(--gold);color:var(--ink)}
+.admin-tab:active{transform:scale(.98)}
+.admin-tab.is-active{background:var(--dark);color:var(--on-dark);border-color:var(--dark)}
+.admin-tab-badge{background:var(--gold);color:var(--gold-ink);font-size:.72rem;font-weight:800;border-radius:99px;padding:2px 8px;min-width:24px;text-align:center}
+.admin-panel{animation:viewIn .25s ease both}
+.admin-panel .admin-head:first-child{margin-top:10px}
+/* Shop cards: photo + big name, easy to identify */
+.admin-shop-card{display:flex;gap:16px;background:var(--surface);border:1px solid var(--line);border-radius:var(--radius);padding:16px;margin-bottom:13px;box-shadow:0 4px 16px rgba(28,24,12,.05);animation:riseIn .3s ease backwards}
+.admin-shop-card.status-pending{border:1.5px solid var(--gold);background:linear-gradient(0deg,var(--gold-soft),var(--gold-soft)) ,var(--surface);background-blend-mode:soft-light}
+.admin-shop-card.status-suspended{opacity:.78}
+.admin-shop-photo{width:104px;height:88px;object-fit:cover;border-radius:12px;flex:none;background:#e9e1cf}
+.admin-shop-main{flex:1;min-width:0}
+.admin-shop-name{font-size:1.18rem;overflow-wrap:anywhere}
+.admin-shop-counts{display:flex;gap:8px;flex-wrap:wrap;margin-top:9px}
+.count-pill{background:var(--bg);border:1px solid var(--line);border-radius:99px;padding:4px 11px;font-size:.82rem;font-weight:700;color:var(--muted)}
+.count-pill.has{background:var(--green-soft);border-color:var(--green);color:var(--green)}
+.admin-contact-btn{display:inline-flex;align-items:center;min-height:32px;padding:3px 11px;border:1.5px solid var(--gold);border-radius:99px;color:var(--gold-text);font-weight:700;font-size:.82rem;text-decoration:none;margin-left:6px;vertical-align:middle;background:var(--surface)}
+.admin-contact-btn:hover{background:var(--gold-soft)}
+/* Booking tickets (BookMyShow style): date stub + details */
+.admin-day-head{font-size:1.05rem;margin:22px 0 12px}
+.admin-day-head:first-child{margin-top:6px}
+.admin-day-head span{color:var(--muted);font-weight:600;font-size:.9rem}
+.admin-ticket{display:flex;gap:0;background:var(--surface);border:1px solid var(--line);border-radius:var(--radius);margin-bottom:13px;overflow:hidden;box-shadow:0 4px 16px rgba(28,24,12,.05);animation:riseIn .3s ease backwards}
+.admin-ticket.cancelled{opacity:.62}
+.admin-ticket-when{flex:none;width:104px;background:var(--dark);color:var(--on-dark);display:flex;flex-direction:column;align-items:center;justify-content:center;gap:2px;padding:16px 8px;text-align:center;border-right:2px dashed var(--gold)}
+.admin-ticket-when small{color:var(--gold);font-weight:800;text-transform:uppercase;letter-spacing:1px;font-size:.72rem}
+.admin-ticket-when strong{font-size:1.25rem;line-height:1.1}
+.admin-ticket-when span{font-weight:700}
+.admin-ticket-when small:last-child{color:var(--on-dark-muted);text-transform:none;letter-spacing:0;font-weight:600}
+.admin-ticket-main{flex:1;min-width:0;padding:16px}
+.admin-ticket-shop{font-size:1.08rem;overflow-wrap:anywhere}
+.admin-ticket-amount{color:var(--gold-text);font-size:1.02rem}
+/* Status colours: one meaning everywhere */
+.status.pending{background:#f7e3ae;color:#7a5200}
+.status.approved,.status.live,.status.confirmed{background:var(--green-soft);color:var(--green)}
+.status.completed{background:var(--green);color:#fff}
+.status.suspended{background:#e8e2d4;color:#5c564c}
+.status.rejected,.status.cancelled{background:var(--red-soft);color:var(--red)}
+.status.no_show{background:var(--red);color:#fff}
+@media(max-width:560px){
+  .admin-stats{grid-template-columns:1fr 1fr}
+  .admin-stat{padding:14px}
+  .admin-stat strong{font-size:1.55rem}
+  .admin-tabs{top:60px}
+  .admin-tab{font-size:.9rem;min-height:50px;padding:6px 4px}
+  .admin-shop-card{padding:13px;gap:12px}
+  .admin-shop-photo{width:76px;height:76px}
+  .admin-shop-name{font-size:1.05rem}
+  .admin-ticket-when{width:82px;padding:13px 5px}
+  .admin-ticket-when strong{font-size:1.05rem}
+  .admin-ticket-main{padding:13px}
+  .admin-toolbar input[type=search]{max-width:none}
+}
+@media(prefers-reduced-motion:reduce){
+  .admin-panel,.admin-shop-card,.admin-ticket{animation:none}
+  .admin-stat-btn:hover,.admin-tab:active{transform:none}
+}
