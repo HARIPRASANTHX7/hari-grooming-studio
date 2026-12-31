@@ -303,6 +303,20 @@ later file after it, in order):
    lookup is by exact code), demo flagship studio renamed to
    "Race Course Grooming Co.", demo text updated to Mudizo.
    Idempotent. Run BEFORE pushing the Mudizo frontend.
+10. `feedback.sql` — customer feedback (separate from studio
+   reviews): locked `feedback` table (no direct anon/
+   authenticated reads or writes), `submit_feedback()` for
+   logged-in customers and guests (category, 5–1000 char
+   message, optional app stars, optional booking code,
+   optional guest name/mobile; contact info blocked; max
+   5/day per account/mobile/message), `my_feedback()` (own
+   feedback + status + admin reply), admin-only
+   `admin_feedback()` list and
+   `admin_set_feedback_status(id, new|seen|resolved, reply)`.
+   Also adds a race-proof unique index: one review per
+   customer per studio. Idempotent. Run BEFORE pushing the
+   feedback frontend (the form/admin tab show a friendly
+   "not live yet" message until it has run).
 
 Deploy order: run migrations 3 and 4 first, then push the
 frontend. The mobile number itself is **not OTP-verified**
