@@ -1,7 +1,7 @@
 'use strict';
 /* =========================================================
    HARI GROOMING STUDIO — PARTNER site (live Supabase backend)
-   Studio owners + Hari admin only. Login = email magic link via
+   Studio owners + Hari admin only. Login = Google (primary) or email magic link via
    Supabase Auth (free plan sends a link, not a code; mobile OTP
    later — SMS costs money).
    Dashboard/admin read & write the real database; RLS in
@@ -14,7 +14,7 @@ const DEFAULT_PHOTO = IMG('1585747860715-2ba37e788b70');
 
 const sb = (window.HGP_SUPABASE && window.supabase)
   ? window.supabase.createClient(window.HGP_SUPABASE.url, window.HGP_SUPABASE.publishableKey, {
-      auth: { detectSessionInUrl: true }   /* pick up the magic-link session from the redirect URL */
+      auth: { detectSessionInUrl: true }   /* pick up the auth session from the redirect URL */
     })
   : null;
 
@@ -57,10 +57,10 @@ function toast(msg) {
 }
 function busy(btn, label) {
   if (!btn) return () => {};
-  const old = btn.textContent;
+  const old = btn.innerHTML;   /* keep icons (e.g. Google "G") intact */
   btn.disabled = true;
   btn.textContent = label;
-  return () => { btn.disabled = false; btn.textContent = old; };
+  return () => { btn.disabled = false; btn.innerHTML = old; };
 }
 
 /* ---------- View switching (in place, animated, no scroll jumping) ---------- */
@@ -94,10 +94,13 @@ function refreshChrome() {
   $('pendingCount').textContent = pending;
 }
 
-/* ---------- Auth: email magic link (two steps, in place) ----------
-   Supabase Free plan cannot edit email templates and the default
-   email contains only a sign-in LINK (no 6-digit code), so login
-   is: enter email -> click the link in the email -> back here. */
+/* ---------- Auth: Google first, email magic link as fallback ----------
+   Google = one tap, no email rate limit. Email fallback: Supabase
+   Free plan cannot edit email templates and the default email
+   contains only a sign-in LINK (no 6-digit code), so that login
+   is: enter email -> click the link in the email -> back here.
+   Both return to this page; supabase-js reads the session from
+   the redirect URL (detectSessionInUrl). */
 function showAuth(which) {
   $('tabLogin').classList.toggle('is-active', which === 'login');
   $('tabRegister').classList.toggle('is-active', which === 'register');
@@ -141,6 +144,50 @@ function friendlyAuthError(e, action) {
     return 'That email address does not look valid — please check it.';
   }
   return `Could not ${action} the login link. Please try again.`;
+}
+
+async function loginWithGoogle() {
+  const btn = $('googleLoginBtn');
+  if (!sb) {
+    const message = 'Login service could not load — please refresh the page.';
+    $('loginErr').textContent = message;
+    toast(message);
+    return;
+  }
+  if (btn.disabled) return;
+  $('loginErr').textContent = '';
+  const status = $('loginStatus');
+  status.hidden = false;
+  status.textContent = 'Opening Google sign-in…';
+  const done = busy(btn, 'Opening Google…');
+  let leaving = false;
+  try {
+    /* On success the browser leaves for Google, so this promise
+       may never settle here — the timeout only guards against a
+       silent hang, it must not re-enable a redirect in progress
+       for a few seconds. */
+    const request = sb.auth.signInWithOAuth({
+      provider: 'google',
+      options: { redirectTo: window.location.origin + window.location.pathname }
+    });
+    const timeout = new Promise((_, reject) =>
+      setTimeout(() => reject(new Error('login_timeout')), 15000));
+    const { error } = await Promise.race([request, timeout]);
+    if (error) throw error;
+    leaving = true;   /* redirecting to Google — stay disabled */
+  } catch (e) {
+    status.hidden = true;
+    const msg = (e && e.message) || '';
+    const message = /login_timeout/.test(msg)
+      ? 'No response from the login service — check your internet and try again.'
+      : /provider|not enabled|unsupported|disabled/i.test(msg)
+        ? 'Google login is not available yet — please use the email login link below.'
+        : 'Could not open Google login. Please try again, or use the email login link below.';
+    $('loginErr').textContent = message;
+    toast(message);
+  } finally {
+    if (!leaving) done();
+  }
 }
 
 async function submitLogin(ev) {
@@ -235,7 +282,7 @@ async function loadAdminData() {
 async function submitPartnerForm(ev) {
   ev.preventDefault();
   if (!currentUser) {
-    toast('Login with your email first, then register your studio');
+    toast('Please login first, then register your studio');
     showAuth('login');
     return;
   }
@@ -544,6 +591,7 @@ async function init() {
   $('tabLogin').addEventListener('click', () => showAuth('login'));
   $('tabRegister').addEventListener('click', () => showAuth('register'));
   $('loginForm').addEventListener('submit', submitLogin);
+  $('googleLoginBtn').addEventListener('click', loginWithGoogle);
   $('partnerForm').addEventListener('submit', submitPartnerForm);
   $('successLogin').addEventListener('click', () => showView('dashboard'));
   $('successRegisterAnother').addEventListener('click', () => showAuth('register'));
@@ -568,29 +616,34 @@ async function init() {
     $('loginErr').textContent = 'Login service could not load — please refresh the page.'; toast('Backend not connected — check shared/config.js');
     return;
   }
-  /* Magic-link return: supabase-js reads the session from the URL
-     hash (detectSessionInUrl). An expired/used link comes back
-     with an error in the hash instead — explain it simply. */
+  /* Auth return (Google OAuth or email magic link): supabase-js
+     reads the session from the redirect URL (detectSessionInUrl).
+     A cancelled/expired login comes back with an error instead —
+     explain it simply. */
   const hashParams = new URLSearchParams(window.location.hash.replace(/^#/, ''));
-  const cameFromMagicLink = hashParams.has('access_token') || hashParams.has('error');
+  const queryParams = new URLSearchParams(window.location.search);
+  const cameFromAuth = hashParams.has('access_token') || hashParams.has('error')
+    || queryParams.has('code') || queryParams.has('error');
   const cleanAuthUrl = () => {
-    if (window.location.hash) {
-      history.replaceState(null, '', window.location.pathname + window.location.search);
-    }
+    const url = new URL(window.location.href);
+    ['code', 'state', 'error', 'error_code', 'error_description']
+      .forEach(k => url.searchParams.delete(k));
+    url.hash = '';
+    history.replaceState(null, '', url.pathname + url.search);
   };
-  if (hashParams.has('error')) {
+  if (hashParams.has('error') || queryParams.has('error')) {
     $('loginErr').textContent =
-      'That login link has expired or was already used. Enter your email to get a fresh link.';
+      'Login was cancelled or the link expired. Please try again.';
     cleanAuthUrl();
   }
 
-  /* Restore session (magic-link login persists on this device),
-     including the session supabase-js just parsed from the URL. */
+  /* Restore session (login persists on this device), including
+     the session supabase-js just parsed from the redirect URL. */
   const { data } = await sb.auth.getSession();
   if (data && data.session) {
     currentUser = data.session.user;
     await afterLogin();
-    if (cameFromMagicLink) {
+    if (cameFromAuth) {
       cleanAuthUrl();
       toast('Welcome! You are logged in.');
     }

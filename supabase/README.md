@@ -20,9 +20,12 @@ code or GitHub. They stay only in the Supabase dashboard.
   cancels via `get_my_booking` / `cancel_my_booking` (code + mobile
   must both match). If the backend is unreachable, the site falls
   back to embedded demo studios with a small "demo mode" note.
-- **Partner site** login is an **email magic link** (Supabase
-  Auth): enter email → "Send login link" → click the link in the
-  email → back on the partner site, logged in → dashboard.
+- **Partner site** login is **Google first, email magic link as
+  fallback** (Supabase Auth): "Continue with Google" → pick the
+  Google account → back on the partner site, logged in →
+  dashboard. Or enter email → "Send login link" → click the link
+  in the email. Google avoids the free email sender's tight rate
+  limit, so it is the primary button.
   Session persists on the device; logout works. Registering a studio needs login and
   inserts it as `pending` with the owner attached, plus a starting
   "Classic Haircut" service and the owner as first barber, so it is
@@ -37,9 +40,9 @@ code or GitHub. They stay only in the Supabase dashboard.
 
 ## Make Hari admin (one time)
 
-1. Open the partner site and login once with Hari's email
-   (`hariprasanthx7@gmail.com`) using the email login link. This
-   creates his auth user + profile row.
+1. Open the partner site and login once with Hari's Google
+   account (`hariprasanthx7@gmail.com`), or the email login link
+   for the same address. This creates his auth user + profile row.
 2. In the Supabase dashboard → **SQL Editor**, run:
 
    ```sql
@@ -50,6 +53,33 @@ code or GitHub. They stay only in the Supabase dashboard.
 
 3. Logout and login again on the partner site — the **Admin** tab
    now appears, with the pending studios waiting for approval.
+
+## Google login setup (one time)
+
+The partner site code already calls
+`signInWithOAuth({ provider: 'google', redirectTo: <partner page> })`.
+Until the provider is enabled below, the button shows a friendly
+"not available yet" message and email login still works.
+
+1. **Google Cloud Console** → create/select a project → APIs &
+   Services → OAuth consent screen (External; app name
+   "Hari Grooming Studio", support email Hari's) → Credentials →
+   Create OAuth client ID → **Web application**:
+   - Authorized JavaScript origin:
+     `https://hariprasanthx7.github.io`
+   - Authorized redirect URI:
+     `https://pvoyrdakuakurkhfdbwx.supabase.co/auth/v1/callback`
+   Copy the Client ID + Client secret.
+2. **Supabase dashboard** → Authentication → Providers → **Google**
+   → enable, paste Client ID + Client secret, save.
+3. **Supabase** → Authentication → URL Configuration: site URL and
+   redirect allow-list already include the partner page
+   (`https://hariprasanthx7.github.io/hari-grooming-studio/partner/`);
+   add the custom-domain partner URL there too if the site moves.
+4. Test: partner site → "Continue with Google" → pick account →
+   lands back on the partner site logged in (dashboard, or Admin
+   for Hari once promoted). The profile row is created by the
+   signup trigger, same as email login.
 
 ## Email magic-link notes
 
