@@ -278,6 +278,27 @@ later file after it, in order):
    pushing the multi-service frontend (frontend falls back to
    single-service booking with a friendly message if missing).
 
+8. `security-hardening-3.sql` — contact privacy (no direct
+   contact outside the app): partners see the booker's name
+   only (never the customer mobile), customers never see the
+   studio phone/WhatsApp, admin keeps full details. Booking /
+   studio reads move to role-scoped RPCs
+   (`partner_my_bookings`, `admin_all_bookings`,
+   `customer_my_bookings`, `partner_my_studios`,
+   `admin_all_studios`, `my_reviews`) and the sensitive
+   columns (`bookings.customer_mobile/customer_id`,
+   `studios.phone/whatsapp/owner_id/owner_name`,
+   `reviews.customer_id`) are revoked from direct table
+   reads. Partner cancel / complete RPCs no longer return the
+   full booking row. In-app communication instead: customer
+   note at booking (`p_note`), partner completion message,
+   cancel reason/note in My Bookings; phone numbers / contact
+   links in free text are blocked server-side
+   (`contact_info_not_allowed`). Run BEFORE pushing the
+   matching frontend (frontend falls back to old queries with
+   numbers stripped in the browser if missing, but privacy is
+   only enforced once this migration has run).
+
 Deploy order: run migrations 3 and 4 first, then push the
 frontend. The mobile number itself is **not OTP-verified**
 (needs a paid SMS/WhatsApp provider — future); Google identity
