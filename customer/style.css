@@ -314,3 +314,5 @@ form.panel label{display:block;margin-bottom:16px}
 /* Customer site: single discreet link to the partner site (footer only) */
 .partner-site-link{color:var(--on-dark-muted);font-size:.86rem;text-decoration:none;display:inline-block;margin-top:6px}
 .partner-site-link:hover{color:var(--gold)}
+
+.btn:disabled{opacity:.55;cursor:not-allowed}

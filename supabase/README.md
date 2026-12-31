@@ -32,8 +32,12 @@ code or GitHub. They stay only in the Supabase dashboard.
   bookable as soon as it is approved.
 - **Dashboard** shows the partner's own studio(s) with status
   (live / pending / rejected), today's + upcoming bookings, stats,
-  service price edits and the open/closed toggle — all writing
-  straight to the database, so the customer site sees changes.
+  service price edits, add/remove service, add/remove barber and
+  the open/closed toggle — all writing straight to the database,
+  so the customer site sees changes. Approved studios show on the
+  customer site even with no services yet (call/WhatsApp to book);
+  `supabase/backfill-services.sql` (run once, idempotent) adds a
+  default service + barber to approved/pending studios missing them.
 - **Admin tab** appears only when `profiles.role = 'admin'`.
   Admin sees pending studios, approves/rejects via the
   `set_studio_status` RPC, all studios, recent bookings and counts.

@@ -227,6 +227,7 @@ function mapStudio(row, services, barbers, reviews) {
     closeHour: hourOf(row.close_time, 21),
     hoursLabel: row.hours_label || `${fmtTime((row.open_time || '10:00').slice(0, 5))} – ${fmtTime((row.close_time || '21:00').slice(0, 5))}`,
     closedManually: row.is_open === false,
+    startingPrice: row.starting_price != null ? Number(row.starting_price) : null,
     tags: row.tags || [], photo: safeImg(row.image_url, IMG('1585747860715-2ba37e788b70')),
     gallery: row.gallery_urls || [], about: row.about || '',
     services: services.map(x => ({
@@ -261,10 +262,10 @@ async function loadStudios() {
       (m[r.studio_id] = m[r.studio_id] || []).push(r); return m;
     }, {});
     const svcBy = byStudio(services.data), barBy = byStudio(barbers.data), revBy = byStudio(reviews.data);
+    /* Approved = live on the customer site, even before the owner
+       adds services — never hide an approved studio. */
     STUDIOS = studios.data
-      .map(row => mapStudio(row, svcBy[row.id] || [], barBy[row.id] || [], revBy[row.id] || []))
-      .filter(s => s.services.length);
-    if (!STUDIOS.length) throw new Error('no bookable studios');
+      .map(row => mapStudio(row, svcBy[row.id] || [], barBy[row.id] || [], revBy[row.id] || []));
     demoMode = false;
     note.hidden = true;
   } catch (e) {
@@ -289,7 +290,13 @@ const esc = (s) => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<'
 const safeImg = (u, fb) => { try { const x = new URL(String(u || '')); return x.protocol === 'https:' ? x.href : fb; } catch (e) { return fb; } };
 const safePhone = (p) => { const d = String(p || '').replace(/\D/g, '').slice(-10); return /^[6-9]\d{9}$/.test(d) ? d : '9876543210'; };
 const inr = (n) => '₹' + Number(n).toLocaleString('en-IN');
-const startPrice = (studio) => Math.min(...studio.services.map(s => s.price));
+/* Cheapest service, else the studio's quoted starting price,
+   else null (shown as '—'). Never Infinity from Math.min(...[]). */
+const startPrice = (studio) => studio.services.length
+  ? Math.min(...studio.services.map(x => x.price))
+  : (studio.startingPrice != null ? studio.startingPrice : null);
+const priceLabel = (studio) => { const p = startPrice(studio); return p == null ? '—' : inr(p); };
+const bookable = (studio) => studio.services.length > 0;
 const isOpenNow = (studio) => { if (studio.closedManually) return false; const h = new Date().getHours(); return h >= studio.openHour && h < studio.closeHour; };
 const stars = (r) => '★★★★★'.slice(0, Math.round(r)) + '☆☆☆☆☆'.slice(0, 5 - Math.round(r));
 const reducedMotion = () => window.matchMedia('(prefers-reduced-motion: reduce)').matches;
@@ -349,7 +356,8 @@ function studioMatches(s) {
   if (q && !hay.includes(q)) return false;
   if (filters.area !== 'All' && s.area !== filters.area) return false;
   if (s.rating < filters.rating) return false;
-  if (startPrice(s) > filters.price) return false;
+  const sp = startPrice(s);
+  if (sp != null && sp > filters.price) return false;
   if (filters.openNow && !isOpenNow(s)) return false;
   return true;
 }
@@ -361,8 +369,8 @@ function renderStudios(immediate = false) {
     const list = getAllStudios().filter(studioMatches);
     const sorters = {
       'rating': (a, b) => b.rating - a.rating || b.reviews - a.reviews,
-      'price-low': (a, b) => startPrice(a) - startPrice(b),
-      'price-high': (a, b) => startPrice(b) - startPrice(a),
+      'price-low': (a, b) => (startPrice(a) ?? Infinity) - (startPrice(b) ?? Infinity),
+      'price-high': (a, b) => (startPrice(b) ?? -1) - (startPrice(a) ?? -1),
       'distance': (a, b) => a.distanceKm - b.distanceKm
     };
     list.sort(sorters[filters.sort] || sorters.rating);
@@ -383,8 +391,10 @@ function renderStudios(immediate = false) {
           </div>
           <p class="studio-meta">${esc(s.area)} · <span class="${open ? 'open-now' : 'closed-now'}">${open ? 'Open now' : 'Closed'}</span></p>
           <div class="studio-foot">
-            <span class="price-from">From<strong>${inr(startPrice(s))}</strong></span>
-            <button class="btn btn-gold btn-sm" data-book="${esc(s.id)}">Book</button>
+            <span class="price-from">From<strong>${priceLabel(s)}</strong></span>
+            ${bookable(s)
+              ? `<button class="btn btn-gold btn-sm" data-book="${esc(s.id)}">Book</button>`
+              : `<a class="btn btn-ghost btn-sm" href="tel:+91${safePhone(s.phone)}">Call to book</a>`}
           </div>
         </div>
       </article>`;
@@ -435,31 +445,37 @@ function openStudio(id) {
       <div>
         <div class="panel">
           <h3>Services</h3>
-          ${s.services.map(x => `
+          ${s.services.length ? s.services.map(x => `
             <div class="service-row">
               <div><strong>${esc(x.name)}</strong><p>${x.duration} mins</p></div>
               <div class="service-side">
                 <div class="service-price"><strong>${inr(x.price)}</strong></div>
                 <button class="btn btn-ghost btn-sm" data-book-service="${esc(x.id)}">Book</button>
               </div>
-            </div>`).join('')}
+            </div>`).join('')
+            : '<p class="about">Services being added — call or WhatsApp the studio to book.</p>'}
         </div>
         <div class="panel">
           <h3>Barbers</h3>
-          ${s.barbers.map(b => `
+          ${s.barbers.length ? s.barbers.map(b => `
             <div class="barber-row">
               <div class="barber-main"><img src="${esc(b.img)}" alt="${esc(b.name)}"><div><strong>${esc(b.name)}</strong><p>${esc(b.role)}${b.exp ? ' · ' + esc(b.exp) : ''}</p></div></div>
               <span class="stars" aria-label="Rated ${b.rating}">${stars(b.rating)}</span>
-            </div>`).join('')}
+            </div>`).join('')
+            : '<p class="about">Barber details coming soon.</p>'}
           <h3>Reviews</h3>
-          ${s.reviewsList.map(r => `
-            <div class="review"><strong>${esc(r.name)}</strong> <span class="stars">${stars(r.rating)}</span><p>${esc(r.text)}</p></div>`).join('')}
+          ${s.reviewsList.length ? s.reviewsList.map(r => `
+            <div class="review"><strong>${esc(r.name)}</strong> <span class="stars">${stars(r.rating)}</span><p>${esc(r.text)}</p></div>`).join('')
+            : '<p class="about">No reviews yet — be the first to visit.</p>'}
         </div>
       </div>
       <aside class="panel sticky-book">
-        <p class="from">Services from <strong>${inr(startPrice(s))}</strong></p>
+        <p class="from">Services from <strong>${priceLabel(s)}</strong></p>
         ${s.offer ? `<p class="offer-line">🎁 ${esc(s.offer)}</p>` : ''}
-        <button class="btn btn-gold btn-block btn-lg" id="detailBookBtn" style="margin:14px 0">Book a slot</button>
+        ${bookable(s)
+          ? '<button class="btn btn-gold btn-block btn-lg" id="detailBookBtn" style="margin:14px 0">Book a slot</button>'
+          : `<button class="btn btn-gold btn-block btn-lg" id="detailBookBtn" style="margin:14px 0" disabled>Services being added</button>
+             <p class="about" style="margin-bottom:12px">Online booking opens soon — call or WhatsApp to book now.</p>`}
         <div class="info-row">📍<span>${esc(s.address)}</span></div>
         <div class="info-row">🕐<span>${esc(s.hoursLabel)}</span></div>
         <div class="info-row">📞<span><a href="tel:+91${safePhone(s.phone)}">${esc(s.phone)}</a></span></div>
@@ -469,7 +485,7 @@ function openStudio(id) {
         </div>
       </aside>
     </div>`;
-  $('detailBookBtn').addEventListener('click', () => startBooking(s.id));
+  if (bookable(s)) $('detailBookBtn').addEventListener('click', () => startBooking(s.id));
   $('studioDetail').querySelectorAll('[data-book-service]').forEach(btn =>
     btn.addEventListener('click', () => startBooking(s.id, btn.dataset.bookService)));
   showView('studio');
@@ -567,8 +583,10 @@ function selectedBarberName() {
 function startBooking(studioId, serviceId = null) {
   const s = findStudio(studioId);
   if (!s) return;
+  if (!s.services.length) { toast('Services being added — please call the studio to book'); return; }
   booking.studioId = studioId;
-  booking.serviceId = serviceId || s.services[0].id;
+  booking.serviceId = (serviceId && s.services.some(x => x.id === serviceId))
+    ? serviceId : s.services[0].id;
   booking.barberId = 'any';
   /* Start on the first day that actually has a free slot, so opening
      the sheet late at night doesn't land on a dead "no slots" day. */

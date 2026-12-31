@@ -355,3 +355,8 @@ form.panel label{display:block;margin-bottom:16px}
 @media (prefers-reduced-motion: reduce){
   .auth-panel.enter-next,.auth-panel.enter-prev{animation:none}
 }
+
+/* Add service / barber rows in the dashboard */
+.add-row{display:grid;grid-template-columns:1fr 110px 90px auto;gap:10px;align-items:center}
+.add-row input{padding:11px 12px}
+@media(max-width:640px){.add-row{grid-template-columns:1fr 1fr}.add-row .btn{grid-column:1/-1}}

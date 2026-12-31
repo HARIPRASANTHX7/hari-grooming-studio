@@ -690,8 +690,12 @@ join public.studios st on st.slug = v.studio_slug
 on conflict (studio_id, customer_name, review_text) do nothing;
 
 -- The 2 pending partner applications Hari approves in Admin.
--- starting_price is the applicant's quoted starting price; real
--- services are added after approval (like applicationToStudio()).
+-- starting_price is the applicant's quoted starting price.
+-- NOTE: these seeded rows have no services/barbers — run
+-- supabase/backfill-services.sql once (idempotent) so approved
+-- studios are bookable. Partner self-registration already
+-- creates a default service + barber, and the customer site
+-- shows approved studios even before services exist.
 insert into public.studios
   (slug, owner_name, name, area, city, address, phone, whatsapp,
    image_url, about, tags, rating, review_count, distance_km,

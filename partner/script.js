@@ -23,6 +23,7 @@ let currentProfile = null;   // profiles row (role: customer|partner|admin)
 let loginEmailAddress = '';
 let myStudios = [];          // studios owned by currentUser
 let myServices = {};         // studio_id -> services[]
+let myBarbers = {};          // studio_id -> barbers[]
 let myBookings = [];         // bookings for own studios
 let adminData = null;        // {pending, studios, bookings} when admin
 
@@ -235,7 +236,7 @@ async function logout() {
   if (sb) await sb.auth.signOut();
   currentUser = null;
   currentProfile = null;
-  myStudios = []; myServices = {}; myBookings = []; adminData = null;
+  myStudios = []; myServices = {}; myBarbers = {}; myBookings = []; adminData = null;
   showLoginStep('email');
   toast('Logged out');
   showView('landing');
@@ -243,7 +244,7 @@ async function logout() {
 
 /* ---------- Data loading ---------- */
 async function loadMyData() {
-  myStudios = []; myServices = {}; myBookings = [];
+  myStudios = []; myServices = {}; myBarbers = {}; myBookings = [];
   if (!sb || !currentUser) return;
   const { data: studios, error } = await sb.from('studios')
     .select('*').eq('owner_id', currentUser.id).order('created_at');
@@ -251,13 +252,17 @@ async function loadMyData() {
   myStudios = studios;
   if (!studios.length) return;
   const ids = studios.map(s => s.id);
-  const [services, bookings] = await Promise.all([
-    sb.from('services').select('*').in('studio_id', ids).order('price'),
+  const [services, barbers, bookings] = await Promise.all([
+    sb.from('services').select('*').in('studio_id', ids).eq('is_active', true).order('price'),
+    sb.from('barbers').select('*').in('studio_id', ids).eq('is_active', true).order('name'),
     sb.from('bookings').select('*, services(name), barbers(name), studios(name, area)')
       .in('studio_id', ids).order('booking_date').order('slot_time')
   ]);
   (services.data || []).forEach(s => {
     (myServices[s.studio_id] = myServices[s.studio_id] || []).push(s);
+  });
+  (barbers.data || []).forEach(b => {
+    (myBarbers[b.studio_id] = myBarbers[b.studio_id] || []).push(b);
   });
   myBookings = bookings.data || [];
 }
@@ -325,12 +330,15 @@ async function submitPartnerForm(ev) {
     if (error) throw error;
     /* Starting service so the studio is bookable once approved;
        partner can edit prices/add more from the dashboard later. */
+    /* RLS (services_write_own / barbers_write_own) lets the owner
+       insert these. Non-fatal: the studio row already exists, so a
+       failure here must not look like a failed application (retry
+       would duplicate it) — owner can add services in dashboard. */
     const { error: svcError } = await sb.from('services').insert({
       studio_id: studio.id, slug: 'classic', name: 'Classic Haircut',
       price: Number(values.pPrice), duration_min: 30, is_active: true
     });
-    if (svcError) throw svcError;
-    await sb.from('barbers').insert({
+    const { error: barberError } = await sb.from('barbers').insert({
       studio_id: studio.id, slug: 'owner', name: values.pOwner,
       role: 'Owner & Barber', rating: 0, is_active: true
     });
@@ -339,7 +347,10 @@ async function submitPartnerForm(ev) {
     $('partnerForm').hidden = true;
     $('partnerSuccess').hidden = false;
     $('partnerSuccessText').textContent =
-      `Thanks ${values.pOwner}! "${values.pStudio}" (${values.pArea}) has been submitted. Hari will review and approve it — then customers can book your studio.`;
+      `Thanks ${values.pOwner}! "${values.pStudio}" (${values.pArea}) has been submitted. Hari will review and approve it — then customers can book your studio.` +
+      ((svcError || barberError)
+        ? ' Please add your services from the dashboard so online booking can open.'
+        : '');
     toast('Studio application submitted');
     await loadMyData();
   } catch (e) {
@@ -424,13 +435,34 @@ function renderDashboard() {
       </div>
       <div class="panel">
         <h3>Services &amp; prices</h3>
-        <p style="color:var(--muted);font-size:.9rem;margin-bottom:8px">Edit a price and save — customers see the new price on the customer site.</p>
-        ${services.length ? services.map(s => `
+        <p style="color:var(--muted);font-size:.9rem;margin-bottom:8px">${services.length
+          ? 'Edit a price and save — customers see the new price on the customer site.'
+          : 'Add at least one service so customers can book online.'}</p>
+        ${services.map(s => `
           <div class="price-edit-row">
             <div><strong>${esc(s.name)}</strong><p>${s.duration_min} mins</p></div>
             <span class="price-input">₹<input type="number" min="50" max="10000" value="${s.price}" data-price-for="${s.id}" aria-label="Price for ${esc(s.name)}"></span>
-          </div>`).join('') : '<p style="color:var(--muted)">No services yet.</p>'}
+            <button class="btn btn-ghost btn-sm" data-remove-service="${s.id}" data-studio="${studio.id}" aria-label="Remove ${esc(s.name)}">Remove</button>
+          </div>`).join('')}
         ${services.length ? `<button class="btn btn-gold btn-block" data-save-prices="${studio.id}" style="margin-top:16px">Save prices</button>` : ''}
+        <h3 style="margin-top:22px">Add a service</h3>
+        <div class="add-row">
+          <input type="text" maxlength="60" placeholder="Service name (e.g. Beard Trim)" data-new-service-name="${studio.id}" aria-label="New service name">
+          <input type="number" min="50" max="10000" placeholder="₹ Price" data-new-service-price="${studio.id}" aria-label="New service price">
+          <input type="number" min="10" max="240" step="5" value="30" data-new-service-duration="${studio.id}" aria-label="Duration in minutes">
+          <button class="btn btn-gold" data-add-service="${studio.id}">Add service</button>
+        </div>
+        <h3 style="margin-top:22px">Barbers</h3>
+        ${(myBarbers[studio.id] || []).length ? (myBarbers[studio.id] || []).map(b => `
+          <div class="price-edit-row">
+            <div><strong>${esc(b.name)}</strong><p>${esc(b.role || 'Barber')}</p></div>
+            <button class="btn btn-ghost btn-sm" data-remove-barber="${b.id}" data-studio="${studio.id}" aria-label="Remove ${esc(b.name)}">Remove</button>
+          </div>`).join('') : '<p style="color:var(--muted)">No barbers yet — add yourself so customers can pick a barber.</p>'}
+        <div class="add-row" style="margin-top:12px">
+          <input type="text" maxlength="60" placeholder="Barber name" data-new-barber-name="${studio.id}" aria-label="New barber name">
+          <input type="text" maxlength="40" placeholder="Role (e.g. Senior Barber)" data-new-barber-role="${studio.id}" aria-label="New barber role">
+          <button class="btn btn-gold" data-add-barber="${studio.id}">Add barber</button>
+        </div>
       </div>
     </div>`;
   }).join('') + `
@@ -442,6 +474,14 @@ function renderDashboard() {
     btn.addEventListener('click', () => toggleOpen(btn.dataset.toggleOpen, btn)));
   body.querySelectorAll('[data-save-prices]').forEach(btn =>
     btn.addEventListener('click', () => savePrices(btn.dataset.savePrices, btn)));
+  body.querySelectorAll('[data-add-service]').forEach(btn =>
+    btn.addEventListener('click', () => addService(btn.dataset.addService, btn)));
+  body.querySelectorAll('[data-remove-service]').forEach(btn =>
+    btn.addEventListener('click', () => removeRow('services', btn.dataset.removeService, btn, 'Service removed')));
+  body.querySelectorAll('[data-add-barber]').forEach(btn =>
+    btn.addEventListener('click', () => addBarber(btn.dataset.addBarber, btn)));
+  body.querySelectorAll('[data-remove-barber]').forEach(btn =>
+    btn.addEventListener('click', () => removeRow('barbers', btn.dataset.removeBarber, btn, 'Barber removed')));
   const reg = $('dashRegisterAnother');
   if (reg) reg.addEventListener('click', () => { showView('landing'); showAuth('register'); });
 }
@@ -485,6 +525,51 @@ async function savePrices(studioId, btn) {
   } catch (e) {
     toast('Could not save prices — please try again.');
   } finally { done(); }
+}
+
+/* ---------- Services & barbers (own studio, RLS-enforced) ---------- */
+async function addService(studioId, btn) {
+  const name = document.querySelector(`[data-new-service-name="${studioId}"]`).value.trim();
+  const price = Number(document.querySelector(`[data-new-service-price="${studioId}"]`).value);
+  const duration = Number(document.querySelector(`[data-new-service-duration="${studioId}"]`).value);
+  if (name.length < 3 || name.length > 60) { toast('Enter a service name (3–60 letters)'); return; }
+  if (!price || price < 50 || price > 10000) { toast('Price must be between ₹50 and ₹10,000'); return; }
+  if (!duration || duration < 10 || duration > 240) { toast('Duration must be 10–240 minutes'); return; }
+  const done = busy(btn, 'Adding…');
+  const { error } = await sb.from('services').insert({
+    studio_id: studioId, name, price, duration_min: duration, is_active: true
+  });
+  done();
+  if (error) { toast('Could not add service — please try again.'); return; }
+  toast('Service added — live on the customer site');
+  await loadMyData();
+  renderDashboard();   /* in place — no scroll change */
+}
+
+async function addBarber(studioId, btn) {
+  const name = document.querySelector(`[data-new-barber-name="${studioId}"]`).value.trim();
+  const role = document.querySelector(`[data-new-barber-role="${studioId}"]`).value.trim();
+  if (name.length < 2 || name.length > 60) { toast('Enter the barber name'); return; }
+  const done = busy(btn, 'Adding…');
+  const { error } = await sb.from('barbers').insert({
+    studio_id: studioId, name, role: role || 'Barber', rating: 0, is_active: true
+  });
+  done();
+  if (error) { toast('Could not add barber — please try again.'); return; }
+  toast('Barber added');
+  await loadMyData();
+  renderDashboard();
+}
+
+/* Deactivate instead of delete: old bookings keep their reference. */
+async function removeRow(table, id, btn, msg) {
+  const done = busy(btn, '…');
+  const { error } = await sb.from(table).update({ is_active: false }).eq('id', id);
+  done();
+  if (error) { toast('Could not remove — please try again.'); return; }
+  toast(msg);
+  await loadMyData();
+  renderDashboard();
 }
 
 /* ---------- Admin (Hari only) ---------- */
