@@ -3,7 +3,7 @@
 <head>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
-<meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' https://cdn.jsdelivr.net; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; font-src 'self' https://fonts.gstatic.com; img-src 'self' https: data:; connect-src 'self' https://pvoyrdakuakurkhfdbwx.supabase.co wss://pvoyrdakuakurkhfdbwx.supabase.co; object-src 'none'; base-uri 'self'; form-action 'self'">
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' https://cdn.jsdelivr.net; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; font-src 'self' https://fonts.gstatic.com; img-src 'self' https: data: blob:; connect-src 'self' https://pvoyrdakuakurkhfdbwx.supabase.co wss://pvoyrdakuakurkhfdbwx.supabase.co; object-src 'none'; base-uri 'self'; form-action 'self'">
 <meta name="referrer" content="strict-origin-when-cross-origin">
 <title>Hari Grooming Studio Partner — Grow your studio</title>
 <meta name="description" content="Partner dashboard for grooming studio owners: bookings, services, earnings.">
@@ -92,16 +92,68 @@
 
     <form class="panel auth-panel" id="partnerForm" novalidate hidden>
       <h3>Register your studio</h3>
-      <p class="page-sub" style="margin-bottom:16px">Just the essentials. You will login first; our admin approves your studio before customers can book it.</p>
+      <p class="page-sub" style="margin-bottom:16px">Fill your shop details once — customers will see all this. Login first, then submit; Hari approves your studio before customers can book it.</p>
+
+      <h4 class="form-section">Owner &amp; contact</h4>
       <div class="form-grid">
         <label>Owner name *<input id="pOwner" maxlength="60" type="text" placeholder="Your name" autocomplete="name"><small class="err" data-err="pOwner"></small></label>
         <label>Mobile number *<input id="pPhone" type="tel" inputmode="numeric" maxlength="10" placeholder="10-digit mobile" autocomplete="tel"><small class="err" data-err="pPhone"></small></label>
+      </div>
+      <label class="check-row"><input type="checkbox" id="pWhatsappSame" checked> WhatsApp number is same as mobile</label>
+      <label id="pWhatsappWrap" hidden>WhatsApp number *<input id="pWhatsapp" type="tel" inputmode="numeric" maxlength="10" placeholder="10-digit WhatsApp number"><small class="err" data-err="pWhatsapp"></small></label>
+
+      <h4 class="form-section">Studio details</h4>
+      <div class="form-grid">
         <label>Studio name *<input id="pStudio" maxlength="80" type="text" placeholder="e.g. Royal Cuts Studio"><small class="err" data-err="pStudio"></small></label>
         <label>Area *<input id="pArea" maxlength="60" type="text" placeholder="e.g. RS Puram"><small class="err" data-err="pArea"></small></label>
+        <label>City *<input id="pCity" maxlength="60" type="text" value="Coimbatore" placeholder="City"><small class="err" data-err="pCity"></small></label>
+        <label>Pincode *<input id="pPincode" type="tel" inputmode="numeric" maxlength="6" placeholder="e.g. 641002"><small class="err" data-err="pPincode"></small></label>
       </div>
       <label>Address *<input id="pAddress" maxlength="200" type="text" placeholder="Shop no, street, landmark"><small class="err" data-err="pAddress"></small></label>
-      <label>Starting price (₹) *<input id="pPrice" type="number" min="50" max="5000" placeholder="e.g. 200"><small class="err" data-err="pPrice"></small></label>
-      <button class="btn btn-gold btn-block btn-lg" type="submit">Submit for approval</button>
+      <label>About your shop (max 500 letters)<textarea id="pAbout" maxlength="500" rows="3" placeholder="e.g. Best fade cuts near RS Puram. AC shop, experienced barbers…"></textarea><small class="err" data-err="pAbout"></small></label>
+
+      <h4 class="form-section">Timings</h4>
+      <div class="form-grid">
+        <label>Opening time *<input id="pOpen" type="time" value="10:00"><small class="err" data-err="pOpen"></small></label>
+        <label>Closing time *<input id="pClose" type="time" value="21:00"><small class="err" data-err="pClose"></small></label>
+        <label>Weekly off day
+          <select id="pWeeklyOff">
+            <option value="">No weekly off (open all days)</option>
+            <option value="monday">Monday</option>
+            <option value="tuesday">Tuesday</option>
+            <option value="wednesday">Wednesday</option>
+            <option value="thursday">Thursday</option>
+            <option value="friday">Friday</option>
+            <option value="saturday">Saturday</option>
+            <option value="sunday">Sunday</option>
+          </select><small class="err" data-err="pWeeklyOff"></small></label>
+      </div>
+
+      <h4 class="form-section">Location</h4>
+      <label>Google Maps link (optional)<input id="pMaps" maxlength="500" type="url" placeholder="https://maps.app.goo.gl/…"><small class="err" data-err="pMaps"></small></label>
+      <div class="btn-row" style="justify-content:flex-start;margin-top:0">
+        <button class="btn btn-ghost btn-sm" type="button" id="pLocationBtn">📍 Use my current location</button>
+        <span class="fine" id="pLocationStatus" style="margin-top:0" role="status" aria-live="polite">Stand inside your shop and tap this — customers can find you easily.</span>
+      </div>
+
+      <h4 class="form-section">Shop photos (max 6)</h4>
+      <label>Add photos<input id="pPhotos" type="file" accept="image/*" multiple></label>
+      <p class="fine" style="margin-top:0">First photo becomes your cover photo. Photos upload when you submit (after login). No photo? No problem — add later from dashboard.</p>
+      <div class="photo-preview" id="pPhotoPreview"></div>
+      <small class="err" data-err="pPhotos"></small>
+
+      <h4 class="form-section">Services &amp; prices *</h4>
+      <p class="fine" style="margin-top:0;margin-bottom:10px">Add at least one service. Your lowest price becomes the "starting price" customers see.</p>
+      <div id="regServices"></div>
+      <small class="err" data-err="regServices"></small>
+      <button class="btn btn-ghost btn-sm" type="button" id="addRegService">+ Add another service</button>
+
+      <h4 class="form-section">Barbers *</h4>
+      <div id="regBarbers"></div>
+      <small class="err" data-err="regBarbers"></small>
+      <button class="btn btn-ghost btn-sm" type="button" id="addRegBarber">+ Add another barber</button>
+
+      <button class="btn btn-gold btn-block btn-lg" type="submit" style="margin-top:22px">Submit for approval</button>
     </form>
 
     <div class="panel success-panel auth-panel" id="partnerSuccess" hidden>
@@ -130,11 +182,15 @@
 <section class="view" id="view-admin">
   <div class="container page">
     <h2 class="page-title">Admin</h2>
-    <p class="page-sub">Approve new studios before they go live on the customer site.</p>
+    <p class="page-sub">Approve new studios, manage all shops, and keep an eye on bookings.</p>
     <div class="admin-stats" id="adminStats"></div>
-    <h3 class="admin-head">Pending studio applications</h3>
+    <h3 class="admin-head">⏳ Pending studio applications</h3>
     <div id="pendingList"></div>
     <h3 class="admin-head">All studios</h3>
+    <div class="admin-toolbar">
+      <input type="search" id="adminSearch" placeholder="Search shop, area, owner or phone…" aria-label="Search studios">
+      <div class="filter-chips" id="adminChips" role="group" aria-label="Filter by status"></div>
+    </div>
     <div id="allStudios"></div>
     <h3 class="admin-head">Recent bookings</h3>
     <div id="adminBookings"></div>
@@ -169,6 +225,7 @@
 </footer>
 
 <div class="toast" id="toast" role="status" aria-live="polite" hidden></div>
+<div id="modalRoot"></div>
 
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.121.0/dist/umd/supabase.js" integrity="sha384-8iyj9fdzaHyaEbnrpV+/XO7DfQDpyCLUCXjvf8ZUSCdo2V6Tl2aFEkgp+PKsaN+p" crossorigin="anonymous"></script>
 <script src="../shared/config.js"></script>

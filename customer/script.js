@@ -8,6 +8,78 @@
    (with a small demo-mode note) so the page never breaks.
 ========================================================= */
 
+
+/* ---------- Splash intro (once per session, skippable) ----------
+   JS-injected overlay only: no-JS = no splash, and page init below
+   proceeds underneath it. Reduced-motion users never see it.
+   Tap / click / any key skips instantly. CSS also auto-hides it
+   (splashFailsafe) if anything here ever fails mid-flight. */
+(function splashIntro() {
+  try {
+    if (window.matchMedia('(prefers-reduced-motion: reduce)').matches) return;
+    try {
+      if (sessionStorage.getItem('hgp_splash_seen') === '1') return;
+      sessionStorage.setItem('hgp_splash_seen', '1');
+    } catch (e) { /* privacy mode: splash still shows, just not remembered */ }
+    if (!document.body) return;
+    const el = document.createElement('div');
+    el.className = 'splash';
+    el.setAttribute('aria-hidden', 'true');
+    el.setAttribute('role', 'presentation');
+    el.innerHTML = `
+      <div class="splash-inner">
+        <div class="splash-mark">
+          <div class="splash-pole"><div class="splash-pole-stripes"></div></div>
+          <svg class="splash-scissors" viewBox="0 0 100 100" focusable="false">
+            <g class="snip snip-a"><path d="M38 72 L72 24"/><circle cx="32" cy="80" r="10"/></g>
+            <g class="snip snip-b"><path d="M62 72 L28 24"/><circle cx="68" cy="80" r="10"/></g>
+            <circle class="snip-pivot" cx="50" cy="55" r="4"/>
+          </svg>
+        </div>
+        <img class="splash-logo" src="logo.svg" alt="" width="54" height="54">
+        <p class="splash-name">HARI <span>GROOMING STUDIO</span></p>
+        <div class="splash-rule"></div>
+        <p class="splash-tag">Find a studio. Book your chair.</p>
+      </div>
+      <p class="splash-skip">Tap anywhere to skip</p>`;
+    document.body.appendChild(el);
+
+    let done = false;
+    let leaveTimer = null;
+    let removeTimer = null;
+    const cleanup = () => {
+      window.removeEventListener('pointerdown', onPointer, true);
+      window.removeEventListener('keydown', onKey, true);
+    };
+    const remove = () => { cleanup(); if (el.parentNode) el.parentNode.removeChild(el); };
+    const dismiss = (instant) => {
+      if (done) return;
+      done = true;
+      clearTimeout(leaveTimer);
+      cleanup();
+      if (instant) { remove(); return; }
+      el.classList.add('is-leaving');   /* pointer-events:none via CSS */
+      removeTimer = setTimeout(remove, 380);
+    };
+    const onPointer = () => {
+      /* Skip now, but swallow the click that follows this tap so it
+         cannot land on a Book button hiding underneath the splash. */
+      const swallow = (ev) => { ev.preventDefault(); ev.stopPropagation(); };
+      window.addEventListener('click', swallow, true);
+      setTimeout(() => window.removeEventListener('click', swallow, true), 400);
+      dismiss(true);
+    };
+    const onKey = (ev) => {
+      if (ev.key === 'Enter' || ev.key === ' ') ev.preventDefault();
+      dismiss(true);
+    };
+    window.addEventListener('pointerdown', onPointer, true);
+    window.addEventListener('keydown', onKey, true);
+    /* ~1.15s show + .35s fade = ~1.5s total, then gone from the DOM. */
+    leaveTimer = setTimeout(() => dismiss(false), 1150);
+  } catch (e) { /* splash is decoration — never break the page for it */ }
+})();
+
 /* ---------- Demo data ---------- */
 const IMG = (id, w = 900) => `https://images.unsplash.com/photo-${id}?q=80&w=${w}&auto=format&fit=crop`;
 const FACE = (n) => `https://randomuser.me/api/portraits/men/${n}.jpg`;
@@ -89,7 +161,7 @@ const DEMO_STUDIOS = [
     id: 'gentlemans-den', name: "Gentleman's Den", area: 'Saibaba Colony', city: 'Coimbatore',
     address: '5, NSR Road, Saibaba Colony, Coimbatore 641011',
     phone: '+91 98765 43210', rating: 4.9, reviews: 431, distanceKm: 4.5,
-    offer: 'Free head massage on Royal', openHour: 10, closeHour: 20, hoursLabel: '10 AM – 8 PM · Tue closed',
+    offer: 'Free head massage on Royal', openHour: 10, closeHour: 20, hoursLabel: '10 AM – 8 PM · Tue closed', weeklyOff: 'tuesday',
     tags: ['Premium', 'Hot towel shave', 'Quiet & calm'],
     photo: IMG('1605497788044-5a32c7078486'),
     gallery: [IMG('1585747860715-2ba37e788b70', 700), IMG('1622286342621-4bd786c2447c', 700), IMG('1596728325488-58c87691e9af', 700)],
@@ -209,10 +281,10 @@ const getAllStudios = () => STUDIOS;
 const findStudio = (id) => STUDIOS.find(s => s.id === id);
 /* Only name + mobile are ever asked from a customer — and remembered,
    so the next booking is a single tap. */
-const getCustomer = () => readLS(LS.customer, null);
+const getCustomer = () => { const c = readLS(LS.customer, null); return (c && c.name && c.phone) ? c : null; };
 const saveCustomer = (c) => writeLS(LS.customer, c);
 /* My booking codes on this device: [{code, mobile, snapshot}] */
-const getMyBookings = () => readLS(LS.myBookings, []);
+const getMyBookings = () => { const l = readLS(LS.myBookings, []); return Array.isArray(l) ? l.filter(e => e && e.code) : []; };
 const saveMyBookings = (list) => writeLS(LS.myBookings, list);
 
 const hourOf = (t, fb) => { const h = parseInt(String(t || '').split(':')[0], 10); return Number.isFinite(h) ? h : fb; };
@@ -228,8 +300,16 @@ function mapStudio(row, services, barbers, reviews) {
     hoursLabel: row.hours_label || `${fmtTime((row.open_time || '10:00').slice(0, 5))} – ${fmtTime((row.close_time || '21:00').slice(0, 5))}`,
     closedManually: row.is_open === false,
     startingPrice: row.starting_price != null ? Number(row.starting_price) : null,
-    tags: row.tags || [], photo: safeImg(row.image_url, IMG('1585747860715-2ba37e788b70')),
-    gallery: row.gallery_urls || [], about: row.about || '',
+    tags: Array.isArray(row.tags) ? row.tags : [],
+    photo: safeImg(row.image_url, IMG('1585747860715-2ba37e788b70')),
+    /* Optional newer columns — may be absent until the migration runs. */
+    pincode: row.pincode ? String(row.pincode).slice(0, 10) : '',
+    mapsUrl: validMapsUrl(row.maps_url),
+    latitude: validCoord(row.latitude, 90), longitude: validCoord(row.longitude, 180),
+    weeklyOff: validWeeklyOff(row.weekly_off),
+    gallery: (Array.isArray(row.gallery_urls) ? row.gallery_urls : [])
+      .map(u => safeImg(u, null)).filter(Boolean).slice(0, 8),
+    about: row.about || '',
     services: services.map(x => ({
       id: x.slug || x.id, dbId: x.id, name: x.name, desc: x.description || '',
       price: x.price, duration: x.duration_min
@@ -289,6 +369,61 @@ const esc = (s) => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<'
    javascript:/data: URLs a malicious partner could store. */
 const safeImg = (u, fb) => { try { const x = new URL(String(u || '')); return x.protocol === 'https:' ? x.href : fb; } catch (e) { return fb; } };
 const safePhone = (p) => { const d = String(p || '').replace(/\D/g, '').slice(-10); return /^[6-9]\d{9}$/.test(d) ? d : '9876543210'; };
+
+/* Directions links from the DB are only trusted when they are https
+   Google Maps links — anything else falls back to a search link. */
+function validMapsUrl(u) {
+  try {
+    const x = new URL(String(u || ''));
+    if (x.protocol !== 'https:') return null;
+    const h = x.hostname.toLowerCase();
+    return (h === 'goo.gl' || h.endsWith('.goo.gl') || /(^|\.)google\.[a-z.]+$/.test(h)) ? x.href : null;
+  } catch (e) { return null; }
+}
+function validCoord(v, max) {
+  const n = Number(v);
+  return (v != null && v !== '' && Number.isFinite(n) && Math.abs(n) <= max) ? n : null;
+}
+const WEEKDAYS = ['sunday', 'monday', 'tuesday', 'wednesday', 'thursday', 'friday', 'saturday'];
+function validWeeklyOff(v) {
+  const d = String(v || '').trim().toLowerCase();
+  return WEEKDAYS.includes(d) ? d : null;
+}
+const weeklyOffOf = (s) => validWeeklyOff(s && s.weeklyOff);
+const dayName = (d) => d.charAt(0).toUpperCase() + d.slice(1);
+const isClosedDay = (s, ds) => {
+  const off = weeklyOffOf(s);
+  return !!off && WEEKDAYS[new Date(ds + 'T00:00:00').getDay()] === off;
+};
+const closedDayMessage = (s) => `Studio closed on ${dayName(weeklyOffOf(s))}s — pick another day.`;
+function directionsUrl(s) {
+  if (s.mapsUrl) return s.mapsUrl;
+  if (s.latitude != null && s.longitude != null)
+    return `https://www.google.com/maps/search/?api=1&query=${s.latitude},${s.longitude}`;
+  const q = [s.name, s.area, s.city, s.pincode].filter(Boolean).join(' ');
+  return `https://maps.google.com/?q=${encodeURIComponent(q)}`;
+}
+function hoursLine(s) {
+  const off = weeklyOffOf(s);
+  const label = s.hoursLabel || '';
+  if (!off || /closed/i.test(label)) return label;   /* don't say it twice */
+  return `${label} · ${dayName(off).slice(0, 3)} closed`;
+}
+function addressLine(s) {
+  const addr = s.address || '';
+  return (s.pincode && !addr.includes(s.pincode)) ? `${addr} – ${s.pincode}` : addr;
+}
+const galleryOf = (s) => (Array.isArray(s.gallery) ? s.gallery : [])
+  .map(u => safeImg(u, null)).filter(Boolean).slice(0, 8);
+const safeStatus = (st) => ['confirmed', 'cancelled', 'pending', 'completed'].includes(st) ? st : 'confirmed';
+function cancelReasonLabel(reason) {
+  const known = {
+    studio_closed: 'Studio closed', barber_unavailable: 'Barber unavailable',
+    emergency: 'Emergency at the studio', other: 'Studio could not take this booking'
+  };
+  const r = String(reason || '').trim().slice(0, 140);
+  return known[r.toLowerCase()] || r;
+}
 const inr = (n) => '₹' + Number(n).toLocaleString('en-IN');
 /* Cheapest service, else the studio's quoted starting price,
    else null (shown as '—'). Never Infinity from Math.min(...[]). */
@@ -297,7 +432,7 @@ const startPrice = (studio) => studio.services.length
   : (studio.startingPrice != null ? studio.startingPrice : null);
 const priceLabel = (studio) => { const p = startPrice(studio); return p == null ? '—' : inr(p); };
 const bookable = (studio) => studio.services.length > 0;
-const isOpenNow = (studio) => { if (studio.closedManually) return false; const h = new Date().getHours(); return h >= studio.openHour && h < studio.closeHour; };
+const isOpenNow = (studio) => { if (studio.closedManually) return false; if (weeklyOffOf(studio) === WEEKDAYS[new Date().getDay()]) return false; const h = new Date().getHours(); return h >= studio.openHour && h < studio.closeHour; };
 const stars = (r) => '★★★★★'.slice(0, Math.round(r)) + '☆☆☆☆☆'.slice(0, 5 - Math.round(r));
 const reducedMotion = () => window.matchMedia('(prefers-reduced-motion: reduce)').matches;
 function fmtTime(t) {
@@ -382,7 +517,7 @@ function renderAreaChips() {
 
 function studioMatches(s) {
   const q = filters.query.trim().toLowerCase();
-  const hay = [s.name, s.area, s.city, ...s.tags, ...s.services.map(x => x.name)].join(' ').toLowerCase();
+  const hay = [s.name, s.area, s.city, s.pincode || '', ...s.tags, ...s.services.map(x => x.name)].join(' ').toLowerCase();
   if (q && !hay.includes(q)) return false;
   if (filters.area !== 'All' && s.area !== filters.area) return false;
   if (s.rating < filters.rating) return false;
@@ -491,6 +626,7 @@ function openStudio(id) {
   if (!s) { toast('Studio not found'); return; }
   currentStudioId = id;
   const open = isOpenNow(s);
+  const gallery = galleryOf(s);
   $('studioDetail').innerHTML = `
     <div class="detail-hero">
       <img src="${esc(s.photo)}" alt="${esc(s.name)}">
@@ -514,6 +650,11 @@ function openStudio(id) {
             </div>`).join('')
             : '<p class="about">Services being added — call or WhatsApp the studio to book.</p>'}
         </div>
+        ${gallery.length ? `<div class="panel">
+          <h3>Gallery</h3>
+          <div class="gallery-strip">${gallery.map((u, i) =>
+            `<img src="${esc(u)}" alt="${esc(s.name)} photo ${i + 1}" loading="lazy">`).join('')}</div>
+        </div>` : ''}
         <div class="panel">
           <h3>Barbers</h3>
           ${s.barbers.length ? s.barbers.map(b => `
@@ -535,12 +676,12 @@ function openStudio(id) {
           ? '<button class="btn btn-gold btn-block btn-lg" id="detailBookBtn" style="margin:14px 0">Book a slot</button>'
           : `<button class="btn btn-gold btn-block btn-lg" id="detailBookBtn" style="margin:14px 0" disabled>Services being added</button>
              <p class="about" style="margin-bottom:12px">Online booking opens soon — call or WhatsApp to book now.</p>`}
-        <div class="info-row">📍<span>${esc(s.address)}</span></div>
-        <div class="info-row">🕐<span>${esc(s.hoursLabel)}</span></div>
+        <div class="info-row">📍<span>${esc(addressLine(s))}</span></div>
+        <div class="info-row">🕐<span>${esc(hoursLine(s))}</span></div>
         <div class="info-row">📞<span><a href="tel:+91${safePhone(s.phone)}">${esc(s.phone)}</a></span></div>
         <div class="btn-row" style="justify-content:stretch">
           <a class="btn btn-ghost" style="flex:1" href="https://wa.me/91${safePhone(s.phone)}" target="_blank" rel="noopener">WhatsApp</a>
-          <a class="btn btn-ghost" style="flex:1" href="https://maps.google.com/?q=${encodeURIComponent(s.name + ' ' + s.area + ' ' + s.city)}" target="_blank" rel="noopener">Directions</a>
+          <a class="btn btn-ghost" style="flex:1" href="${esc(directionsUrl(s))}" target="_blank" rel="noopener">Directions</a>
         </div>
       </aside>
     </div>
@@ -658,7 +799,7 @@ function startBooking(studioId, serviceId = null) {
   booking.barberId = 'any';
   /* Start on the first day that actually has a free slot, so opening
      the sheet late at night doesn't land on a dead "no slots" day. */
-  booking.date = nextDays(7).find(ds =>
+  booking.date = nextDays(7).find(ds => !isClosedDay(s, ds) &&
     studioSlotTimes(s).some(t => !slotTaken(s.id, ds, t, 'any') && !isPastSlot(ds, t))) || nextDays(7)[0];
   booking.time = null;
   editingCustomer = false;
@@ -746,7 +887,7 @@ function renderSheet(direction = 'next') {
     ? `${esc(svcSel.name)}<strong>${inr(svcSel.price)}</strong>` : '';
   const next = $('sheetNext');
   next.textContent = sheetStep === 4 ? 'Confirm booking ✓' : 'Next →';
-  next.disabled = sheetStep === 3 && !booking.time;
+  next.disabled = sheetStep === 3 && (!booking.time || isClosedDay(s, booking.date));
 }
 
 function stepHtml(s) {
@@ -771,7 +912,8 @@ function stepHtml(s) {
     return `
       <div class="date-strip" id="bookingDates">${nextDays(7).map((ds, i) => {
         const d = new Date(ds + 'T00:00:00');
-        return `<button class="date-btn ${booking.date === ds ? 'is-selected' : ''}" data-date="${ds}">
+        const closed = isClosedDay(s, ds);
+        return `<button class="date-btn ${booking.date === ds ? 'is-selected' : ''} ${closed ? 'is-closed' : ''}" data-date="${ds}"${closed ? ` aria-label="${fmtDate(ds)} — studio closed"` : ''}>
           <small>${i === 0 ? 'Today' : d.toLocaleDateString('en-IN', { weekday: 'short' })}</small>
           <strong>${d.getDate()}</strong><span>${d.toLocaleDateString('en-IN', { month: 'short' })}</span>
         </button>`;
@@ -823,6 +965,8 @@ function stepHtml(s) {
 }
 
 function slotsHtml(s) {
+  if (isClosedDay(s, booking.date))
+    return `<p class="no-slots closed-day-msg">${esc(closedDayMessage(s))}</p>`;
   if (!demoMode && s.dbId && bookedCache[bookedKey(s, booking.date)] === 'loading') {
     return `<p class="no-slots">Loading available slots…</p>`;
   }
@@ -856,7 +1000,7 @@ function wireStep(s) {
   }
   if (sheetStep === 3) {
     /* Load live booked slots for this date, then refresh grid in place. */
-    if (!demoMode && s.dbId && !Array.isArray(bookedCache[bookedKey(s, booking.date)])) {
+    if (!demoMode && s.dbId && !isClosedDay(s, booking.date) && !Array.isArray(bookedCache[bookedKey(s, booking.date)])) {
       fetchBookedSlots(s, booking.date).then(() => {
         if (!sheetOpen || sheetStep !== 3) return;
         const grid = $('bookingSlots');
@@ -896,7 +1040,7 @@ function wireStep(s) {
         clearTimeout(slotTimer);
         slotTimer = setTimeout(async () => {
           if (!sheetOpen || sheetStep !== 3) return;
-          await fetchBookedSlots(s, booking.date);
+          if (!isClosedDay(s, booking.date)) await fetchBookedSlots(s, booking.date);
           if (!sheetOpen || sheetStep !== 3) return;
           grid.innerHTML = slotsHtml(s);
           grid.classList.remove('is-updating');
@@ -917,6 +1061,7 @@ function wireStep(s) {
 function sheetNextAction() {
   cancelAdvance();
   if (sheetStep < 4) {
+    if (sheetStep === 3 && isClosedDay(findStudio(booking.studioId), booking.date)) { toast(closedDayMessage(findStudio(booking.studioId))); return; }
     if (sheetStep === 3 && !booking.time) { toast('Please pick a time slot'); return; }
     goStep(sheetStep + 1, 'next');
     return;
@@ -942,6 +1087,7 @@ async function confirmBooking() {
   }
 
   const s = findStudio(booking.studioId);
+  if (isClosedDay(s, booking.date)) { toast(closedDayMessage(s)); booking.time = null; goStep(3, 'prev'); return; }
   const svcSel = selectedService();
   const barber = booking.barberId === 'any' ? null
     : s.barbers.find(b => b.id === booking.barberId);
@@ -972,6 +1118,10 @@ async function confirmBooking() {
         toast('That time has passed. Pick another slot.');
         booking.time = null;
         goStep(3, 'prev');
+      } else if (msg.includes('studio_closed_day')) {
+        toast(closedDayMessage(s));
+        booking.time = null;
+        goStep(3, 'prev');
       } else if (msg.includes('studio_not_bookable')) {
         toast('This studio is not taking bookings right now.');
         closeSheet();
@@ -981,6 +1131,7 @@ async function confirmBooking() {
       return;
     }
     const row = Array.isArray(data) ? data[0] : data;
+    if (!row || !row.booking_code) { toast('Booking failed — please try again.'); return; }
     const assigned = s.barbers.find(b => b.dbId === row.barber_id);
     const record = {
       id: row.booking_code, studioId: s.id, studioName: s.name, area: s.area,
@@ -1040,18 +1191,24 @@ function renderMyBookings() {
   }
   $('myBookings').innerHTML = entries.map(e => {
     const b = e.snapshot || {};
+    const status = safeStatus(b.status);
+    const byStudio = status === 'cancelled' && b.cancelledBy === 'partner';
+    const reason = status === 'cancelled' ? cancelReasonLabel(b.cancelReason) : '';
     return `
-    <article class="booking-card ${esc(b.status || 'confirmed')}">
+    <article class="booking-card ${status}">
       <div class="booking-head">
         <strong>${esc(b.studioName || 'Studio')} · ${esc(b.area || '')}</strong>
-        <span class="status ${esc(b.status || 'confirmed')}">${esc(b.status || 'confirmed')}</span>
+        <span class="status ${status}">${byStudio ? 'Cancelled by studio' : status}</span>
       </div>
       <p class="booking-meta">${esc(b.serviceName || '')} with ${esc(b.barberName || 'Any barber')}<br>
       ${b.date ? fmtDate(b.date) : ''} · ${fmtTime(b.time)} · ${inr(b.price || 0)} · Booking ID ${esc(e.code)}</p>
-      ${b.status === 'confirmed' ? `<div class="booking-actions">
+      ${reason ? `<p class="cancel-reason">${byStudio ? 'Studio said: ' : 'Reason: '}${esc(reason)}</p>` : ''}
+      ${status === 'confirmed' ? `<div class="booking-actions">
         <button class="btn btn-danger btn-sm" data-cancel="${esc(e.code)}">Cancel booking</button>
         ${b.studioId ? `<button class="btn btn-ghost btn-sm" data-rebook="${esc(b.studioId)}">Book again</button>` : ''}
-      </div>` : ''}
+      </div>` : (status === 'cancelled' && b.studioId ? `<div class="booking-actions">
+        <button class="btn btn-ghost btn-sm" data-rebook="${esc(b.studioId)}">Book again</button>
+      </div>` : '')}
     </article>`;
   }).join('');
   $('myBookings').querySelectorAll('[data-cancel]').forEach(btn =>
@@ -1070,9 +1227,19 @@ async function refreshMyBookings(entries) {
     if (e.demo) continue;
     const { data, error } = await sb.rpc('get_my_booking', { p_code: e.code, p_mobile: e.mobile });
     const row = Array.isArray(data) ? data[0] : data;
-    if (!error && row && e.snapshot && row.status !== e.snapshot.status) {
-      e.snapshot.status = row.status;
-      changed = true;
+    if (!error && row && e.snapshot) {
+      /* cancel_reason / cancelled_by may not exist yet — guard both. */
+      const next = {
+        status: row.status,
+        cancelReason: row.cancel_reason || null,
+        cancelledBy: row.cancelled_by || null
+      };
+      if (next.status !== e.snapshot.status ||
+          next.cancelReason !== (e.snapshot.cancelReason || null) ||
+          next.cancelledBy !== (e.snapshot.cancelledBy || null)) {
+        Object.assign(e.snapshot, next);
+        changed = true;
+      }
     }
   }
   if (changed) {

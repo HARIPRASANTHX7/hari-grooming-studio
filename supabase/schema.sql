@@ -990,3 +990,17 @@ update public.studios
 set image_url = 'https://images.unsplash.com/photo-1605497788044-5a32c7078486?q=80&w=900&auto=format&fit=crop'
 where slug = 'gentlemans-den'
   and image_url like '%1521490878406-4d6cb6e4ec13%';
+
+-- ------------------------------------------------------------
+-- 8. PARTNER/ADMIN UPGRADE (separate file — run after this one)
+-- ------------------------------------------------------------
+-- supabase/partner-admin-upgrade.sql adds studio location
+-- fields (pincode/maps_url/latitude/longitude/weekly_off), the
+-- 'suspended' studio status, booking cancellation details,
+-- partner/admin cancel + delete + edit RPCs, account deletion,
+-- and the 'studio-photos' storage bucket. Run it once in the
+-- SQL Editor after this file (safe to re-run). See
+-- supabase/README.md, "Partner/admin upgrade migration".
+-- NOTE: re-running THIS file after the upgrade restores the
+-- older functions/grants above — always re-run
+-- partner-admin-upgrade.sql immediately afterwards.

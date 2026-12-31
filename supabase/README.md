@@ -58,6 +58,117 @@ code or GitHub. They stay only in the Supabase dashboard.
 3. Logout and login again on the partner site — the **Admin** tab
    now appears, with the pending studios waiting for approval.
 
+## Partner/admin upgrade migration (`partner-admin-upgrade.sql`)
+
+One extra SQL file adds the partner/admin upgrade features:
+studio location fields (pincode, Google Maps link, latitude/
+longitude, weekly closing day), studio photo uploads, partner
+booking cancellation with a reason (max 3 per studio per IST
+day; admin unlimited), account deletion, and admin tools
+(suspend a studio, edit any studio, delete a studio). The new
+frontend shows friendly "not available yet" errors until this
+migration has run; everything starts working right after.
+
+### Run order (one time, in the SQL Editor)
+
+1. `schema.sql` — already run on the live project. (Its
+   section 7 already includes `security-fix.sql`.)
+2. `security-fix.sql` — only if it was never run and the
+   `schema.sql` that was run predates section 7. Running it
+   again is harmless.
+3. `partner-admin-upgrade.sql` — paste the whole file → Run.
+   It runs in one transaction and is **safe to run again** if
+   unsure whether it went through.
+
+⚠️ After the upgrade, do not re-run `schema.sql` on its own —
+it would restore the older booking/studio functions and grants.
+If it is ever re-run, run `partner-admin-upgrade.sql` again
+immediately after.
+
+### What each feature needs from the migration
+
+| Feature | Migration piece |
+|---|---|
+| Pincode / Maps link / lat-lng / weekly-off on studio forms | new `studios` columns + checks; `create_booking` rejects the weekly-off day (`studio_closed_day`) |
+| Photo upload (cover + gallery) | `studio-photos` storage bucket + policies; partner gallery/cover kept on registration after https validation (max 10) |
+| Partner cancels a booking with reason | `partner_cancel_booking` RPC + cancellation columns on `bookings` (customer sees reason/note; slot frees instantly) |
+| Customer cancel shows who/when | `cancel_my_booking` now records `cancelled_by='customer'` + `cancelled_at` |
+| Delete my account | `delete_my_account` RPC — cancels the partner's future bookings, deletes studios/profile/login; booking history rows are kept. Admin cannot self-delete |
+| Admin suspend / re-list a studio | `set_studio_status(..., 'suspended')` — hides the studio and blocks new bookings; existing bookings are **not** auto-cancelled |
+| Admin edit any studio | `admin_update_studio` RPC (fixed field whitelist; unknown fields are rejected) |
+| Admin delete a studio | `admin_delete_studio` RPC — cancels future bookings first, keeps them as customer history |
+
+Direct `UPDATE`s on `bookings` from the website are now blocked
+completely (grant + policy removed, trigger requires a cancel
+RPC) — all status changes go through the RPCs above. There is
+still no "mark completed" RPC; past confirmed bookings simply
+age out in the UI (SQL editor can fix one manually if needed).
+
+### Storage bucket note
+
+`studio-photos` is a **public** bucket (anyone can view a photo
+by URL, which the customer site needs), 5 MB per file,
+jpeg/png/webp only. A logged-in partner can upload/replace/
+delete **only inside their own folder**: paths must start with
+`<auth-user-id>/`, e.g. `<user-id>/cover.jpg`. Even the admin
+cannot delete another partner's photos through the API — use
+Supabase Dashboard → Storage for that. Account deletion does
+not remove uploaded photos; the frontend should delete the
+user's folder via the Storage API before calling
+`delete_my_account`.
+
+### Verify it worked (SQL Editor)
+
+```sql
+-- new columns (expect 5 studio + 4 booking rows)
+select table_name, column_name from information_schema.columns
+where table_schema = 'public'
+  and column_name in ('pincode','maps_url','latitude','longitude',
+                      'weekly_off','cancel_reason','cancel_note',
+                      'cancelled_by','cancelled_at')
+order by table_name, column_name;
+
+-- new RPCs (expect 5 rows)
+select proname from pg_proc
+where pronamespace = 'public'::regnamespace
+  and proname in ('partner_cancel_booking','delete_my_account',
+                  'admin_delete_studio','admin_update_studio',
+                  'studio_gallery_urls_ok');
+
+-- bucket (expect public = true, file_size_limit = 5242880)
+select id, public, file_size_limit, allowed_mime_types
+from storage.buckets where id = 'studio-photos';
+
+-- direct booking updates blocked (expect 0 rows)
+select * from information_schema.column_privileges
+where table_schema = 'public' and table_name = 'bookings'
+  and privilege_type = 'UPDATE' and grantee = 'authenticated';
+
+-- suspended allowed + booking FKs keep history
+select pg_get_constraintdef(oid) from pg_constraint
+where conrelid in ('public.studios'::regclass,
+                   'public.bookings'::regclass)
+  and (conname = 'studios_status_check' or contype = 'f');
+```
+
+Then smoke-test on the sites: set a studio's weekly-off to
+tomorrow's weekday and try booking tomorrow (should refuse),
+upload a photo as a partner, cancel a test booking as the
+partner (customer side should show the reason), and suspend +
+re-approve a demo studio as admin.
+
+### Rollback note
+
+There is no down-migration; prefer fixing forward (the file is
+re-runnable). If a rollback is ever truly needed: export the
+`studios`/`bookings` tables first, set any `suspended` studios
+back to `approved`/`rejected` before restoring the old status
+check, and know that dropping the new columns loses location
+data and cancellation reasons. The `studio-photos` bucket and
+uploaded photos can simply be left in place (or deleted in
+Dashboard → Storage). Deleted accounts/studios cannot be
+restored from SQL — that part is permanent by design.
+
 ## Google login setup (one time)
 
 The partner site code already calls
@@ -122,8 +233,6 @@ Until the provider is enabled below, the button shows a friendly
 - Mobile OTP login (SMS provider + cost per message)
 - WhatsApp/SMS booking confirmations
 - Online payments (UPI advance via Razorpay + KYC), commission
-- Studio photo upload (Supabase Storage) + more services/barbers
-  editing in the dashboard
 - Reviews submission from customers, offers/coupons
 - Replace Coimbatore demo seed studios with real shops, custom
   domain, terms/privacy pages
