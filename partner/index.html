@@ -8,6 +8,13 @@
 <title>Hari Grooming Studio Partner — Grow your studio</title>
 <meta name="description" content="Partner dashboard for grooming studio owners: bookings, services, earnings.">
 <link rel="icon" type="image/svg+xml" href="logo.svg">
+<link rel="manifest" href="manifest.webmanifest">
+<meta name="theme-color" content="#16140f">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<meta name="apple-mobile-web-app-title" content="HG Partner">
+<link rel="apple-touch-icon" href="icons/apple-touch-icon.png">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=Bebas+Neue&family=Inter:wght@400;500;600;700;800&display=swap" rel="stylesheet">
@@ -42,6 +49,13 @@
     <div class="container">
       <h1>Grow your studio. <span>Fill every chair.</span></h1>
       <p class="hero-sub">Customers nearby find your studio and book slots online. You manage bookings, services and prices here.</p>
+
+      <div class="install-banner" id="installBanner" hidden>
+        <img src="icons/icon-192.png" alt="" width="40" height="40">
+        <span>Install the Partner app — manage bookings from your home screen</span>
+        <button class="btn btn-gold install-btn" id="installBtn" type="button">Install app</button>
+        <button class="install-dismiss" id="installDismiss" type="button" aria-label="Dismiss install suggestion">✕</button>
+      </div>
     </div>
   </div>
 
@@ -151,6 +165,7 @@
     </div>
   </div>
   <div class="container footer-bottom">© <span id="year"></span> Hari Grooming Studio Partner · Live dashboard<br><a class="partner-site-link" href="../privacy.html">Privacy Policy</a> · <a class="partner-site-link" href="../terms.html">Terms of Service</a></div>
+<div class="ios-install-hint" id="iosInstallHint" hidden>On iPhone: tap <strong>Share</strong> → <strong>Add to Home Screen</strong> to install this app.</div>
 </footer>
 
 <div class="toast" id="toast" role="status" aria-live="polite" hidden></div>

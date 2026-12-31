@@ -802,3 +802,45 @@ async function init() {
 }
 
 document.addEventListener('DOMContentLoaded', init);
+
+/* ---------- PWA: installable app + offline shell ---------- */
+(function initPwa() {
+  try {
+    if ('serviceWorker' in navigator && /^https?:$/.test(window.location.protocol)) {
+      window.addEventListener('load', () => {
+        navigator.serviceWorker.register('sw.js').catch(() => { /* app still works online */ });
+      });
+    }
+    const standalone = window.matchMedia('(display-mode: standalone)').matches
+      || window.navigator.standalone === true;
+    const banner = document.getElementById('installBanner');
+    const iosHint = document.getElementById('iosInstallHint');
+    if (standalone) return; /* already installed */
+    const isIos = /iphone|ipad|ipod/i.test(navigator.userAgent)
+      && !/crios|fxios/i.test(navigator.userAgent);
+    if (isIos && iosHint) iosHint.hidden = false;
+    if (!banner) return;
+    let dismissed = false;
+    try { dismissed = localStorage.getItem('hg-install-dismissed') === '1'; } catch (e) { /* private mode */ }
+    let deferredPrompt = null;
+    window.addEventListener('beforeinstallprompt', (event) => {
+      event.preventDefault();
+      deferredPrompt = event;
+      if (!dismissed) banner.hidden = false;
+    });
+    window.addEventListener('appinstalled', () => { banner.hidden = true; deferredPrompt = null; });
+    const installBtn = document.getElementById('installBtn');
+    if (installBtn) installBtn.addEventListener('click', async () => {
+      if (!deferredPrompt) return;
+      deferredPrompt.prompt();
+      try { await deferredPrompt.userChoice; } catch (e) { /* ignore */ }
+      deferredPrompt = null;
+      banner.hidden = true;
+    });
+    const dismissBtn = document.getElementById('installDismiss');
+    if (dismissBtn) dismissBtn.addEventListener('click', () => {
+      banner.hidden = true;
+      try { localStorage.setItem('hg-install-dismissed', '1'); } catch (e) { /* ignore */ }
+    });
+  } catch (e) { /* PWA is progressive enhancement only */ }
+})();

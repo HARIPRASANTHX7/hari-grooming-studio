@@ -88,3 +88,16 @@ logout/session. **60 checks, all passing, zero JS errors.**
 5. **Payments**: optional UPI advance + partner commission/earnings.
 6. **Publishing**: GitHub repo update + hosting (GitHub Pages/Vercel) with
    `/customer/` and `/partner/` paths (or subdomains later) + custom domain.
+
+## Installable apps (PWA)
+
+Customer and Partner are separate installable PWAs (own manifest, icons,
+service worker per folder).
+
+- **Android (Chrome):** open the customer or partner link → tap
+  **Install app** banner, or browser menu (⋮) → **Install app / Add to
+  Home screen**. Each installs as its own app icon.
+- **iPhone (Safari):** open the link → **Share** → **Add to Home
+  Screen** → Add.
+- Installed apps open full-screen (standalone), shell is cached for fast
+  offline open; live booking/dashboard data always comes from the network.

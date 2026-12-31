@@ -495,3 +495,12 @@ button,a,.chip,.option,.slot,.date-btn{-webkit-tap-highlight-color:transparent;t
   .studio-photo img,.mobile-book-bar{animation:none !important}
   .sheet-backdrop.is-closing,.sheet-backdrop.is-closing .sheet{animation:none}
 }
+
+/* Install app banner (PWA) */
+.install-banner{display:flex;align-items:center;gap:12px;margin-top:18px;padding:12px 14px;background:var(--dark-2);border:1px solid var(--line-dark);border-radius:var(--radius);color:var(--on-dark);font-weight:600;animation:installIn .35s ease}
+.install-banner img{border-radius:10px;flex:none}
+.install-banner span{flex:1}
+.install-btn{padding:10px 16px;flex:none}
+.install-dismiss{background:none;border:none;color:var(--on-dark-muted);font-size:16px;cursor:pointer;padding:6px;flex:none}
+@keyframes installIn{from{opacity:0;transform:translateY(6px)}to{opacity:1;transform:none}}
+.ios-install-hint{text-align:center;color:var(--on-dark-muted);font-size:13px;padding:0 16px 18px}

@@ -8,6 +8,13 @@
 <title>Hari Grooming Studio — Find &amp; Book Grooming Studios</title>
 <meta name="description" content="Find a grooming studio near you and book your slot in seconds.">
 <link rel="icon" type="image/svg+xml" href="logo.svg">
+<link rel="manifest" href="manifest.webmanifest">
+<meta name="theme-color" content="#16140f">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<meta name="apple-mobile-web-app-title" content="Hari Grooming">
+<link rel="apple-touch-icon" href="icons/apple-touch-icon.png">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=Bebas+Neue&family=Inter:wght@400;500;600;700;800&display=swap" rel="stylesheet">
@@ -40,6 +47,13 @@
     <div class="container">
       <h1>Find a studio. <span>Book your chair.</span></h1>
       <p class="hero-sub">Grooming studios near you — compare price and rating, pick a time slot, done.</p>
+
+      <div class="install-banner" id="installBanner" hidden>
+        <img src="icons/icon-192.png" alt="" width="40" height="40">
+        <span>Install the app — book faster from your home screen</span>
+        <button class="btn btn-gold install-btn" id="installBtn" type="button">Install app</button>
+        <button class="install-dismiss" id="installDismiss" type="button" aria-label="Dismiss install suggestion">✕</button>
+      </div>
       <div class="searchbar" role="search">
         <span class="search-ico" aria-hidden="true">⌕</span>
         <input id="searchInput" type="search" maxlength="80" placeholder="Search studio, service or area" aria-label="Search studios, services or areas">
@@ -140,6 +154,7 @@
     </div>
   </div>
   <div class="container footer-bottom">© <span id="year"></span> Hari Grooming Studio · Live booking<br><a class="partner-site-link" href="../partner/">Are you a studio owner? Partner site →</a><br><a class="partner-site-link" href="../privacy.html">Privacy Policy</a> · <a class="partner-site-link" href="../terms.html">Terms of Service</a></div>
+<div class="ios-install-hint" id="iosInstallHint" hidden>On iPhone: tap <strong>Share</strong> → <strong>Add to Home Screen</strong> to install this app.</div>
 </footer>
 
 <!-- ============ BOOKING SHEET (fixed, steps animate in place) ============ -->
