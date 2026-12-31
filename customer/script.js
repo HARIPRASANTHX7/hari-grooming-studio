@@ -318,6 +318,36 @@ function toast(msg) {
   toastTimer = setTimeout(() => { el.hidden = true; }, 3200);
 }
 
+/* ---------- Smoothness helpers (round 2) ----------
+   Scroll reveal: panels/cards fade up gently as they enter the
+   viewport. Only added by JS when IntersectionObserver exists and
+   motion is allowed, so content is never hidden without JS. */
+let revealObserver = null;
+function watchReveal(root = document) {
+  if (reducedMotion() || !('IntersectionObserver' in window)) return;
+  if (!revealObserver) {
+    revealObserver = new IntersectionObserver((entries) => {
+      entries.forEach(e => {
+        if (e.isIntersecting) { e.target.classList.add('is-in'); revealObserver.unobserve(e.target); }
+      });
+    }, { threshold: 0.06, rootMargin: '0px 0px 48px 0px' });
+  }
+  root.querySelectorAll('.panel,.booking-card,.app-card,.admin-stat,.empty,.step').forEach((el, i) => {
+    if (el.classList.contains('reveal')) return;
+    el.classList.add('reveal');
+    el.style.setProperty('--reveal-delay', Math.min((i % 4) * 45, 135) + 'ms');
+    revealObserver.observe(el);
+  });
+}
+function watchHeaderShadow() {
+  const h = document.querySelector('.header');
+  if (!h) return;
+  const onScroll = () => h.classList.toggle('is-scrolled', window.scrollY > 8);
+  onScroll();
+  window.addEventListener('scroll', onScroll, { passive: true });
+}
+
+
 /* ---------- View switching ----------
    Genuine page change: fade in + one smooth scroll to top.
    Small interactions (filter, select, approve) never touch scroll. */
@@ -363,6 +393,24 @@ function studioMatches(s) {
 }
 
 let gridTimer;
+let gridDrawnOnce = false;
+/* Skeleton cards while live studios load — same size as real cards,
+   so nothing jumps when the real list lands. */
+function showStudioSkeletons() {
+  const grid = $('studioGrid');
+  grid.setAttribute('aria-busy', 'true');
+  $('emptyState').hidden = true;
+  grid.innerHTML = Array.from({ length: 6 }, () => `
+    <article class="skeleton-card" aria-hidden="true">
+      <div class="skel skel-photo"></div>
+      <div class="skeleton-body">
+        <div class="skel skel-line w70"></div>
+        <div class="skel skel-line w45"></div>
+        <div class="skel skel-line w30"></div>
+      </div>
+    </article>`).join('');
+  $('areaChips').innerHTML = '<span class="chip chip-skel"></span>'.repeat(4);
+}
 function renderStudios(immediate = false) {
   const grid = $('studioGrid');
   const draw = () => {
@@ -375,6 +423,13 @@ function renderStudios(immediate = false) {
     };
     list.sort(sorters[filters.sort] || sorters.rating);
     $('resultCount').textContent = `· ${list.length} studio${list.length === 1 ? '' : 's'}`;
+    grid.removeAttribute('aria-busy');
+    /* Only the first real draw animates cards in. Search/filter/sort
+       re-renders just cross-fade the grid — no flicker, no re-stagger. */
+    if (gridDrawnOnce) grid.classList.add('is-settled');
+    gridDrawnOnce = true;
+    $('filtersToggle').classList.toggle('has-active-filters',
+      filters.rating > 0 || filters.price < 9999 || filters.openNow);
     $('emptyState').hidden = list.length > 0;
     grid.innerHTML = list.map(s => {
       const open = isOpenNow(s);
@@ -412,6 +467,9 @@ function renderStudios(immediate = false) {
   gridTimer = setTimeout(draw, 130);
 }
 
+function syncSearchClear() {
+  $('searchClear').hidden = !$('searchInput').value;
+}
 function clearAllFilters() {
   filters.query = ''; filters.area = 'All'; filters.rating = 0; filters.price = 9999; filters.openNow = false; filters.sort = 'rating';
   $('searchInput').value = '';
@@ -419,6 +477,7 @@ function clearAllFilters() {
   $('priceFilter').value = '9999';
   $('openFilter').checked = false;
   $('sortSelect').value = 'rating';
+  syncSearchClear();
   renderAreaChips();
   renderStudios();
   toast('Filters cleared');
@@ -484,10 +543,19 @@ function openStudio(id) {
           <a class="btn btn-ghost" style="flex:1" href="https://maps.google.com/?q=${encodeURIComponent(s.name + ' ' + s.area + ' ' + s.city)}" target="_blank" rel="noopener">Directions</a>
         </div>
       </aside>
+    </div>
+    <div class="mobile-book-bar">
+      <span class="price-from">From<strong>${priceLabel(s)}</strong></span>
+      ${bookable(s)
+        ? '<button class="btn btn-gold js-detail-book">Book a slot</button>'
+        : `<a class="btn btn-gold" href="tel:+91${safePhone(s.phone)}">Call to book</a>`}
     </div>`;
   if (bookable(s)) $('detailBookBtn').addEventListener('click', () => startBooking(s.id));
   $('studioDetail').querySelectorAll('[data-book-service]').forEach(btn =>
     btn.addEventListener('click', () => startBooking(s.id, btn.dataset.bookService)));
+  $('studioDetail').querySelectorAll('.js-detail-book').forEach(btn =>
+    btn.addEventListener('click', () => startBooking(s.id)));
+  watchReveal($('studioDetail'));
   showView('studio');
 }
 
@@ -600,9 +668,12 @@ function startBooking(studioId, serviceId = null) {
   openSheet();
 }
 
+let sheetCloseTimer = null;
 function openSheet() {
   cancelAdvance();
   clearTimeout(slotTimer);
+  clearTimeout(sheetCloseTimer);
+  $('sheetBackdrop').classList.remove('is-closing');
   const s = findStudio(booking.studioId);
   $('sheetStudio').textContent = `${s.name} · ${s.area}`;
   returnFocus = document.activeElement;
@@ -613,13 +684,22 @@ function openSheet() {
   $('sheetClose').focus();
 }
 function closeSheet() {
+  if (!sheetOpen) return;
   cancelAdvance();
   clearTimeout(slotTimer);
-  $('sheetBackdrop').hidden = true;
-  document.body.classList.remove('modal-open');
   sheetOpen = false;
-  refreshBadges();
-  if (returnFocus && returnFocus.focus) returnFocus.focus();
+  const backdrop = $('sheetBackdrop');
+  const finish = () => {
+    backdrop.hidden = true;
+    backdrop.classList.remove('is-closing');
+    document.body.classList.remove('modal-open');
+    refreshBadges();
+    if (returnFocus && returnFocus.focus) returnFocus.focus();
+  };
+  /* Slide/fade out in place instead of vanishing instantly. */
+  if (reducedMotion()) { finish(); return; }
+  backdrop.classList.add('is-closing');
+  sheetCloseTimer = setTimeout(finish, 190);
 }
 
 function goStep(step, direction = 'next') {
@@ -955,6 +1035,7 @@ function renderMyBookings() {
       <h3>No bookings yet</h3><p>Find a studio near you and book your first slot.</p>
       <button class="btn btn-gold" data-nav="home">Browse studios</button></div>`;
     bindNav($('myBookings'));
+    watchReveal($('myBookings'));
     return;
   }
   $('myBookings').innerHTML = entries.map(e => {
@@ -977,6 +1058,7 @@ function renderMyBookings() {
     btn.addEventListener('click', () => cancelBooking(btn.dataset.cancel, btn)));
   $('myBookings').querySelectorAll('[data-rebook]').forEach(btn =>
     btn.addEventListener('click', () => startBooking(btn.dataset.rebook)));
+  watchReveal($('myBookings'));
   refreshMyBookings(entries);
 }
 
@@ -1034,11 +1116,20 @@ function bindNav(root = document) {
   });
 }
 
+let inited = false;
 function init() {
+  if (inited) return;
+  inited = true;
   $('year').textContent = new Date().getFullYear();
   bindNav();
-  renderAreaChips();
-  renderStudios(true);   /* demo data first paint, replaced when live data lands */
+  watchHeaderShadow();
+  if (sb) {
+    showStudioSkeletons();   /* shimmer placeholders, replaced by live studios */
+  } else {
+    renderAreaChips();
+    renderStudios(true);     /* demo data first paint */
+  }
+  watchReveal(document);
   refreshBadges();
   loadStudios();
 
@@ -1049,7 +1140,14 @@ function init() {
   });
 
   /* Filtering updates the grid in place — the page never moves. */
-  $('searchInput').addEventListener('input', (e) => { filters.query = e.target.value; renderStudios(); });
+  $('searchInput').addEventListener('input', (e) => { filters.query = e.target.value; syncSearchClear(); renderStudios(); });
+  $('searchClear').addEventListener('click', () => {
+    filters.query = '';
+    $('searchInput').value = '';
+    syncSearchClear();
+    renderStudios();
+    $('searchInput').focus();
+  });
   $('ratingFilter').addEventListener('change', (e) => { filters.rating = Number(e.target.value); renderStudios(); });
   $('priceFilter').addEventListener('change', (e) => { filters.price = Number(e.target.value); renderStudios(); });
   $('openFilter').addEventListener('change', (e) => { filters.openNow = e.target.checked; renderStudios(); });

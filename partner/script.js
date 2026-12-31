@@ -26,6 +26,7 @@ let myServices = {};         // studio_id -> services[]
 let myBarbers = {};          // studio_id -> barbers[]
 let myBookings = [];         // bookings for own studios
 let adminData = null;        // {pending, studios, bookings} when admin
+let dataLoaded = false;      // true once loadMyData finished (skeleton until then)
 
 /* ---------- Utils ---------- */
 const $ = (id) => document.getElementById(id);
@@ -56,6 +57,36 @@ function toast(msg) {
   clearTimeout(toastTimer);
   toastTimer = setTimeout(() => { el.hidden = true; }, 3400);
 }
+
+/* ---------- Smoothness helpers (round 2) ----------
+   Scroll reveal: panels/cards fade up gently as they enter the
+   viewport. Only added by JS when IntersectionObserver exists and
+   motion is allowed, so content is never hidden without JS. */
+let revealObserver = null;
+function watchReveal(root = document) {
+  if (reducedMotion() || !('IntersectionObserver' in window)) return;
+  if (!revealObserver) {
+    revealObserver = new IntersectionObserver((entries) => {
+      entries.forEach(e => {
+        if (e.isIntersecting) { e.target.classList.add('is-in'); revealObserver.unobserve(e.target); }
+      });
+    }, { threshold: 0.06, rootMargin: '0px 0px 48px 0px' });
+  }
+  root.querySelectorAll('.panel,.booking-card,.app-card,.admin-stat,.empty,.step').forEach((el, i) => {
+    if (el.classList.contains('reveal')) return;
+    el.classList.add('reveal');
+    el.style.setProperty('--reveal-delay', Math.min((i % 4) * 45, 135) + 'ms');
+    revealObserver.observe(el);
+  });
+}
+function watchHeaderShadow() {
+  const h = document.querySelector('.header');
+  if (!h) return;
+  const onScroll = () => h.classList.toggle('is-scrolled', window.scrollY > 8);
+  onScroll();
+  window.addEventListener('scroll', onScroll, { passive: true });
+}
+
 function busy(btn, label) {
   if (!btn) return () => {};
   const old = btn.innerHTML;   /* keep icons (e.g. Google "G") intact */
@@ -236,7 +267,7 @@ async function logout() {
   if (sb) await sb.auth.signOut();
   currentUser = null;
   currentProfile = null;
-  myStudios = []; myServices = {}; myBarbers = {}; myBookings = []; adminData = null;
+  myStudios = []; myServices = {}; myBarbers = {}; myBookings = []; adminData = null; dataLoaded = false;
   showLoginStep('email');
   toast('Logged out');
   showView('landing');
@@ -245,12 +276,13 @@ async function logout() {
 /* ---------- Data loading ---------- */
 async function loadMyData() {
   myStudios = []; myServices = {}; myBarbers = {}; myBookings = [];
-  if (!sb || !currentUser) return;
+  dataLoaded = false;
+  if (!sb || !currentUser) { dataLoaded = true; return; }
   const { data: studios, error } = await sb.from('studios')
     .select('*').eq('owner_id', currentUser.id).order('created_at');
-  if (error || !studios) return;
+  if (error || !studios) { dataLoaded = true; return; }
   myStudios = studios;
-  if (!studios.length) return;
+  if (!studios.length) { dataLoaded = true; return; }
   const ids = studios.map(s => s.id);
   const [services, barbers, bookings] = await Promise.all([
     sb.from('services').select('*').in('studio_id', ids).eq('is_active', true).order('price'),
@@ -265,6 +297,7 @@ async function loadMyData() {
     (myBarbers[b.studio_id] = myBarbers[b.studio_id] || []).push(b);
   });
   myBookings = bookings.data || [];
+  dataLoaded = true;
 }
 
 async function loadAdminData() {
@@ -373,8 +406,16 @@ function bookingCard(b) {
     </article>`;
 }
 
+const skeletonPanels = (n = 3) => Array.from({ length: n }, () => `
+  <div class="skeleton-panel" aria-hidden="true">
+    <div class="skel skel-line w45"></div>
+    <div class="skel skel-line w70"></div>
+    <div class="skel skel-line w30"></div>
+  </div>`).join('');
+
 function renderDashboard() {
   const body = $('dashboardBody');
+  if (currentUser && !dataLoaded) { body.innerHTML = skeletonPanels(); return; }
   $('dashboardSub').textContent = currentUser
     ? `Logged in as ${currentUser.email}` : 'Your bookings and services.';
 
@@ -385,6 +426,7 @@ function renderDashboard() {
       <p>Register your studio and Hari will approve it before customers can book.</p>
       <button class="btn btn-gold" id="dashRegister">Register your studio</button></div>`;
     $('dashRegister').addEventListener('click', () => { showView('landing'); showAuth('register'); });
+    watchReveal(body);
     return;
   }
 
@@ -484,6 +526,7 @@ function renderDashboard() {
     btn.addEventListener('click', () => removeRow('barbers', btn.dataset.removeBarber, btn, 'Barber removed')));
   const reg = $('dashRegisterAnother');
   if (reg) reg.addEventListener('click', () => { showView('landing'); showAuth('register'); });
+  watchReveal(body);
 }
 
 async function toggleOpen(studioId, btn) {
@@ -583,7 +626,10 @@ async function renderAdmin() {
     $('adminBookings').innerHTML = '';
     return;
   }
-  if (!adminData) await loadAdminData();
+  if (!adminData) {
+    $('pendingList').innerHTML = skeletonPanels(2);
+    await loadAdminData();
+  }
   const { studios, pending, bookings } = adminData;
   const live = studios.filter(s => s.status === 'approved');
   const active = bookings.filter(b => b.status === 'confirmed');
@@ -629,6 +675,7 @@ async function renderAdmin() {
       <p class="booking-meta">${esc(b.customer_name)} (${esc(b.customer_mobile)}) · ${esc(b.services ? b.services.name : 'Service')} · ${fmtDate(b.booking_date)} ${fmtTime(b.slot_time)} · ${inr(b.price)} · ${esc(b.booking_code)}</p>
     </article>`).join('')
     : `<p style="color:var(--muted)">No bookings yet. Book a slot on the customer site to see it here.</p>`;
+  watchReveal($('view-admin'));
   refreshChrome();
 }
 
@@ -663,9 +710,14 @@ function bindNav(root = document) {
   });
 }
 
+let inited = false;
 async function init() {
+  if (inited) return;
+  inited = true;
   $('year').textContent = new Date().getFullYear();
   bindNav();
+  watchHeaderShadow();
+  watchReveal(document);
   refreshChrome();
 
   $('hamburger').addEventListener('click', () => {

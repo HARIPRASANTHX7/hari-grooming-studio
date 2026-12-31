@@ -399,3 +399,99 @@ input:focus,select:focus{box-shadow:0 0 0 3px rgba(201,162,39,.28)}
   .chip:hover,.date-btn:hover,.slot:not(.is-taken):hover,
   .studio-card:hover .studio-photo img,.sheet-close:hover{transform:none}
 }
+
+/* ============ Round 2: smoother + user-friendly ============
+   Scroll reveal, skeleton loading, bigger tap targets, focus states.
+   Still transform/opacity only — no layout shift. */
+
+/* No tap delay / grey flash on mobile */
+button,a,.chip,.option,.slot,.date-btn{-webkit-tap-highlight-color:transparent;touch-action:manipulation}
+
+/* Keyboard focus is always clearly visible */
+:focus-visible{outline:3px solid rgba(201,162,39,.75);outline-offset:2px;border-radius:8px}
+.searchbar input:focus-visible{outline:none}
+
+/* Header gains a soft shadow once the page scrolls */
+.header{transition:box-shadow .25s ease}
+.header.is-scrolled{box-shadow:0 8px 24px rgba(10,8,2,.35)}
+
+/* Comfortable tap targets (~44px) */
+.btn{min-height:46px}
+.btn-sm{min-height:44px;padding:10px 16px}
+.chip{min-height:44px;padding:9px 16px}
+.nav-link{min-height:44px;display:inline-flex;align-items:center}
+.hamburger{min-width:44px;min-height:44px}
+.mobile-nav button{min-height:48px}
+.sheet-close{width:44px;height:44px}
+.back-link{min-height:44px;display:inline-flex;align-items:center}
+.slot{min-height:48px}
+.date-btn{min-height:66px}
+.footer-grid button{min-height:40px}
+.studio-name{padding:2px 0}
+
+/* Search: clear (×) button, no duplicate native one */
+.searchbar input[type=search]::-webkit-search-cancel-button{display:none}
+.search-clear{flex:none;width:38px;height:38px;border-radius:50%;background:var(--bg);color:var(--muted);font-size:.95rem;transition:background .15s,color .15s,transform .15s}
+.search-clear:hover{background:var(--gold-soft);color:var(--gold-text)}
+.search-clear:active{transform:scale(.92)}
+
+/* Filters button shows a gold dot when filters are active */
+#filtersToggle{position:relative}
+#filtersToggle.has-active-filters{border-color:var(--gold)}
+#filtersToggle.has-active-filters::after{content:'';position:absolute;top:-4px;right:-4px;width:11px;height:11px;border-radius:50%;background:var(--gold);border:2px solid var(--bg)}
+
+/* Area chips: one swipeable row on mobile instead of a tall wrap */
+@media(max-width:640px){
+  .chips{flex-wrap:nowrap;overflow-x:auto;padding-bottom:6px;scrollbar-width:none;-webkit-overflow-scrolling:touch}
+  .chips::-webkit-scrollbar{display:none}
+  .chip{flex:none}
+  /* 16px inputs stop iOS auto-zooming the page on focus */
+  input,select{font-size:16px}
+}
+
+/* Skeleton loading (studios / dashboard / admin) */
+@keyframes shimmer{from{transform:translateX(-100%)}to{transform:translateX(100%)}}
+.skeleton-card{background:var(--surface);border:1px solid var(--line);border-radius:var(--radius);overflow:hidden}
+.skeleton-body{padding:16px;display:grid;gap:10px}
+.skeleton-panel{background:var(--surface);border:1px solid var(--line);border-radius:var(--radius);padding:22px;margin-bottom:14px;display:grid;gap:12px}
+.skel{position:relative;overflow:hidden;background:#ece5d4;border-radius:8px}
+.skel::after{content:'';position:absolute;inset:0;background:linear-gradient(90deg,transparent,rgba(255,255,255,.65),transparent);animation:shimmer 1.25s ease-in-out infinite}
+.skel-photo{height:168px;border-radius:0}
+.skel-line{height:15px}
+.skel-line.w70{width:70%}.skel-line.w45{width:45%}.skel-line.w30{width:30%;height:20px}
+.chip-skel{display:inline-block;width:88px;border-color:transparent;background:var(--dark-2);pointer-events:none}
+.chip-skel:nth-child(2){width:112px}.chip-skel:nth-child(3){width:96px}.chip-skel:nth-child(4){width:104px}
+
+/* Filter/search re-renders cross-fade only — cards don't re-animate */
+.studio-grid.is-settled>.studio-card{animation:none}
+
+/* Card photos fade in over a warm placeholder, never a white flash */
+.studio-photo{background:#e9e1cf}
+.studio-photo img{animation:fadeIn .45s ease backwards}
+
+/* Scroll reveal (class added by JS only when motion is allowed) */
+.reveal{opacity:0;transform:translateY(16px)}
+.reveal.is-in{opacity:1;transform:none;transition:opacity .45s ease,transform .45s cubic-bezier(.22,.9,.3,1);transition-delay:var(--reveal-delay,0ms)}
+.booking-card.reveal,.app-card.reveal,.admin-stats>.admin-stat.reveal{animation:none}
+
+/* Booking sheet slides/fades out instead of vanishing */
+@keyframes backdropOut{from{opacity:1}to{opacity:0}}
+@keyframes sheetDown{from{transform:none;opacity:1}to{transform:translateY(36px);opacity:.3}}
+.sheet-backdrop.is-closing{animation:backdropOut .19s ease both}
+.sheet-backdrop.is-closing .sheet{animation:sheetDown .19s ease both}
+
+/* Sticky Book bar on studio detail (mobile/tablet only) */
+.mobile-book-bar{display:none}
+@media(max-width:900px){
+  .mobile-book-bar{display:flex;align-items:center;justify-content:space-between;gap:16px;position:fixed;left:12px;right:12px;bottom:calc(12px + env(safe-area-inset-bottom));z-index:60;background:var(--surface);border:1px solid var(--line);border-radius:16px;padding:12px 14px;box-shadow:var(--shadow-lg);animation:riseIn .35s cubic-bezier(.22,.9,.3,1) backwards}
+  .mobile-book-bar .btn{flex:1;max-width:230px}
+  #view-studio{padding-bottom:92px}
+}
+
+/* Reduced motion: nothing hidden, nothing shimmering */
+@media(prefers-reduced-motion:reduce){
+  .reveal{opacity:1;transform:none;transition:none}
+  .skel::after{animation:none}
+  .studio-photo img,.mobile-book-bar{animation:none !important}
+  .sheet-backdrop.is-closing,.sheet-backdrop.is-closing .sheet{animation:none}
+}
