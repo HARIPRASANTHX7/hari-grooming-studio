@@ -1589,6 +1589,7 @@ function stepHtml(s) {
   <div><span>When</span><strong>${fmtDate(b.date)} · ${esc(timeRangeLabel(b.time, b.totalDuration || b.duration))}${b.totalDuration? ` (${b.totalDuration} mins)` : ''}</strong></div>
   </div>
   ${payAtShopHtml(b.price)}
+  <button class="btn btn-ghost btn-block" id="doneWhatsApp" type="button" style="margin-top:12px">Send confirmation to WhatsApp</button>
   <div class="btn-row">
   <button class="btn btn-gold" id="doneBookings">View my bookings</button>
   <button class="btn btn-ghost" id="doneClose">Done</button>
@@ -1785,6 +1786,8 @@ function wireStep(s) {
   if (sheetStep === 5) {
   $('doneClose').addEventListener('click', closeSheet);
   $('doneBookings').addEventListener('click', () => { closeSheet(); showView('bookings'); });
+  const waBtn = $('doneWhatsApp');
+  if (waBtn) waBtn.addEventListener('click', () => shareBookingWhatsApp(lastBooking, lastBooking && lastBooking.id));
   }
 }
 
@@ -2699,6 +2702,7 @@ function bookingCardHtml(e) {
   ${status === 'no_show'? '<p class="cancel-reason">Marked as no-show by the studio. Repeated no-shows block booking for 30 days.</p>' : ''}
   ${status === 'completed'? reviewBoxHtml(e, b) : ''}
   ${upcoming? `<div class="booking-actions">
+  <button class="btn btn-ghost btn-sm" data-wa-confirm="${esc(e.code)}">WhatsApp confirmation</button>
   <button class="btn btn-danger btn-sm" data-cancel="${esc(e.code)}">Cancel booking</button>
   ${b.studioId? `<button class="btn btn-ghost btn-sm" data-rebook="${esc(e.code)}">Book again</button>` : ''}
   </div>` : (b.studioId? `<div class="booking-actions">
@@ -2761,6 +2765,11 @@ function renderMyBookings() {
   btn.addEventListener('click', () => cancelBooking(btn.dataset.cancel, btn)));
   $('myBookings').querySelectorAll('[data-rebook]').forEach(btn =>
   btn.addEventListener('click', () => bookAgain(btn.dataset.rebook)));
+  $('myBookings').querySelectorAll('[data-wa-confirm]').forEach(btn =>
+  btn.addEventListener('click', () => {
+  const entry = mergedBookings().find(x => x.code === btn.dataset.waConfirm);
+  if (entry) shareBookingWhatsApp(entry.snapshot || {}, entry.code);
+  }));
   /* Star picker: tap fills 1..n, value kept on the box. */
   $('myBookings').querySelectorAll('[data-review-box]').forEach(box => {
   box.querySelectorAll('[data-review-star]').forEach(star =>
@@ -2981,6 +2990,33 @@ function shareMudizoWhatsApp() {
 }
 function shareStudioWhatsApp(s) {
   shareWhatsApp(`${s.name} (${s.area}) is on Mudizo — book your chair, no waiting: ${mudizoUrl()}?studio=${encodeURIComponent(s.id)}`);
+}
+/* Free WhatsApp confirmation: opens WhatsApp with the booking
+  details prefilled; customer taps send. No emoji, plain text. */
+function bookingWhatsAppText(b, code) {
+  b = b || {};
+  const s = (b.studioId && findStudio(b.studioId)) ||
+  STUDIOS.find(x => x.dbId && b.studioDbId && x.dbId === b.studioDbId) || null;
+  const lines = ['Mudizo booking confirmed', ''];
+  const studio = [b.studioName || (s && s.name), b.area || (s && s.area)].filter(Boolean).join(', ');
+  if (studio) lines.push('Studio: ' + studio);
+  if (b.date) lines.push('Date: ' + fmtDate(b.date));
+  if (b.time) lines.push('Time: ' + timeRangeLabel(b.time, b.totalDuration || b.duration) +
+  (b.totalDuration? ' (' + b.totalDuration + ' mins)' : ''));
+  const services = b.serviceNames || b.serviceName;
+  if (services) lines.push('Services: ' + services);
+  if (b.barberName) lines.push('Barber: ' + b.barberName);
+  if (b.bookedForName) lines.push('Booking for: ' + b.bookedForName);
+  if (b.price!= null) lines.push('Total: ' + inr(b.price) + ' (Pay at shop)');
+  const id = code || b.id;
+  if (id) lines.push('Booking ID: ' + id);
+  if (s && addressLine(s)) lines.push('Address: ' + addressLine(s));
+  if (s) lines.push('Directions: ' + directionsUrl(s));
+  lines.push('', 'Book your chair, no waiting: https://mudizo.vercel.app');
+  return lines.join('\n');
+}
+function shareBookingWhatsApp(b, code) {
+  shareWhatsApp(bookingWhatsAppText(b, code));
 }
 function openStudioFromLink() {
   try {
