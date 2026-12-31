@@ -1,0 +1,168 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Hari Grooming Studio — Find &amp; Book Grooming Studios</title>
+<meta name="description" content="Find a grooming studio near you and book your slot in seconds.">
+<link rel="icon" type="image/svg+xml" href="logo.svg">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Bebas+Neue&family=Inter:wght@400;500;600;700;800&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+
+<header class="header">
+  <div class="container header-in">
+    <a class="brand" href="#" data-nav="home" aria-label="Hari Grooming Studio home">
+      <img class="brand-logo" src="logo.svg" alt="" width="42" height="42">
+      <span class="brand-text">HARI <span>GROOMING STUDIO</span></span>
+    </a>
+    <nav class="nav" aria-label="Main">
+      <button class="nav-link is-active" data-nav="home">Studios</button>
+      <button class="nav-link" data-nav="bookings">My Bookings <span class="nav-badge" id="bookingCount" hidden>0</span></button>
+    </nav>
+    <button class="hamburger" id="hamburger" aria-label="Open menu" aria-expanded="false">☰</button>
+  </div>
+  <div class="mobile-nav" id="mobileNav" hidden>
+    <button data-nav="home">Studios</button>
+    <button data-nav="bookings">My Bookings</button>
+  </div>
+</header>
+
+<main>
+<!-- ============ HOME / LISTING ============ -->
+<section class="view is-active" id="view-home">
+  <div class="hero">
+    <div class="container">
+      <h1>Find a studio. <span>Book your chair.</span></h1>
+      <p class="hero-sub">Grooming studios near you — compare price and rating, pick a time slot, done.</p>
+      <div class="searchbar" role="search">
+        <span class="search-ico" aria-hidden="true">⌕</span>
+        <input id="searchInput" type="search" placeholder="Search studio, service or area" aria-label="Search studios, services or areas">
+      </div>
+      <div class="chips" id="areaChips" aria-label="Filter by area"></div>
+    </div>
+  </div>
+
+  <div class="container">
+    <div class="toolbar">
+      <h2 class="section-title">Studios near you <span class="result-count" id="resultCount"></span></h2>
+      <div class="toolbar-actions">
+        <label class="sort-label">Sort
+          <select id="sortSelect" aria-label="Sort studios">
+            <option value="rating">Top rated</option>
+            <option value="price-low">Price: low to high</option>
+            <option value="price-high">Price: high to low</option>
+            <option value="distance">Nearest first</option>
+          </select>
+        </label>
+        <button class="btn btn-ghost btn-sm" id="filtersToggle" aria-expanded="false" aria-controls="filtersPanel">Filters</button>
+      </div>
+    </div>
+    <div class="filters" id="filtersPanel" hidden>
+      <label>Rating
+        <select id="ratingFilter" aria-label="Minimum rating">
+          <option value="0">Any rating</option>
+          <option value="4.5">4.5 &amp; above</option>
+          <option value="4.7">4.7 &amp; above</option>
+          <option value="4.9">4.9 only</option>
+        </select>
+      </label>
+      <label>Starting price
+        <select id="priceFilter" aria-label="Maximum starting price">
+          <option value="9999">Any price</option>
+          <option value="120">Up to ₹120</option>
+          <option value="150">Up to ₹150</option>
+          <option value="200">Up to ₹200</option>
+        </select>
+      </label>
+      <label class="check"><input type="checkbox" id="openFilter"> Open now</label>
+      <button class="btn btn-ghost btn-sm" id="clearFilters">Clear</button>
+    </div>
+
+    <div class="studio-grid" id="studioGrid"></div>
+    <div class="empty" id="emptyState" hidden>
+      <div class="empty-ico">✂</div>
+      <h3>No studios match that search</h3>
+      <p>Try a different area or clear the filters.</p>
+      <button class="btn btn-gold" id="emptyClear">Clear all filters</button>
+    </div>
+
+  </div>
+</section>
+
+
+<!-- ============ STUDIO DETAIL ============ -->
+<section class="view" id="view-studio">
+  <div class="container page">
+    <button class="back-link" data-nav="home">← All studios</button>
+    <div id="studioDetail"></div>
+  </div>
+</section>
+
+<!-- ============ MY BOOKINGS ============ -->
+<section class="view" id="view-bookings">
+  <div class="container page narrow">
+    <h2 class="page-title">My bookings</h2>
+    <p class="page-sub">Your appointments on this device.</p>
+    <div id="myBookings"></div>
+  </div>
+</section>
+
+
+</main>
+
+<footer class="footer">
+  <div class="container footer-grid">
+    <div>
+      <a class="brand" href="#" data-nav="home">
+        <img class="brand-logo" src="logo.svg" alt="" width="38" height="38">
+        <span class="brand-text">HARI <span>GROOMING STUDIO</span></span>
+      </a>
+      <p class="footer-about">Find a grooming studio near you and book your chair without waiting.</p>
+    </div>
+    <div>
+      <h4>Explore</h4>
+      <button data-nav="home">All studios</button>
+      <button data-nav="bookings">My bookings</button>
+    </div>
+    <div>
+      <h4>Contact</h4>
+      <p>📞 <a href="tel:+919876543210">+91 98765 43210</a></p>
+      <p>💬 <a href="https://wa.me/919876543210" target="_blank" rel="noopener">WhatsApp us</a></p>
+      <p class="fine">Demo contact — to be replaced with real details.</p>
+    </div>
+  </div>
+  <div class="container footer-bottom">© <span id="year"></span> Hari Grooming Studio · Demo build — Phase 1<br><a class="partner-site-link" href="../partner/">Are you a studio owner? Partner site →</a></div>
+</footer>
+
+<!-- ============ BOOKING SHEET (fixed, steps animate in place) ============ -->
+<div class="sheet-backdrop" id="sheetBackdrop" hidden>
+  <div class="sheet" role="dialog" aria-modal="true" aria-labelledby="sheetTitle">
+    <div class="sheet-head">
+      <div>
+        <h2 id="sheetTitle">Book a slot</h2>
+        <p id="sheetStudio"></p>
+      </div>
+      <button class="sheet-close" id="sheetClose" aria-label="Close booking">✕</button>
+    </div>
+    <div class="sheet-progress" id="sheetProgress" aria-hidden="true">
+      <span></span><span></span><span></span><span></span>
+    </div>
+    <p class="sheet-step-label" id="sheetStepLabel"></p>
+    <div class="sheet-body" id="sheetBody"></div>
+    <div class="sheet-foot" id="sheetFoot">
+      <button class="btn btn-ghost" id="sheetBack">← Back</button>
+      <div class="sheet-total" id="sheetTotal"></div>
+      <button class="btn btn-gold" id="sheetNext">Next →</button>
+    </div>
+  </div>
+</div>
+
+<div class="toast" id="toast" role="status" aria-live="polite" hidden></div>
+
+<script src="script.js"></script>
+</body>
+</html>

@@ -1,0 +1,140 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Hari Grooming Studio Partner — Grow your studio</title>
+<meta name="description" content="Partner dashboard for grooming studio owners: bookings, services, earnings.">
+<link rel="icon" type="image/svg+xml" href="logo.svg">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Bebas+Neue&family=Inter:wght@400;500;600;700;800&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="style.css">
+</head>
+<body class="partner-app">
+
+<header class="header">
+  <div class="container header-in">
+    <a class="brand" href="#" data-nav="landing" aria-label="Hari Grooming Studio Partner home">
+      <img class="brand-logo" src="logo.svg" alt="" width="42" height="42">
+      <span class="brand-text">HARI <span>GROOMING STUDIO</span><small class="partner-tag">PARTNER</small></span>
+    </a>
+    <nav class="nav" id="partnerNav" aria-label="Partner" hidden>
+      <button class="nav-link is-active" data-nav="dashboard">My Studio</button>
+      <button class="nav-link" data-nav="admin">Admin <span class="nav-badge" id="pendingCount" hidden>0</span></button>
+      <button class="nav-link" id="logoutBtn">Logout</button>
+    </nav>
+    <button class="hamburger" id="hamburger" aria-label="Open menu" aria-expanded="false" hidden>☰</button>
+  </div>
+  <div class="mobile-nav" id="mobileNav" hidden>
+    <button data-nav="dashboard">My Studio</button>
+    <button data-nav="admin">Admin</button>
+    <button id="logoutBtnMobile">Logout</button>
+  </div>
+</header>
+
+<main>
+<!-- ============ LANDING / LOGIN / REGISTER ============ -->
+<section class="view is-active" id="view-landing">
+  <div class="hero">
+    <div class="container">
+      <h1>Grow your studio. <span>Fill every chair.</span></h1>
+      <p class="hero-sub">Customers nearby find your studio and book slots online. You manage bookings, services and prices here.</p>
+    </div>
+  </div>
+
+  <div class="container page narrow">
+    <div class="auth-tabs" role="tablist" aria-label="Partner access">
+      <button class="auth-tab is-active" id="tabLogin" role="tab" aria-selected="true">Partner login</button>
+      <button class="auth-tab" id="tabRegister" role="tab" aria-selected="false">Register your studio</button>
+    </div>
+
+    <form class="panel auth-panel" id="loginForm" novalidate>
+      <h3>Login with your mobile number</h3>
+      <p class="page-sub" style="margin-bottom:16px">Demo login — any 10-digit number opens the demo partner dashboard. Real OTP login in Phase 2.</p>
+      <label>Mobile number *<input id="loginPhone" type="tel" inputmode="numeric" maxlength="10" placeholder="10-digit mobile" autocomplete="tel"><small class="err" id="loginErr"></small></label>
+      <button class="btn btn-gold btn-block btn-lg" type="submit">Login to dashboard →</button>
+    </form>
+
+    <form class="panel auth-panel" id="partnerForm" novalidate hidden>
+      <h3>Register your studio</h3>
+      <p class="page-sub" style="margin-bottom:16px">Just the essentials. Our admin approves your studio before customers can book it.</p>
+      <div class="form-grid">
+        <label>Owner name *<input id="pOwner" type="text" placeholder="Your name" autocomplete="name"><small class="err" data-err="pOwner"></small></label>
+        <label>Mobile number *<input id="pPhone" type="tel" inputmode="numeric" maxlength="10" placeholder="10-digit mobile" autocomplete="tel"><small class="err" data-err="pPhone"></small></label>
+        <label>Studio name *<input id="pStudio" type="text" placeholder="e.g. Royal Cuts Studio"><small class="err" data-err="pStudio"></small></label>
+        <label>Area *<input id="pArea" type="text" placeholder="e.g. RS Puram"><small class="err" data-err="pArea"></small></label>
+      </div>
+      <label>Address *<input id="pAddress" type="text" placeholder="Shop no, street, landmark"><small class="err" data-err="pAddress"></small></label>
+      <label>Starting price (₹) *<input id="pPrice" type="number" min="50" max="5000" placeholder="e.g. 200"><small class="err" data-err="pPrice"></small></label>
+      <button class="btn btn-gold btn-block btn-lg" type="submit">Submit for approval</button>
+    </form>
+
+    <div class="panel success-panel auth-panel" id="partnerSuccess" hidden>
+      <div class="success-ico small">✓</div>
+      <h3>Application received!</h3>
+      <p id="partnerSuccessText"></p>
+      <p class="fine">Status: <strong>Pending admin approval</strong> — once approved, your studio appears on the customer site.</p>
+      <div class="btn-row">
+        <button class="btn btn-gold" id="successLogin">Login to dashboard</button>
+        <button class="btn btn-ghost" id="successRegisterAnother">Register another studio</button>
+      </div>
+    </div>
+  </div>
+</section>
+
+<!-- ============ PARTNER DASHBOARD ============ -->
+<section class="view" id="view-dashboard">
+  <div class="container page">
+    <h2 class="page-title">My studio</h2>
+    <p class="page-sub" id="dashboardSub">Your bookings and services.</p>
+    <div id="dashboardBody"></div>
+  </div>
+</section>
+
+<!-- ============ ADMIN (Hari) ============ -->
+<section class="view" id="view-admin">
+  <div class="container page">
+    <h2 class="page-title">Admin</h2>
+    <p class="page-sub">Approve new studios before they go live on the customer site. Demo admin — real login in Phase 2.</p>
+    <div class="admin-stats" id="adminStats"></div>
+    <h3 class="admin-head">Pending studio applications</h3>
+    <div id="pendingList"></div>
+    <h3 class="admin-head">All studios</h3>
+    <div id="allStudios"></div>
+    <h3 class="admin-head">Recent bookings</h3>
+    <div id="adminBookings"></div>
+  </div>
+</section>
+</main>
+
+<footer class="footer">
+  <div class="container footer-grid">
+    <div>
+      <a class="brand" href="#" data-nav="landing">
+        <img class="brand-logo" src="logo.svg" alt="" width="38" height="38">
+        <span class="brand-text">HARI <span>GROOMING STUDIO</span><small class="partner-tag">PARTNER</small></span>
+      </a>
+      <p class="footer-about">The business side of Hari Grooming Studio — bookings, services and earnings for studio owners.</p>
+    </div>
+    <div>
+      <h4>Partner</h4>
+      <button data-nav="dashboard">My studio dashboard</button>
+      <button data-nav="admin">Admin approvals</button>
+    </div>
+    <div>
+      <h4>Contact</h4>
+      <p>📞 <a href="tel:+919876543210">+91 98765 43210</a></p>
+      <p>💬 <a href="https://wa.me/919876543210" target="_blank" rel="noopener">WhatsApp us</a></p>
+      <p class="fine">Demo contact — to be replaced with real details.</p>
+      <p><a class="partner-site-link" href="../customer/">← Customer site</a></p>
+    </div>
+  </div>
+  <div class="container footer-bottom">© <span id="year"></span> Hari Grooming Studio Partner · Demo build — Phase 1</div>
+</footer>
+
+<div class="toast" id="toast" role="status" aria-live="polite" hidden></div>
+
+<script src="script.js"></script>
+</body>
+</html>

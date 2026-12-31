@@ -1,0 +1,859 @@
+'use strict';
+/* =========================================================
+   HARI GROOMING STUDIO — CUSTOMER site (Phase 1 demo)
+   Customers only: discover studios + book slots. Partner/admin live
+   in ../partner/ and share data via the same localStorage keys
+   (same origin when hosted as /customer/ and /partner/).
+   Data layer: replace DEMO_STUDIOS / services / barbers below with
+   API calls in Phase 2 (backend + database + login). UI code only
+   talks to the store functions, so the swap stays small.
+========================================================= */
+
+/* ---------- Demo data ---------- */
+const IMG = (id, w = 900) => `https://images.unsplash.com/photo-${id}?q=80&w=${w}&auto=format&fit=crop`;
+const FACE = (n) => `https://randomuser.me/api/portraits/men/${n}.jpg`;
+
+const SERVICE_CATALOG = {
+  'classic':  { name: 'Classic Haircut',    desc: 'Timeless scissor & clipper cut, tailored to your face.', duration: 30 },
+  'premium':  { name: 'Premium Haircut',    desc: 'Precision fade or design cut with wash & styling.',       duration: 45 },
+  'beard':    { name: 'Beard Trim',         desc: 'Sharp shaping and line-up with hot towel prep.',          duration: 20 },
+  'combo':    { name: 'Hair + Beard',       desc: 'Most popular combo — full haircut and beard grooming.',   duration: 45 },
+  'styling':  { name: 'Hair Styling',       desc: 'Wash, blow-dry and styling with premium products.',       duration: 25 },
+  'kids':     { name: 'Kids Haircut',       desc: 'Gentle, patient cuts for ages 12 and under.',              duration: 25 },
+  'massage':  { name: 'Head Massage',       desc: 'Relaxing scalp massage with warm oils.',                   duration: 30 },
+  'facial':   { name: 'Facial & Cleanup',   desc: 'Deep cleanse, scrub and glow facial.',                     duration: 40 },
+  'colour':   { name: 'Hair Colour',        desc: 'Global colour or highlights with ammonia-free colour.',   duration: 60 },
+  'royal':    { name: 'Royal Grooming',     desc: 'Haircut, beard, hot towel shave, facial & styling.',       duration: 75 }
+};
+const svc = (id, price) => ({ id, price, ...SERVICE_CATALOG[id] });
+
+const DEMO_STUDIOS = [
+  {
+    id: 'hari-flagship', name: 'Hari Grooming Studio', area: 'Race Course', city: 'Coimbatore',
+    address: '45, Race Course Road, Near Brookefields Mall, Coimbatore 641018',
+    phone: '+91 98765 43210', rating: 4.9, reviews: 1284, distanceKm: 1.2,
+    offer: '20% OFF first booking', openHour: 10, closeHour: 21, hoursLabel: '10 AM – 9 PM · All days',
+    tags: ['Premium', 'Skin fade', 'Hot towel shave'],
+    photo: IMG('1622286342621-4bd786c2447c'),
+    gallery: [IMG('1503951914875-452162b0f3f1', 700), IMG('1599351431202-1e0f0137899a', 700), IMG('1521490878406-4d6cb6e4ec13', 700)],
+    about: 'Our flagship premium grooming lounge — precision cuts, classic hot-towel shaves and modern styling with old-school craftsmanship.',
+    services: [svc('classic', 250), svc('premium', 450), svc('beard', 150), svc('combo', 350), svc('styling', 200), svc('massage', 300), svc('royal', 799)],
+    barbers: [
+      { id: 'hari', name: 'Hari', role: 'Founder & Master Barber', exp: '12+ yrs', rating: 5.0, img: FACE(32) },
+      { id: 'rohan', name: 'Rohan', role: 'Senior Barber', exp: '9+ yrs', rating: 4.9, img: FACE(45) },
+      { id: 'karan', name: 'Karan', role: 'Style Specialist', exp: '7+ yrs', rating: 4.8, img: FACE(12) }
+    ],
+    reviewsList: [
+      { name: 'Vikram S.', rating: 5, text: 'Best fade in Coimbatore. Booked online, zero waiting.' },
+      { name: 'Aman G.', rating: 5, text: 'Clean, professional, exactly the cut I asked for.' }
+    ]
+  },
+  {
+    id: 'royal-cuts', name: 'Royal Cuts Studio', area: 'RS Puram', city: 'Coimbatore',
+    address: '12, DB Road, RS Puram, Coimbatore 641002',
+    phone: '+91 98765 43210', rating: 4.8, reviews: 862, distanceKm: 2.4,
+    offer: 'Flat ₹100 OFF above ₹499', openHour: 9, closeHour: 21, hoursLabel: '9 AM – 9 PM · All days',
+    tags: ['Hair colour', 'Beard design', 'Family friendly'],
+    photo: IMG('1585747860715-2ba37e788b70'),
+    gallery: [IMG('1605497788044-5a32c7078486', 700), IMG('1596728325488-58c87691e9af', 700), IMG('1503951914875-452162b0f3f1', 700)],
+    about: 'A neighbourhood favourite in RS Puram for sharp cuts, beard design and hair colour, with a relaxed premium vibe.',
+    services: [svc('classic', 220), svc('premium', 399), svc('beard', 130), svc('combo', 320), svc('colour', 699), svc('kids', 180)],
+    barbers: [
+      { id: 'deepak', name: 'Deepak', role: 'Master Barber', exp: '10+ yrs', rating: 4.9, img: FACE(22) },
+      { id: 'suresh', name: 'Suresh', role: 'Colour Expert', exp: '6+ yrs', rating: 4.7, img: FACE(67) }
+    ],
+    reviewsList: [
+      { name: 'Nikhil J.', rating: 5, text: 'Great colour work and honest pricing.' },
+      { name: 'Rahul K.', rating: 4, text: 'Consistent quality every visit.' }
+    ]
+  },
+  {
+    id: 'fade-factory', name: 'The Fade Factory', area: 'Peelamedu', city: 'Coimbatore',
+    address: '88, Avinashi Road, Peelamedu, Coimbatore 641004',
+    phone: '+91 98765 43210', rating: 4.7, reviews: 640, distanceKm: 3.8,
+    offer: 'Student offer 15% OFF', openHour: 10, closeHour: 22, hoursLabel: '10 AM – 10 PM · All days',
+    tags: ['Skin fade', 'Trending styles', 'Student friendly'],
+    photo: IMG('1503951914875-452162b0f3f1'),
+    gallery: [IMG('1622286342621-4bd786c2447c', 700), IMG('1599351431202-1e0f0137899a', 700), IMG('1605497788044-5a32c7078486', 700)],
+    about: 'Fade specialists loved by students and young professionals. Trendy cuts, quick service, honest prices.',
+    services: [svc('classic', 180), svc('premium', 320), svc('beard', 120), svc('combo', 280), svc('styling', 180)],
+    barbers: [
+      { id: 'arun', name: 'Arun', role: 'Fade Specialist', exp: '8+ yrs', rating: 4.9, img: FACE(51) },
+      { id: 'vijay', name: 'Vijay', role: 'Barber', exp: '5+ yrs', rating: 4.6, img: FACE(78) }
+    ],
+    reviewsList: [
+      { name: 'Sameer K.', rating: 5, text: 'Sharpest skin fade I have had in the city.' },
+      { name: 'Pranav M.', rating: 4, text: 'Busy on weekends — book a slot first.' }
+    ]
+  },
+  {
+    id: 'gentlemans-den', name: "Gentleman's Den", area: 'Saibaba Colony', city: 'Coimbatore',
+    address: '5, NSR Road, Saibaba Colony, Coimbatore 641011',
+    phone: '+91 98765 43210', rating: 4.9, reviews: 431, distanceKm: 4.5,
+    offer: 'Free head massage on Royal', openHour: 10, closeHour: 20, hoursLabel: '10 AM – 8 PM · Tue closed',
+    tags: ['Premium', 'Hot towel shave', 'Quiet & calm'],
+    photo: IMG('1521490878406-4d6cb6e4ec13'),
+    gallery: [IMG('1585747860715-2ba37e788b70', 700), IMG('1622286342621-4bd786c2447c', 700), IMG('1596728325488-58c87691e9af', 700)],
+    about: 'A calm, classic barbershop experience — hot towel rituals, straight-razor shaves and unhurried craftsmanship.',
+    services: [svc('classic', 300), svc('premium', 500), svc('beard', 200), svc('facial', 550), svc('royal', 899)],
+    barbers: [
+      { id: 'mohan', name: 'Mohan', role: 'Master Barber', exp: '15+ yrs', rating: 5.0, img: FACE(85) },
+      { id: 'raj', name: 'Raj', role: 'Senior Barber', exp: '9+ yrs', rating: 4.8, img: FACE(41) }
+    ],
+    reviewsList: [
+      { name: 'Karthik R.', rating: 5, text: 'The hot towel shave feels like a five-star spa.' },
+      { name: 'Dinesh P.', rating: 5, text: 'Worth every rupee. My monthly ritual now.' }
+    ]
+  },
+  {
+    id: 'urban-edge', name: 'Urban Edge Grooming', area: 'Gandhipuram', city: 'Coimbatore',
+    address: '210, Cross Cut Road, Gandhipuram, Coimbatore 641012',
+    phone: '+91 98765 43210', rating: 4.6, reviews: 918, distanceKm: 2.9,
+    offer: 'Combo from ₹299', openHour: 9, closeHour: 22, hoursLabel: '9 AM – 10 PM · All days',
+    tags: ['Budget friendly', 'Quick service', 'Walk-ins'],
+    photo: IMG('1599351431202-1e0f0137899a'),
+    gallery: [IMG('1503951914875-452162b0f3f1', 700), IMG('1605497788044-5a32c7078486', 700), IMG('1585747860715-2ba37e788b70', 700)],
+    about: 'Fast, affordable, reliable grooming in the heart of Gandhipuram. In and out in 30 minutes, looking sharp.',
+    services: [svc('classic', 150), svc('premium', 280), svc('beard', 100), svc('combo', 230), svc('kids', 150), svc('massage', 250)],
+    barbers: [
+      { id: 'selva', name: 'Selva', role: 'Senior Barber', exp: '7+ yrs', rating: 4.7, img: FACE(18) },
+      { id: 'mani', name: 'Mani', role: 'Barber', exp: '4+ yrs', rating: 4.5, img: FACE(29) },
+      { id: 'kumar', name: 'Kumar', role: 'Barber', exp: '6+ yrs', rating: 4.6, img: FACE(53) }
+    ],
+    reviewsList: [
+      { name: 'Ashwin T.', rating: 5, text: 'Best value in Gandhipuram, no waiting with booking.' },
+      { name: 'Farhan A.', rating: 4, text: 'Good cut, great price.' }
+    ]
+  },
+  {
+    id: 'style-studio-9', name: 'Style Studio 9', area: 'Saravanampatti', city: 'Coimbatore',
+    address: '14, Sathy Road, Saravanampatti, Coimbatore 641035',
+    phone: '+91 98765 43210', rating: 4.7, reviews: 356, distanceKm: 6.1,
+    offer: '20% OFF facial', openHour: 10, closeHour: 21, hoursLabel: '10 AM – 9 PM · All days',
+    tags: ['Facial', 'Hair spa', 'IT corridor'],
+    photo: IMG('1605497788044-5a32c7078486'),
+    gallery: [IMG('1521490878406-4d6cb6e4ec13', 700), IMG('1599351431202-1e0f0137899a', 700), IMG('1622286342621-4bd786c2447c', 700)],
+    about: 'Modern unisex-style grooming near the IT corridor — hair spa, facials and styling for busy professionals.',
+    services: [svc('classic', 230), svc('premium', 420), svc('beard', 140), svc('facial', 499), svc('colour', 799), svc('massage', 350)],
+    barbers: [
+      { id: 'naveen', name: 'Naveen', role: 'Style Director', exp: '9+ yrs', rating: 4.8, img: FACE(36) },
+      { id: 'gokul', name: 'Gokul', role: 'Barber', exp: '5+ yrs', rating: 4.6, img: FACE(62) }
+    ],
+    reviewsList: [
+      { name: 'Varun H.', rating: 5, text: 'Facial + haircut combo is perfect before events.' },
+      { name: 'Sanjay L.', rating: 4, text: 'Clean place, polite staff.' }
+    ]
+  },
+  {
+    id: 'classic-cuts', name: 'Classic Cuts', area: 'Vadavalli', city: 'Coimbatore',
+    address: '3, Maruthamalai Road, Vadavalli, Coimbatore 641041',
+    phone: '+91 98765 43210', rating: 4.5, reviews: 289, distanceKm: 5.4,
+    offer: 'Kids cut ₹149', openHour: 9, closeHour: 20, hoursLabel: '9 AM – 8 PM · Sun 10 AM – 2 PM',
+    tags: ['Family friendly', 'Kids haircut', 'Classic cuts'],
+    photo: IMG('1596728325488-58c87691e9af'),
+    gallery: [IMG('1585747860715-2ba37e788b70', 700), IMG('1503951914875-452162b0f3f1', 700), IMG('1521490878406-4d6cb6e4ec13', 700)],
+    about: 'A trusted family barbershop in Vadavalli — patient with kids, precise with classic cuts, fair prices always.',
+    services: [svc('classic', 170), svc('premium', 300), svc('beard', 110), svc('combo', 260), svc('kids', 149)],
+    barbers: [
+      { id: 'ramesh', name: 'Ramesh', role: 'Owner & Barber', exp: '14+ yrs', rating: 4.7, img: FACE(71) },
+      { id: 'bala', name: 'Bala', role: 'Barber', exp: '6+ yrs', rating: 4.4, img: FACE(15) }
+    ],
+    reviewsList: [
+      { name: 'Murugan V.', rating: 5, text: 'My son actually enjoys haircuts here now.' },
+      { name: 'Elango S.', rating: 4, text: 'Simple, honest, good work.' }
+    ]
+  },
+  {
+    id: 'sharp-look', name: 'Sharp Look Studio', area: 'Singanallur', city: 'Coimbatore',
+    address: '67, Trichy Road, Singanallur, Coimbatore 641005',
+    phone: '+91 98765 43210', rating: 4.6, reviews: 502, distanceKm: 4.9,
+    offer: 'Hair + Beard ₹299', openHour: 10, closeHour: 21, hoursLabel: '10 AM – 9 PM · All days',
+    tags: ['Beard design', 'Combo offers', 'Quick service'],
+    photo: IMG('1621605815971-fbc98d665033'),
+    gallery: [IMG('1599351431202-1e0f0137899a', 700), IMG('1605497788044-5a32c7078486', 700), IMG('1503951914875-452162b0f3f1', 700)],
+    about: 'Beard design and combo specialists on Trichy Road — sharp lines, sharp prices, sharp looks.',
+    services: [svc('classic', 190), svc('premium', 350), svc('beard', 120), svc('combo', 299), svc('styling', 170), svc('facial', 450)],
+    barbers: [
+      { id: 'imran', name: 'Imran', role: 'Beard Specialist', exp: '8+ yrs', rating: 4.8, img: FACE(47) },
+      { id: 'dhanush', name: 'Dhanush', role: 'Barber', exp: '5+ yrs', rating: 4.5, img: FACE(59) }
+    ],
+    reviewsList: [
+      { name: 'Yusuf M.', rating: 5, text: 'Beard line-up is always perfect here.' },
+      { name: 'Logesh N.', rating: 4, text: 'Combo offer is great value.' }
+    ]
+  }
+];
+
+
+const SLOT_TIMES = ['09:00','09:30','10:00','10:30','11:00','11:30','12:00','12:30','13:00','14:00','14:30','15:00','15:30','16:00','16:30','17:00','17:30','18:00','18:30','19:00','19:30','20:00','20:30','21:00','21:30'];
+/* A studio only offers slots inside its own opening hours —
+   no 8 PM booking at a studio that closes at 8 PM. */
+const studioSlotTimes = (studio) => SLOT_TIMES.filter(t => {
+  const h = Number(t.split(':')[0]) + Number(t.split(':')[1]) / 60;
+  return h >= studio.openHour && h < studio.closeHour;
+});
+
+/* ---------- Store (localStorage demo; swap for API in Phase 2) ---------- */
+/* Shared with the partner site (same origin):
+   hgp_bookings · hgp_approved_studios · hgp_studio_overrides
+   Customer-only: hgp_customer. Partner-only: hgp_applications,
+   hgp_seeded_v1, hgp_partner_session, hgp_partner_seeded_v1. */
+const LS = { bookings: 'hgp_bookings', approved: 'hgp_approved_studios', overrides: 'hgp_studio_overrides', customer: 'hgp_customer' };
+const readLS = (k, fb) => { try { const v = localStorage.getItem(k); return v ? JSON.parse(v) : fb; } catch (e) { return fb; } };
+const writeLS = (k, v) => { try { localStorage.setItem(k, JSON.stringify(v)); } catch (e) { /* storage unavailable */ } };
+
+const getBookings = () => readLS(LS.bookings, []);
+const saveBookings = (list) => writeLS(LS.bookings, list);
+const getApprovedStudios = () => readLS(LS.approved, []);
+const saveApprovedStudios = (list) => writeLS(LS.approved, list);
+const getOverrides = () => readLS(LS.overrides, {});
+/* Partner dashboard writes hgp_studio_overrides (service price edits +
+   open/closed toggle); customers see those changes here. */
+function applyOverrides(studio) {
+  const o = getOverrides()[studio.id];
+  if (!o) return studio;
+  return {
+    ...studio,
+    closedManually: !!o.closedManually,
+    services: studio.services.map(s =>
+      o.servicePrices && o.servicePrices[s.id] ? { ...s, price: o.servicePrices[s.id] } : s)
+  };
+}
+const getAllStudios = () => [...getApprovedStudios(), ...DEMO_STUDIOS].map(applyOverrides);
+const findStudio = (id) => getAllStudios().find(s => s.id === id);
+/* Only name + mobile are ever asked from a customer — and remembered,
+   so the next booking is a single tap. */
+const getCustomer = () => readLS(LS.customer, null);
+const saveCustomer = (c) => writeLS(LS.customer, c);
+
+/* ---------- Utils ---------- */
+const $ = (id) => document.getElementById(id);
+const esc = (s) => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+const inr = (n) => '₹' + Number(n).toLocaleString('en-IN');
+const startPrice = (studio) => Math.min(...studio.services.map(s => s.price));
+const isOpenNow = (studio) => { if (studio.closedManually) return false; const h = new Date().getHours(); return h >= studio.openHour && h < studio.closeHour; };
+const stars = (r) => '★★★★★'.slice(0, Math.round(r)) + '☆☆☆☆☆'.slice(0, 5 - Math.round(r));
+const reducedMotion = () => window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+function fmtTime(t) {
+  if (!t) return '';
+  const [h, m] = t.split(':').map(Number);
+  const d = new Date(); d.setHours(h, m);
+  return d.toLocaleTimeString('en-IN', { hour: 'numeric', minute: '2-digit', hour12: true });
+}
+function fmtDate(ds) {
+  return new Date(ds + 'T00:00:00').toLocaleDateString('en-IN', { weekday: 'short', day: 'numeric', month: 'short', year: 'numeric' });
+}
+let toastTimer;
+function toast(msg) {
+  const el = $('toast');
+  el.textContent = msg;
+  el.hidden = false;
+  clearTimeout(toastTimer);
+  toastTimer = setTimeout(() => { el.hidden = true; }, 3200);
+}
+
+/* ---------- View switching ----------
+   Genuine page change: fade in + one smooth scroll to top.
+   Small interactions (filter, select, approve) never touch scroll. */
+const VIEWS = ['home', 'studio', 'bookings'];
+function showView(name) {
+  VIEWS.forEach(v => $('view-' + v).classList.toggle('is-active', v === name));
+  document.querySelectorAll('.nav-link').forEach(b => b.classList.toggle('is-active', b.dataset.nav === name));
+  $('mobileNav').hidden = true;
+  $('hamburger').setAttribute('aria-expanded', 'false');
+  if (window.scrollY > 10) window.scrollTo({ top: 0, behavior: reducedMotion() ? 'auto' : 'smooth' });
+  if (name === 'bookings') renderMyBookings();
+  refreshBadges();
+}
+function refreshBadges() {
+  const active = getBookings().filter(b => b.status === 'confirmed' && !b.demo).length;
+  $('bookingCount').hidden = active === 0;
+  $('bookingCount').textContent = active;
+}
+
+/* ---------- Listing: search / filter / sort (updates in place) ---------- */
+const filters = { query: '', area: 'All', rating: 0, price: 9999, openNow: false, sort: 'rating' };
+
+function renderAreaChips() {
+  const areas = ['All', ...new Set(getAllStudios().map(s => s.area))];
+  $('areaChips').innerHTML = areas.map(a =>
+    `<button class="chip ${filters.area === a ? 'is-active' : ''}" data-area="${esc(a)}">${a === 'All' ? 'All areas' : esc(a)}</button>`
+  ).join('');
+  $('areaChips').querySelectorAll('[data-area]').forEach(btn => {
+    btn.addEventListener('click', () => { filters.area = btn.dataset.area; renderAreaChips(); renderStudios(); });
+  });
+}
+
+function studioMatches(s) {
+  const q = filters.query.trim().toLowerCase();
+  const hay = [s.name, s.area, s.city, ...s.tags, ...s.services.map(x => x.name)].join(' ').toLowerCase();
+  if (q && !hay.includes(q)) return false;
+  if (filters.area !== 'All' && s.area !== filters.area) return false;
+  if (s.rating < filters.rating) return false;
+  if (startPrice(s) > filters.price) return false;
+  if (filters.openNow && !isOpenNow(s)) return false;
+  return true;
+}
+
+let gridTimer;
+function renderStudios(immediate = false) {
+  const grid = $('studioGrid');
+  const draw = () => {
+    const list = getAllStudios().filter(studioMatches);
+    const sorters = {
+      'rating': (a, b) => b.rating - a.rating || b.reviews - a.reviews,
+      'price-low': (a, b) => startPrice(a) - startPrice(b),
+      'price-high': (a, b) => startPrice(b) - startPrice(a),
+      'distance': (a, b) => a.distanceKm - b.distanceKm
+    };
+    list.sort(sorters[filters.sort] || sorters.rating);
+    $('resultCount').textContent = `· ${list.length} studio${list.length === 1 ? '' : 's'}`;
+    $('emptyState').hidden = list.length > 0;
+    grid.innerHTML = list.map(s => {
+      const open = isOpenNow(s);
+      return `
+      <article class="studio-card">
+        <button class="studio-photo" data-open="${esc(s.id)}" aria-label="Open ${esc(s.name)}">
+          <img src="${esc(s.photo)}" alt="${esc(s.name)} interior" loading="lazy">
+          ${s.offer ? `<span class="offer-badge">${esc(s.offer)}</span>` : ''}
+        </button>
+        <div class="studio-body">
+          <div class="studio-top">
+            <button class="studio-name" data-open="${esc(s.id)}">${esc(s.name)}</button>
+            <span class="rating">${s.rating.toFixed(1)} ★</span>
+          </div>
+          <p class="studio-meta">${esc(s.area)} · <span class="${open ? 'open-now' : 'closed-now'}">${open ? 'Open now' : 'Closed'}</span></p>
+          <div class="studio-foot">
+            <span class="price-from">From<strong>${inr(startPrice(s))}</strong></span>
+            <button class="btn btn-gold btn-sm" data-book="${esc(s.id)}">Book</button>
+          </div>
+        </div>
+      </article>`;
+    }).join('');
+    grid.querySelectorAll('[data-open]').forEach(el =>
+      el.addEventListener('click', () => openStudio(el.dataset.open)));
+    grid.querySelectorAll('[data-book]').forEach(el =>
+      el.addEventListener('click', () => startBooking(el.dataset.book)));
+    grid.classList.remove('is-updating');
+  };
+  if (immediate || reducedMotion()) { clearTimeout(gridTimer); draw(); return; }
+  /* Subtle fade in place — scroll position is never touched. */
+  grid.classList.add('is-updating');
+  clearTimeout(gridTimer);
+  gridTimer = setTimeout(draw, 130);
+}
+
+function clearAllFilters() {
+  filters.query = ''; filters.area = 'All'; filters.rating = 0; filters.price = 9999; filters.openNow = false; filters.sort = 'rating';
+  $('searchInput').value = '';
+  $('ratingFilter').value = '0';
+  $('priceFilter').value = '9999';
+  $('openFilter').checked = false;
+  $('sortSelect').value = 'rating';
+  renderAreaChips();
+  renderStudios();
+  toast('Filters cleared');
+}
+
+/* ---------- Studio detail (essentials only) ---------- */
+let currentStudioId = null;
+
+function openStudio(id) {
+  const s = findStudio(id);
+  if (!s) { toast('Studio not found'); return; }
+  currentStudioId = id;
+  const open = isOpenNow(s);
+  $('studioDetail').innerHTML = `
+    <div class="detail-hero">
+      <img src="${esc(s.photo)}" alt="${esc(s.name)}">
+      <div class="shade"></div>
+      <div class="detail-hero-text">
+        <h2>${esc(s.name)}</h2>
+        <p><span class="rating">${s.rating.toFixed(1)} ★</span> ${s.reviews.toLocaleString('en-IN')} reviews · ${esc(s.area)} · ${open ? 'Open now' : 'Closed now'}</p>
+      </div>
+    </div>
+    <div class="detail-grid">
+      <div>
+        <div class="panel">
+          <h3>Services</h3>
+          ${s.services.map(x => `
+            <div class="service-row">
+              <div><strong>${esc(x.name)}</strong><p>${x.duration} mins</p></div>
+              <div class="service-side">
+                <div class="service-price"><strong>${inr(x.price)}</strong></div>
+                <button class="btn btn-ghost btn-sm" data-book-service="${esc(x.id)}">Book</button>
+              </div>
+            </div>`).join('')}
+        </div>
+        <div class="panel">
+          <h3>Barbers</h3>
+          ${s.barbers.map(b => `
+            <div class="barber-row">
+              <div class="barber-main"><img src="${esc(b.img)}" alt="${esc(b.name)}"><div><strong>${esc(b.name)}</strong><p>${esc(b.role)}${b.exp ? ' · ' + esc(b.exp) : ''}</p></div></div>
+              <span class="stars" aria-label="Rated ${b.rating}">${stars(b.rating)}</span>
+            </div>`).join('')}
+          <h3>Reviews</h3>
+          ${s.reviewsList.map(r => `
+            <div class="review"><strong>${esc(r.name)}</strong> <span class="stars">${stars(r.rating)}</span><p>${esc(r.text)}</p></div>`).join('')}
+        </div>
+      </div>
+      <aside class="panel sticky-book">
+        <p class="from">Services from <strong>${inr(startPrice(s))}</strong></p>
+        ${s.offer ? `<p class="offer-line">🎁 ${esc(s.offer)}</p>` : ''}
+        <button class="btn btn-gold btn-block btn-lg" id="detailBookBtn" style="margin:14px 0">Book a slot</button>
+        <div class="info-row">📍<span>${esc(s.address)}</span></div>
+        <div class="info-row">🕐<span>${esc(s.hoursLabel)}</span></div>
+        <div class="info-row">📞<span><a href="tel:${esc(s.phone.replace(/\s/g, ''))}">${esc(s.phone)}</a></span></div>
+        <div class="btn-row" style="justify-content:stretch">
+          <a class="btn btn-ghost" style="flex:1" href="https://wa.me/91${esc(s.phone.replace(/\D/g, '').slice(-10))}" target="_blank" rel="noopener">WhatsApp</a>
+          <a class="btn btn-ghost" style="flex:1" href="https://maps.google.com/?q=${encodeURIComponent(s.name + ' ' + s.area + ' ' + s.city)}" target="_blank" rel="noopener">Directions</a>
+        </div>
+      </aside>
+    </div>`;
+  $('detailBookBtn').addEventListener('click', () => startBooking(s.id));
+  $('studioDetail').querySelectorAll('[data-book-service]').forEach(btn =>
+    btn.addEventListener('click', () => startBooking(s.id, btn.dataset.bookService)));
+  showView('studio');
+}
+
+/* ---------- Booking sheet ----------
+   Fixed overlay: the page behind never scrolls or jumps. Each step
+   slides in within the same sheet. Selecting auto-advances. */
+const booking = { studioId: null, serviceId: null, barberId: 'any', date: null, time: null };
+let sheetStep = 1;               // 1 Service · 2 Barber · 3 Date & time · 4 Details · 5 Done
+let sheetOpen = false;
+let advancing = false;
+let advanceTimer = null;
+let slotTimer = null;
+function cancelAdvance() {
+  clearTimeout(advanceTimer);
+  advanceTimer = null;
+  advancing = false;
+}
+let editingCustomer = false;
+let lastBooking = null;
+let returnFocus = null;
+const STEP_LABELS = { 1: 'Choose a service', 2: 'Choose your barber', 3: 'Pick date & time', 4: 'Your details', 5: 'Done' };
+
+function nextDays(n) {
+  const days = [];
+  for (let i = 0; i < n; i++) {
+    const d = new Date();
+    d.setDate(d.getDate() + i);
+    /* Local date, not toISOString() (UTC) — in IST the UTC date is
+       still "yesterday" between midnight and 5:30 AM. */
+    const pad = (x) => String(x).padStart(2, '0');
+    days.push(`${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}`);
+  }
+  return days;
+}
+/* Deterministic demo "already booked" slots so the grid feels real. */
+function demoBooked(studioId, date, time, barberId) {
+  const key = `${studioId}|${date}|${time}|${barberId}`;
+  let h = 0;
+  for (let i = 0; i < key.length; i++) h = (h * 31 + key.charCodeAt(i)) >>> 0;
+  return h % 4 === 0;
+}
+function slotTaken(studioId, date, time, barberId) {
+  const local = getBookings().some(b =>
+    b.status === 'confirmed' && b.studioId === studioId && b.date === date && b.time === time &&
+    (barberId === 'any' || b.barberId === 'any' || b.barberId === barberId));
+  if (local) return true;
+  if (barberId !== 'any') return demoBooked(studioId, date, time, barberId);
+  const studio = findStudio(studioId);
+  return studio.barbers.every(b => demoBooked(studioId, date, time, b.id));
+}
+function isPastSlot(date, time) {
+  return new Date(`${date}T${time}:00`) <= new Date();
+}
+function selectedService() {
+  const s = findStudio(booking.studioId);
+  return s ? s.services.find(x => x.id === booking.serviceId) : null;
+}
+function selectedBarberName() {
+  if (booking.barberId === 'any') return 'Any barber';
+  const s = findStudio(booking.studioId);
+  const b = s && s.barbers.find(x => x.id === booking.barberId);
+  return b ? b.name : 'Any barber';
+}
+
+function startBooking(studioId, serviceId = null) {
+  const s = findStudio(studioId);
+  if (!s) return;
+  booking.studioId = studioId;
+  booking.serviceId = serviceId || s.services[0].id;
+  booking.barberId = 'any';
+  /* Start on the first day that actually has a free slot, so opening
+     the sheet late at night doesn't land on a dead "no slots" day. */
+  booking.date = nextDays(7).find(ds =>
+    studioSlotTimes(s).some(t => !slotTaken(s.id, ds, t, 'any') && !isPastSlot(ds, t))) || nextDays(7)[0];
+  booking.time = null;
+  editingCustomer = false;
+  lastBooking = null;
+  /* Service already chosen from the detail page → start at Barber. */
+  sheetStep = serviceId ? 2 : 1;
+  openSheet();
+}
+
+function openSheet() {
+  cancelAdvance();
+  clearTimeout(slotTimer);
+  const s = findStudio(booking.studioId);
+  $('sheetStudio').textContent = `${s.name} · ${s.area}`;
+  returnFocus = document.activeElement;
+  $('sheetBackdrop').hidden = false;
+  document.body.classList.add('modal-open');   /* page behind cannot scroll */
+  sheetOpen = true;
+  renderSheet('next');
+  $('sheetClose').focus();
+}
+function closeSheet() {
+  cancelAdvance();
+  clearTimeout(slotTimer);
+  $('sheetBackdrop').hidden = true;
+  document.body.classList.remove('modal-open');
+  sheetOpen = false;
+  refreshBadges();
+  if (returnFocus && returnFocus.focus) returnFocus.focus();
+}
+
+function goStep(step, direction = 'next') {
+  sheetStep = step;
+  renderSheet(direction);
+}
+/* Brief pause so the selection tick is visible, then slide to next step. */
+function autoAdvance(step) {
+  if (advancing) return;
+  advancing = true;
+  advanceTimer = setTimeout(() => {
+    advancing = false;
+    advanceTimer = null;
+    if (!sheetOpen) return;
+    /* The user may have changed the date in the meantime, clearing the
+       chosen slot — never land on Details without a time. */
+    if (step === 4 && !booking.time) return;
+    goStep(step, 'next');
+  }, reducedMotion() ? 0 : 220);
+}
+
+function renderSheet(direction = 'next') {
+  const s = findStudio(booking.studioId);
+  if (!s) return;
+  const svcSel = selectedService();
+
+  document.querySelectorAll('#sheetProgress span').forEach((seg, i) =>
+    seg.classList.toggle('is-done', i < Math.min(sheetStep, 4)));
+  $('sheetStepLabel').textContent = sheetStep <= 4
+    ? `Step ${sheetStep} of 4 · ${STEP_LABELS[sheetStep]}`
+    : STEP_LABELS[5];
+  $('sheetTitle').textContent = sheetStep === 5 ? 'Booking confirmed' : 'Book a slot';
+
+  const body = $('sheetBody');
+  body.innerHTML = `<div class="sheet-step ${direction === 'prev' ? 'enter-prev' : 'enter-next'}">${stepHtml(s)}</div>`;
+  body.scrollTop = 0;   /* inside the sheet only — page never moves */
+  wireStep(s);
+
+  /* Footer stays fixed in the same place for every step. */
+  const foot = $('sheetFoot');
+  foot.style.display = sheetStep === 5 ? 'none' : 'flex';
+  $('sheetBack').style.visibility = sheetStep === 1 ? 'hidden' : 'visible';
+  $('sheetTotal').innerHTML = svcSel
+    ? `${esc(svcSel.name)}<strong>${inr(svcSel.price)}</strong>` : '';
+  const next = $('sheetNext');
+  next.textContent = sheetStep === 4 ? 'Confirm booking ✓' : 'Next →';
+  next.disabled = sheetStep === 3 && !booking.time;
+}
+
+function stepHtml(s) {
+  if (sheetStep === 1) {
+    return `<div class="option-list">${s.services.map(x => `
+      <button class="option ${booking.serviceId === x.id ? 'is-selected' : ''}" data-service="${esc(x.id)}">
+        <span><strong>${esc(x.name)}</strong><p>${x.duration} mins</p></span>
+        <span class="opt-price">${inr(x.price)}</span>
+        <span class="check-mark">✓</span>
+      </button>`).join('')}</div>`;
+  }
+  if (sheetStep === 2) {
+    const options = [{ id: 'any', name: 'Any barber', role: 'First available — fastest', rating: null }, ...s.barbers];
+    return `<div class="option-list">${options.map(b => `
+      <button class="option ${booking.barberId === b.id ? 'is-selected' : ''}" data-barber="${esc(b.id)}">
+        <span><strong>${esc(b.name)}</strong><p>${esc(b.role)}${b.exp ? ' · ' + esc(b.exp) : ''}</p></span>
+        ${b.rating ? `<span class="stars">${stars(b.rating)}</span>` : ''}
+        <span class="check-mark">✓</span>
+      </button>`).join('')}</div>`;
+  }
+  if (sheetStep === 3) {
+    return `
+      <div class="date-strip" id="bookingDates">${nextDays(7).map((ds, i) => {
+        const d = new Date(ds + 'T00:00:00');
+        return `<button class="date-btn ${booking.date === ds ? 'is-selected' : ''}" data-date="${ds}">
+          <small>${i === 0 ? 'Today' : d.toLocaleDateString('en-IN', { weekday: 'short' })}</small>
+          <strong>${d.getDate()}</strong><span>${d.toLocaleDateString('en-IN', { month: 'short' })}</span>
+        </button>`;
+      }).join('')}</div>
+      <p class="sheet-subhead">Available slots</p>
+      <div class="slot-legend"><span><i class="dot free"></i>Available</span><span><i class="dot sel"></i>Selected</span><span><i class="dot taken"></i>Booked</span></div>
+      <div class="slot-grid" id="bookingSlots">${slotsHtml(s)}</div>`;
+  }
+  if (sheetStep === 4) {
+    const svcSel = selectedService();
+    const customer = getCustomer();
+    const details = (customer && !editingCustomer) ? `
+      <div class="saved-customer">
+        <div><strong>${esc(customer.name)}</strong><p>+91 ${esc(customer.phone)}</p></div>
+        <button class="btn btn-ghost btn-sm" id="editCustomer" type="button">Change</button>
+      </div>` : `
+      <div class="sheet-form">
+        <label>Your name *<input id="custName" type="text" placeholder="e.g. Arjun Kumar" autocomplete="name" value="${esc(customer ? customer.name : '')}"><small class="err" id="errName"></small></label>
+        <label>Mobile number *<input id="custPhone" type="tel" inputmode="numeric" maxlength="10" placeholder="10-digit mobile" autocomplete="tel" value="${esc(customer ? customer.phone : '')}"><small class="err" id="errPhone"></small></label>
+      </div>`;
+    return `
+      ${details}
+      <div class="summary">
+        <div><span>Studio</span><strong>${esc(s.name)}, ${esc(s.area)}</strong></div>
+        <div><span>Service</span><strong>${esc(svcSel.name)} (${svcSel.duration} mins)</strong></div>
+        <div><span>Barber</span><strong>${esc(selectedBarberName())}</strong></div>
+        <div><span>When</span><strong>${fmtDate(booking.date)} · ${fmtTime(booking.time)}</strong></div>
+        <div class="total"><span>Pay at studio</span><strong>${inr(svcSel.price)}</strong></div>
+      </div>
+      <p class="fine" style="text-align:center">No advance payment. Demo: booking is saved on this device.</p>`;
+  }
+  /* Step 5 — Done, still inside the same sheet */
+  const b = lastBooking;
+  return `
+    <div class="success-ico">✓</div>
+    <h3 class="done-title">You're booked!</h3>
+    <p class="done-sub">Show this booking ID at the studio.</p>
+    <div class="summary">
+      <div><span>Booking ID</span><strong>${esc(b.id)}</strong></div>
+      <div><span>Studio</span><strong>${esc(b.studioName)}, ${esc(b.area)}</strong></div>
+      <div><span>Service</span><strong>${esc(b.serviceName)} with ${esc(b.barberName)}</strong></div>
+      <div><span>When</span><strong>${fmtDate(b.date)} · ${fmtTime(b.time)}</strong></div>
+      <div class="total"><span>Pay at studio</span><strong>${inr(b.price)}</strong></div>
+    </div>
+    <div class="btn-row">
+      <button class="btn btn-gold" id="doneBookings">View my bookings</button>
+      <button class="btn btn-ghost" id="doneClose">Done</button>
+    </div>`;
+}
+
+function slotsHtml(s) {
+  const times = studioSlotTimes(s);
+  const available = times.filter(t => !slotTaken(s.id, booking.date, t, booking.barberId) && !isPastSlot(booking.date, t));
+  if (!available.length) return `<p class="no-slots">No slots left on this date — please pick another day.</p>`;
+  return times.map(t => {
+    const taken = slotTaken(s.id, booking.date, t, booking.barberId) || isPastSlot(booking.date, t);
+    return `<button class="slot ${booking.time === t ? 'is-selected' : ''} ${taken ? 'is-taken' : ''}" data-time="${t}" ${taken ? 'disabled' : ''}>${fmtTime(t)}</button>`;
+  }).join('');
+}
+
+function wireStep(s) {
+  const body = $('sheetBody');
+  if (sheetStep === 1) {
+    body.querySelectorAll('[data-service]').forEach(btn =>
+      btn.addEventListener('click', () => {
+        booking.serviceId = btn.dataset.service;
+        body.querySelectorAll('[data-service]').forEach(b => b.classList.toggle('is-selected', b === btn));
+        autoAdvance(2);
+      }));
+  }
+  if (sheetStep === 2) {
+    body.querySelectorAll('[data-barber]').forEach(btn =>
+      btn.addEventListener('click', () => {
+        booking.barberId = btn.dataset.barber;
+        booking.time = null;
+        body.querySelectorAll('[data-barber]').forEach(b => b.classList.toggle('is-selected', b === btn));
+        autoAdvance(3);
+      }));
+  }
+  if (sheetStep === 3) {
+    const wireSlots = () => {
+      body.querySelectorAll('[data-time]:not(:disabled)').forEach(btn =>
+        btn.addEventListener('click', () => {
+          booking.time = btn.dataset.time;
+          body.querySelectorAll('[data-time]').forEach(b => b.classList.toggle('is-selected', b === btn));
+          $('sheetNext').disabled = false;
+          autoAdvance(4);
+        }));
+    };
+    wireSlots();
+    body.querySelectorAll('[data-date]').forEach(btn =>
+      btn.addEventListener('click', () => {
+        if (booking.date === btn.dataset.date) return;
+        cancelAdvance();   /* a slot picked just before must not auto-advance now */
+        booking.date = btn.dataset.date;
+        booking.time = null;
+        $('sheetNext').disabled = true;
+        body.querySelectorAll('[data-date]').forEach(b => b.classList.toggle('is-selected', b === btn));
+        /* Slots refresh in place with a fade — nothing else moves. */
+        const grid = $('bookingSlots');
+        grid.classList.add('is-updating');
+        clearTimeout(slotTimer);
+        slotTimer = setTimeout(() => {
+          if (!sheetOpen || sheetStep !== 3) return;
+          grid.innerHTML = slotsHtml(s);
+          grid.classList.remove('is-updating');
+          wireSlots();
+        }, reducedMotion() ? 0 : 140);
+      }));
+  }
+  if (sheetStep === 4) {
+    const edit = $('editCustomer');
+    if (edit) edit.addEventListener('click', () => { editingCustomer = true; renderSheet('next'); });
+  }
+  if (sheetStep === 5) {
+    $('doneClose').addEventListener('click', closeSheet);
+    $('doneBookings').addEventListener('click', () => { closeSheet(); showView('bookings'); });
+  }
+}
+
+function sheetNextAction() {
+  cancelAdvance();
+  if (sheetStep < 4) {
+    if (sheetStep === 3 && !booking.time) { toast('Please pick a time slot'); return; }
+    goStep(sheetStep + 1, 'next');
+    return;
+  }
+  if (sheetStep === 4) confirmBooking();
+}
+
+function confirmBooking() {
+  const customer = getCustomer();
+  let name, phone;
+  if (customer && !editingCustomer) {
+    name = customer.name;
+    phone = customer.phone;
+  } else {
+    name = $('custName').value.trim();
+    phone = $('custPhone').value.trim();
+    let ok = true;
+    $('errName').textContent = name.length >= 2 ? '' : 'Please enter your name';
+    if (name.length < 2) ok = false;
+    $('errPhone').textContent = /^[6-9]\d{9}$/.test(phone) ? '' : 'Enter a valid 10-digit mobile number';
+    if (!/^[6-9]\d{9}$/.test(phone)) ok = false;
+    if (!ok) return;
+  }
+
+  const s = findStudio(booking.studioId);
+  const svcSel = selectedService();
+  if (slotTaken(s.id, booking.date, booking.time, booking.barberId)) {
+    toast('Sorry, that slot was just taken. Pick another time.');
+    booking.time = null;
+    goStep(3, 'prev');
+    return;
+  }
+  const record = {
+    id: 'HGS-' + Date.now().toString(36).toUpperCase().slice(-5) + Math.random().toString(36).slice(2, 5).toUpperCase(),
+    studioId: s.id, studioName: s.name, area: s.area,
+    serviceId: svcSel.id, serviceName: svcSel.name, price: svcSel.price, duration: svcSel.duration,
+    barberId: booking.barberId, barberName: selectedBarberName(),
+    date: booking.date, time: booking.time,
+    customerName: name, customerPhone: phone,
+    status: 'confirmed', createdAt: new Date().toISOString()
+  };
+  const list = getBookings();
+  list.unshift(record);
+  saveBookings(list);
+  saveCustomer({ name, phone });   /* next booking = one tap */
+  lastBooking = record;
+  refreshBadges();
+  goStep(5, 'next');
+}
+
+/* ---------- My bookings ---------- */
+function renderMyBookings() {
+  const list = getBookings().filter(b => !b.demo);
+  if (!list.length) {
+    $('myBookings').innerHTML = `
+      <div class="empty"><div class="empty-ico">✂</div>
+      <h3>No bookings yet</h3><p>Find a studio near you and book your first slot.</p>
+      <button class="btn btn-gold" data-nav="home">Browse studios</button></div>`;
+    bindNav($('myBookings'));
+    return;
+  }
+  $('myBookings').innerHTML = list.map(b => `
+    <article class="booking-card ${b.status}">
+      <div class="booking-head">
+        <strong>${esc(b.studioName)} · ${esc(b.area)}</strong>
+        <span class="status ${b.status}">${esc(b.status)}</span>
+      </div>
+      <p class="booking-meta">${esc(b.serviceName)} with ${esc(b.barberName)}<br>
+      ${fmtDate(b.date)} · ${fmtTime(b.time)} · ${inr(b.price)} · Booking ID ${esc(b.id)}</p>
+      ${b.status === 'confirmed' ? `<div class="booking-actions">
+        <button class="btn btn-danger btn-sm" data-cancel="${esc(b.id)}">Cancel booking</button>
+        <button class="btn btn-ghost btn-sm" data-rebook="${esc(b.studioId)}">Book again</button>
+      </div>` : ''}
+    </article>`).join('');
+  $('myBookings').querySelectorAll('[data-cancel]').forEach(btn =>
+    btn.addEventListener('click', () => {
+      saveBookings(getBookings().map(b => b.id === btn.dataset.cancel ? { ...b, status: 'cancelled' } : b));
+      toast('Booking cancelled. The slot is free again.');
+      renderMyBookings();      /* in place — no scroll change */
+      refreshBadges();
+    }));
+  $('myBookings').querySelectorAll('[data-rebook]').forEach(btn =>
+    btn.addEventListener('click', () => startBooking(btn.dataset.rebook)));
+}
+
+/* ---------- Wiring ---------- */
+function bindNav(root = document) {
+  root.querySelectorAll('[data-nav]').forEach(el => {
+    if (el.dataset.bound) return;
+    el.dataset.bound = '1';
+    el.addEventListener('click', (ev) => {
+      ev.preventDefault();
+      showView(el.dataset.nav);
+    });
+  });
+}
+
+function init() {
+  $('year').textContent = new Date().getFullYear();
+  bindNav();
+  renderAreaChips();
+  renderStudios(true);
+  refreshBadges();
+
+  $('hamburger').addEventListener('click', () => {
+    const nav = $('mobileNav');
+    nav.hidden = !nav.hidden;
+    $('hamburger').setAttribute('aria-expanded', String(!nav.hidden));
+  });
+
+  /* Filtering updates the grid in place — the page never moves. */
+  $('searchInput').addEventListener('input', (e) => { filters.query = e.target.value; renderStudios(); });
+  $('ratingFilter').addEventListener('change', (e) => { filters.rating = Number(e.target.value); renderStudios(); });
+  $('priceFilter').addEventListener('change', (e) => { filters.price = Number(e.target.value); renderStudios(); });
+  $('openFilter').addEventListener('change', (e) => { filters.openNow = e.target.checked; renderStudios(); });
+  $('sortSelect').addEventListener('change', (e) => { filters.sort = e.target.value; renderStudios(); });
+  $('clearFilters').addEventListener('click', clearAllFilters);
+  $('emptyClear').addEventListener('click', clearAllFilters);
+  $('filtersToggle').addEventListener('click', () => {
+    const panel = $('filtersPanel');
+    panel.hidden = !panel.hidden;
+    $('filtersToggle').setAttribute('aria-expanded', String(!panel.hidden));
+  });
+
+  /* Booking sheet controls */
+  $('sheetClose').addEventListener('click', closeSheet);
+  $('sheetBack').addEventListener('click', () => { cancelAdvance(); if (sheetStep > 1) goStep(sheetStep - 1, 'prev'); });
+  $('sheetNext').addEventListener('click', sheetNextAction);
+  $('sheetBackdrop').addEventListener('click', (e) => { if (e.target === $('sheetBackdrop')) closeSheet(); });
+  document.addEventListener('keydown', (e) => {
+    if (!sheetOpen) return;
+    if (e.key === 'Escape') closeSheet();
+    if (e.key === 'Tab') {
+      /* Keep keyboard focus inside the open sheet. */
+      const focusable = [...$('sheetBackdrop').querySelectorAll('button:not(:disabled), input, select, a[href]')]
+        .filter(el => el.offsetParent !== null && getComputedStyle(el).visibility !== 'hidden');
+      if (!focusable.length) return;
+      const first = focusable[0];
+      const last = focusable[focusable.length - 1];
+      if (e.shiftKey && document.activeElement === first) { e.preventDefault(); last.focus(); }
+      else if (!e.shiftKey && document.activeElement === last) { e.preventDefault(); first.focus(); }
+    }
+  });
+
+}
+
+document.addEventListener('DOMContentLoaded', init);
