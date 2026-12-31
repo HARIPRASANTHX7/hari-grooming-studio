@@ -1029,7 +1029,7 @@ function isPastSlot(date, time) {
 }
 /* Slots a customer may still pick: future IST time only, and the
    service must finish by closing time. Past times are never
-   shown at all (Hari: ippo 8 PM-na, previous slots show pannaadha). */
+   shown at all (at 8 PM, earlier slots are hidden). */
 function futureSlotTimes(studio, date, durationMin = 30) {
   const dur = Number(durationMin) || 30;
   return studioSlotTimes(studio).filter(t =>
@@ -1104,7 +1104,7 @@ function availabilityLineHtml(s) {
     return '<p class="avail-line avail-muted">Checking today\'s slots…</p>';
   const a = todayAvailability(s);
   if (a.closed) return '<p class="avail-line avail-sold">Closed today</p>';
-  if (!a.hasFuture) return '<p class="avail-line avail-sold">Innaikku slots mudinjiduchu</p>';
+  if (!a.hasFuture) return '<p class="avail-line avail-sold">No slots left today</p>';
   if (!a.free.length) return '<p class="avail-line avail-sold">🔴 Sold out today</p>';
   return `<p class="avail-line avail-free">🟢 Today: ${a.free.length} slot${a.free.length === 1 ? '' : 's'} available · next ${fmtTime(a.next)}</p>`;
 }
@@ -1114,14 +1114,14 @@ function todaySlotsHtml(s) {
   if (!todayAvailLoaded && !demoMode)
     return '<h3>Today\'s slots</h3><p class="about">Checking today\'s slots…</p>';
   const a = todayAvailability(s);
-  const tomorrowBtn = `<button class="btn btn-gold btn-sm" data-tomorrow-book="${esc(s.id)}">Naalaikku book pannunga →</button>`;
+  const tomorrowBtn = `<button class="btn btn-gold btn-sm" data-tomorrow-book="${esc(s.id)}">Book for tomorrow →</button>`;
   if (a.closed)
     return `<h3>Today's slots</h3>
       <p class="avail-line avail-sold">Closed today — pick another day in booking.</p>
       <p style="margin-top:10px">${tomorrowBtn}</p>`;
   if (!a.hasFuture)
     return `<h3>Today's slots</h3>
-      <p class="avail-line avail-sold">Innaikku slots mudinjiduchu — naalaikku book pannunga.</p>
+      <p class="avail-line avail-sold">No slots left today — book for tomorrow.</p>
       <p style="margin-top:10px">${tomorrowBtn}</p>`;
   const head = a.free.length
     ? `<p class="avail-line avail-free">🟢 ${a.free.length} slot${a.free.length === 1 ? '' : 's'} available today · next ${fmtTime(a.next)}</p>`
@@ -1388,7 +1388,7 @@ function stepHtml(s) {
     const suggestions = suggestionServices(s);
     const combos = comboOptions(s);
     return `
-      <p class="multi-hint">Ondru illa adhigam services select pannalam — e.g. Cut + Trim + Massage ore booking-la. Total time calculate aagi, adutha slot adhu-ku apram dhaan varum.</p>
+      <p class="multi-hint">Select one or more services — for example, Cut + Trim + Massage in one booking. Total time is calculated, and the next slot starts only after your visit ends.</p>
       ${combos.length ? `<div class="combo-row">${combos.map((c, i) => `
         <button class="combo-chip" data-combo="${i}" type="button">
           <strong>⭐ ${esc(c.label)}</strong>
@@ -1401,7 +1401,7 @@ function stepHtml(s) {
         <span class="check-mark">✓</span>
       </button>`).join('')}</div>
       ${suggestions.length ? `<div class="suggest-box">
-        <p class="suggest-title">💡 Idhuvum add pannalama?</p>
+        <p class="suggest-title">💡 Would you like to add these too?</p>
         <div class="suggest-row">${suggestions.map(x => `
           <button class="suggest-chip" data-suggest="${esc(x.id)}" type="button">
             + ${esc(x.name)}<span>${x.duration} mins · ${inr(x.price)}</span>
@@ -1430,7 +1430,7 @@ function stepHtml(s) {
         </button>`;
       }).join('')}</div>
       <p class="sheet-subhead">Available slots</p>
-      <p class="slot-duration-note">${esc(servicesLabel())} · total ${totalDuration()} mins${booking.time ? ` · ${esc(timeRangeLabel(booking.time))}` : ' — start time select panna end time theriyum'}</p>
+      <p class="slot-duration-note">${esc(servicesLabel())} · total ${totalDuration()} mins${booking.time ? ` · ${esc(timeRangeLabel(booking.time))}` : ' — select a start time to see the end time'}</p>
       <div class="slot-legend"><span><i class="dot free"></i>Available</span><span><i class="dot sel"></i>Selected</span><span><i class="dot taken"></i>Sold</span></div>
       <div class="slot-groups" id="bookingSlots">${slotsHtml(s)}</div>`;
   }
@@ -1523,7 +1523,7 @@ function nextDayBtnHtml(s) {
   const nd = nextBookableDate(s, booking.date);
   if (!nd) return '';
   const label = nd === nextDays(2)[1]
-    ? 'Naalaikku book pannunga →'
+    ? 'Book for tomorrow →'
     : `Book ${fmtDate(nd)} →`;
   return `<p class="no-slots-action"><button class="btn btn-gold btn-sm" data-next-day="${nd}">${label}</button></p>`;
 }
@@ -1542,7 +1542,7 @@ function slotsHtml(s) {
   const times = futureSlotTimes(s, booking.date, dur);
   if (!times.length) {
     const msg = booking.date === istToday()
-      ? 'Innaikku slots mudinjiduchu — naalaikku book pannunga.'
+      ? 'No slots left today — book for tomorrow.'
       : 'No slots left on this date — please pick another day.';
     return `<p class="no-slots sold-out-note">${msg}</p>${nextDayBtnHtml(s)}`;
   }
@@ -1566,7 +1566,7 @@ function slotsHtml(s) {
     </div>`).join('');
 }
 
-/* Wire slot chips + "naalaikku" switch inside the sheet. */
+/* Wire slot chips + "book for tomorrow" switch inside the sheet. */
 function wireSlotArea(s) {
   const grid = $('bookingSlots');
   if (!grid) return;
@@ -1574,7 +1574,7 @@ function wireSlotArea(s) {
     btn.addEventListener('click', () => {
       if (isPastSlot(booking.date, btn.dataset.time)) {
         refreshSlotGrid(s);
-        toast('Andha time kadandhuduchu — vera slot choose pannunga.');
+        toast('That time has passed — please choose another slot.');
         return;
       }
       booking.time = btn.dataset.time;
@@ -1630,11 +1630,11 @@ function wireStep(s) {
         const id = btn.dataset.service;
         const ids = [...booking.serviceIds];
         if (ids.includes(id)) {
-          if (ids.length === 1) { toast('At least one service select pannunga'); return; }
+          if (ids.length === 1) { toast('Please select at least one service'); return; }
           setSelectedServices(ids.filter(x => x !== id));
         } else {
           if (ids.length >= MAX_SERVICES) {
-            toast(`Maximum ${MAX_SERVICES} services ore booking-la`);
+            toast(`Maximum ${MAX_SERVICES} services in one booking`);
             return;
           }
           setSelectedServices([...ids, id]);
@@ -1644,7 +1644,7 @@ function wireStep(s) {
     body.querySelectorAll('[data-suggest]').forEach(btn =>
       btn.addEventListener('click', () => {
         if (booking.serviceIds.length >= MAX_SERVICES) {
-          toast(`Maximum ${MAX_SERVICES} services ore booking-la`);
+          toast(`Maximum ${MAX_SERVICES} services in one booking`);
           return;
         }
         setSelectedServices([...booking.serviceIds, btn.dataset.suggest]);
@@ -1691,12 +1691,12 @@ function wireStep(s) {
 function sheetNextAction() {
   cancelAdvance();
   if (sheetStep < 4) {
-    if (sheetStep === 1 && !selectedServices().length) { toast('At least one service select pannunga'); return; }
+    if (sheetStep === 1 && !selectedServices().length) { toast('Please select at least one service'); return; }
     if (sheetStep === 3 && isClosedDay(findStudio(booking.studioId), booking.date)) { toast(closedDayMessage(findStudio(booking.studioId))); return; }
     if (sheetStep === 3 && booking.time && isPastSlot(booking.date, booking.time)) {
       booking.time = null;
       refreshSlotGrid(findStudio(booking.studioId));
-      toast('Andha time kadandhuduchu — vera slot choose pannunga.');
+      toast('That time has passed — please choose another slot.');
       return;
     }
     if (sheetStep === 3 && !booking.time) { toast('Please pick a time slot'); return; }
@@ -1712,7 +1712,7 @@ async function confirmBooking() {
   if (isClosedDay(s, booking.date)) { toast(closedDayMessage(s)); booking.time = null; goStep(3, 'prev'); return; }
   if (!booking.time || isPastSlot(booking.date, booking.time)) {
     booking.time = null;
-    toast('Andha time kadandhuduchu — vera slot choose pannunga.');
+    toast('That time has passed — please choose another slot.');
     goStep(3, 'prev');
     return;
   }
@@ -1784,7 +1784,7 @@ async function confirmBooking() {
           p_mobile: phone
         }));
       } else {
-        toast('Multi-service booking update innum live aagala — ippodhaikku oru service select panni book pannunga.');
+        toast('Multi-service booking is not live yet — please select one service for now.');
         goStep(1, 'prev');
         return;
       }
@@ -1805,11 +1805,11 @@ async function confirmBooking() {
         booking.time = null;
         goStep(3, 'prev');
       } else if (msg.includes('slot_outside_hours')) {
-        toast(`Indha services mudiya ${totalDuration()} mins venum — close time-ku munnadi mudiyura slot choose pannunga.`);
+        toast(`These services need ${totalDuration()} mins — please choose a slot that finishes before closing time.`);
         booking.time = null;
         goStep(3, 'prev');
       } else if (/invalid_services|too_many_services|duplicate_service|service_not_found/.test(msg)) {
-        toast('Service selection-la prachanai — services thirumba select pannunga.');
+        toast('There is a problem with the service selection — please select the services again.');
         goStep(1, 'prev');
       } else if (msg.includes('studio_not_bookable')) {
         toast('This studio is not taking bookings right now.');
@@ -1999,22 +1999,22 @@ function reviewBoxHtml(e, b) {
   if (!dbId) return '';
   const mine = myReviews[dbId];
   if (mine) {
-    return `<div class="review-done">⭐ Unga review: ${esc(String(mine.rating))}★ ${stars(mine.rating)}
+    return `<div class="review-done">⭐ Your review: ${esc(String(mine.rating))}★ ${stars(mine.rating)}
       ${mine.review_text ? `<p>${esc(mine.review_text)}</p>` : ''}
     </div>`;
   }
   if (!e.account) {
-    return `<p class="fine">⭐ Review poda, Google login panni book panna booking-la dhaan mudiyum.</p>`;
+    return `<p class="fine">⭐ You can review only bookings made after logging in with Google.</p>`;
   }
   if (!currentUser) return '';
   return `<div class="review-box" data-review-box="${esc(e.code)}">
-    <strong>⭐ Review kudunga</strong>
+    <strong>⭐ Write a review</strong>
     <div class="review-stars" role="radiogroup" aria-label="Star rating">
       ${[1, 2, 3, 4, 5].map(n =>
         `<button type="button" class="review-star" data-review-star="${n}" role="radio" aria-checked="false" aria-label="${n} star${n === 1 ? '' : 's'}">★</button>`).join('')}
     </div>
     <textarea class="review-text" data-review-text maxlength="500" rows="2"
-      placeholder="Epdi irundhadhu? (optional)"></textarea>
+      placeholder="How was it? (optional)"></textarea>
     <small class="err" data-review-err></small>
     <div class="review-actions">
       <button type="button" class="btn btn-gold btn-sm" data-review-submit="${esc(e.code)}">Submit review</button>
@@ -2030,7 +2030,7 @@ async function submitReview(code, box) {
   const err = box.querySelector('[data-review-err]');
   const btn = box.querySelector('[data-review-submit]');
   const rating = Number(box.dataset.rating || 0);
-  if (!rating) { err.textContent = 'Mudhala star select pannunga ⭐'; return; }
+  if (!rating) { err.textContent = 'Please select a star rating first ⭐'; return; }
   const text = box.querySelector('[data-review-text]').value.trim().slice(0, 500);
   btn.disabled = true;
   btn.textContent = 'Submitting…';
@@ -2072,17 +2072,17 @@ async function submitReview(code, box) {
         date: (review && review.created_at) || new Date().toISOString()
       });
     }
-    toast('Thanks! ⭐ Unga review submit aayiduchu.');
+    toast('Thanks! ⭐ Your review has been submitted.');
     renderMyBookings();
   } catch (e2) {
     const msg = String((e2 && e2.message) || '');
     err.textContent = msg.includes('already_reviewed') || msg.includes('duplicate') || msg.includes('unique')
-      ? 'Indha studio-ku neenga already review kuduthuteenga.'
+      ? 'You have already reviewed this studio.'
       : msg.includes('review_not_allowed')
-        ? 'Completed booking irundha dhaan review poda mudiyum.'
+        ? 'You can review only after a completed booking.'
         : msg.includes('login_required')
-          ? 'Review poda Google login pannunga.'
-          : 'Review submit aagala — please try again.';
+          ? 'Please log in with Google to write a review.'
+          : 'Review could not be submitted — please try again.';
     btn.disabled = false;
     btn.textContent = 'Submit review';
     if (err.textContent.includes('already')) loadMyReviews(true).then(() => renderMyBookings());
@@ -2132,7 +2132,7 @@ function bookingCardHtml(e) {
       ${b.date ? fmtDate(b.date) : ''} · ${esc(timeRangeLabel(b.time, b.totalDuration))}${b.totalDuration ? ` (${b.totalDuration} mins)` : ''} · Booking ID ${esc(e.code)}</p>
       ${upcoming ? `<p class="pay-line">💵 Pay at shop: <strong>${inr(b.price || 0)}</strong> <span>· pay directly at the studio</span></p>`
         : status === 'completed' ? `<p class="pay-line done">✓ Completed · amount ${inr(b.price || 0)} (paid at shop)</p>`
-        : (status === 'confirmed' && past) ? '<p class="past-note">⏰ Visit time mudinjiduchu — studio Complete mark pannadhum ingaye ✓ Completed nu maarum.</p>' : ''}
+        : (status === 'confirmed' && past) ? '<p class="past-note">⏰ Your visit time is over — once the studio marks it complete, it will show ✓ Completed here.</p>' : ''}
       ${reason ? `<p class="cancel-reason">${byStudio ? 'Studio said: ' : 'Reason: '}${esc(reason)}</p>` : ''}
       ${status === 'no_show' ? '<p class="cancel-reason">Marked as no-show by the studio. Repeated no-shows block booking for 30 days.</p>' : ''}
       ${status === 'completed' ? reviewBoxHtml(e, b) : ''}
@@ -2384,7 +2384,7 @@ function realTimeTick() {
       booking.date = today;
       booking.time = null;
       cancelAdvance();
-      toast('Pudhu naal — innaikku slots kaatturen.');
+      toast("New day — showing today's slots.");
       if (sheetStep >= 3 && sheetStep <= 4) renderSheet('next');
     } else if (sheetOpen && sheetStep === 3) {
       refreshSlotGrid(findStudio(booking.studioId));
@@ -2395,7 +2395,7 @@ function realTimeTick() {
       isPastSlot(booking.date, booking.time)) {
     booking.time = null;
     cancelAdvance();
-    toast('Andha time kadandhuduchu — vera slot choose pannunga.');
+    toast('That time has passed — please choose another slot.');
     if (sheetStep === 4) goStep(3, 'prev');
     else if (sheetStep === 3) refreshSlotGrid(findStudio(booking.studioId));
   }
@@ -2470,9 +2470,9 @@ function init() {
   $('sheetBack').addEventListener('click', () => { cancelAdvance(); if (sheetStep > 1) goStep(sheetStep - 1, 'prev'); });
   $('sheetNext').addEventListener('click', sheetNextAction);
   $('sheetBackdrop').addEventListener('click', (e) => { if (e.target === $('sheetBackdrop')) closeSheet(); });
-  /* Partner Complete mark customer-ku seekiram theriyanum:
-     tab-ku thirumba vandha udane + view open-la irukkum bodhu
-     45s-ku oru vaati status refresh (throttled inside). */
+  /* The customer should see the partner's Complete mark quickly:
+     refresh on tab refocus + every 45s while the view is open
+     (throttled inside). */
   document.addEventListener('visibilitychange', () => {
     if (document.hidden) return;
     realTimeTick();

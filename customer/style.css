@@ -663,7 +663,7 @@ body{overflow-x:hidden}
 .pay-line.done{background:var(--green-soft);color:var(--green)}
 
 /* ============ Compact booking sheet + completed/review ============
-   Hari: "Book page mattum perusa irukku" — the sheet was 92dvh with
+   The booking sheet felt too big — it was 92dvh with
    big paddings/options. Now: max ~85dvh on mobile, tighter head/
    options/slots/summary, footer (Back · amount · Next) always
    visible, content scrolls inside the sheet only. Tap targets

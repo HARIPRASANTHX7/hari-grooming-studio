@@ -870,7 +870,7 @@ function bookingCard(b, opts = {}) {
 
 async function markOutcome(bookingId, outcome, btn) {
   if (outcome === 'completed' &&
-      !window.confirm('Mark this booking as completed? Customer side-la "Completed" nu theriyum.')) return;
+      !window.confirm('Mark this booking as completed? The customer will see it as "Completed".')) return;
   if (outcome === 'no_show' &&
       !window.confirm('Mark this customer as no-show? 2 no-shows will block their account + mobile for 30 days.')) return;
   const done = busy(btn, 'Saving…');
@@ -1232,8 +1232,8 @@ function renderDashboard() {
 
     <div class="dash-grid">
       <div>
-        ${awaitingOutcome.length ? `<h3 class="admin-head">⏰ Complete panna vendiyadhu (${awaitingOutcome.length})</h3>
-          <p style="color:var(--muted);font-size:.9rem;margin-bottom:12px">Time vandha bookings — service mudinjadhum <strong>✓ Complete</strong> press pannunga. Customer varala-na No-show. 2 no-shows block the customer for 30 days.</p>
+        ${awaitingOutcome.length ? `<h3 class="admin-head">⏰ To be completed (${awaitingOutcome.length})</h3>
+          <p style="color:var(--muted);font-size:.9rem;margin-bottom:12px">Bookings whose time has come — press <strong>✓ Complete</strong> after the service. If the customer did not come, mark No-show. 2 no-shows block the customer for 30 days.</p>
           ${awaitingOutcome.map(b => bookingCard(b, { outcome: true })).join('')}` : ''}
         <h3 class="admin-head">Today's bookings</h3>
         ${todays.length ? todays.map(b => bookingCard(b, { cancellable: true })).join('')
