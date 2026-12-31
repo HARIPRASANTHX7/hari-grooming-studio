@@ -333,6 +333,20 @@ later file after it, in order):
    frontend (features show friendly "not live yet" messages
    until it has run).
 
+12. `features-batch-2.sql` — slot waitlist (locked
+    `slot_waitlist`; `join_waitlist` / `my_waitlist` /
+    `cancel_waitlist` / `claim_waitlist`; cancellations promote
+    the first in queue to "notified" with a 30-minute in-app
+    claim window — no push server), partner walk-in entry
+    (`partner_add_walk_in`, `bookings.is_walk_in`; blocks the
+    slot like a normal booking, no customer mobile; walk-ins
+    can be completed/cancelled any time today and never count
+    towards the partner cancel limit or no-show blocking),
+    partner customer list (`partner_customer_list`, names +
+    visit history, never mobile). Booking read RPCs also
+    return `is_walk_in`. Idempotent. Run BEFORE pushing the
+    matching frontend.
+
 Deploy order: run migrations 3 and 4 first, then push the
 frontend. The mobile number itself is **not OTP-verified**
 (needs a paid SMS/WhatsApp provider — future); Google identity
