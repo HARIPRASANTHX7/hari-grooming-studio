@@ -30,11 +30,10 @@
 --     admin-only: new / seen / resolved + reply text (reply is
 --     shown to the customer in My Bookings; contact info in the
 --     reply is blocked so communication stays in-app).
---   * Review hardening: partial unique index so one customer
---     can never hold two reviews for the same studio, even in
---     a race (submit_review already checks; this is the lock).
---     Created only when no duplicates exist, so this migration
---     can never fail on old data.
+-- Review note: one review per customer per studio is already
+-- enforced by submit_review() + the unique index from
+-- security-hardening-2 (reviews_one_per_customer_studio);
+-- verified end-to-end, no change needed here.
 -- ============================================================
 
 begin;
@@ -270,24 +269,6 @@ revoke execute on function public.admin_set_feedback_status(
   uuid, text, text) from public, anon;
 grant execute on function public.admin_set_feedback_status(
   uuid, text, text) to authenticated;
-
--- ------------------------------------------------------------
--- 5. REVIEW HARDENING: one review per customer per studio,
---    enforced by the database itself (race-proof).
--- ------------------------------------------------------------
-do $$
-begin
-  if not exists (
-    select 1 from public.reviews
-    where customer_id is not null
-    group by studio_id, customer_id
-    having count(*) > 1
-  ) then
-    create unique index if not exists reviews_one_per_customer_idx
-      on public.reviews (studio_id, customer_id)
-      where customer_id is not null;
-  end if;
-end $$;
 
 commit;
 

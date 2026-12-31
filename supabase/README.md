@@ -313,8 +313,7 @@ later file after it, in order):
    feedback + status + admin reply), admin-only
    `admin_feedback()` list and
    `admin_set_feedback_status(id, new|seen|resolved, reply)`.
-   Also adds a race-proof unique index: one review per
-   customer per studio. Idempotent. Run BEFORE pushing the
+   Idempotent. Run BEFORE pushing the
    feedback frontend (the form/admin tab show a friendly
    "not live yet" message until it has run).
 
