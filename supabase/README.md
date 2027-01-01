@@ -356,6 +356,13 @@ later file after it, in order):
    service, rating_base consistency. Idempotent; does not
    delete/rename/hide any shop. Run BEFORE pushing the polish
    frontend.
+14. `audit-improvements.sql` — customer reschedule booking
+   (`reschedule_booking`: own confirmed future booking only,
+   max 3 changes, same overlap/weekly-off/holiday/hours rules
+   as creation, old slot promotes the waiting list, same MDZ
+   code) + `bookings.reschedule_count`, and
+   `customer_my_bookings()` also returns `reschedule_count`.
+   Idempotent. Run BEFORE pushing the audit frontend.
 
 Deploy order: run migrations 3 and 4 first, then push the
 frontend. The mobile number itself is **not OTP-verified**
