@@ -1298,3 +1298,43 @@ input:focus,select:focus,.review-text:focus{box-shadow:0 0 0 3px rgba(15,118,110
 html[data-reduce-motion="1"] .search-suggest,
 html[data-reduce-motion="1"] .search-suggest .suggest-item,
 html[data-reduce-motion="1"] .fav-btn.is-fav{animation:none !important}
+
+/* ===== Full top-bar scroll animation (Hari) =====
+   Scroll down: WHOLE bar expands — padding, logo, brand text,
+   slogan, kural, account — three-dot completely hides.
+   Scroll back to top: exact reverse. One duration/easing on the
+   BASE state for every property = symmetric both directions.
+   Transforms do the visual expand (no reflow jank); padding
+   transition is smooth so content never jumps. */
+.header-in{transition:padding-top var(--dur-slow) var(--ease),padding-bottom var(--dur-slow) var(--ease),gap var(--dur-slow) var(--ease)}
+.brand{gap:11px;transition:gap var(--dur-slow) var(--ease)}
+.brand-logo{transform-origin:left center;transition:transform var(--dur-slow) var(--ease);will-change:transform}
+.brand-stack{transform-origin:left center;transition:transform var(--dur-slow) var(--ease);will-change:transform}
+.brand-slogan{transition:letter-spacing var(--dur-slow) var(--ease)}
+.auth-area{transform-origin:right center;will-change:transform}
+.nav{transition:transform var(--dur-slow) var(--ease);transform-origin:right center}
+.hamburger{visibility:visible;transition:max-width var(--dur-slow) var(--ease),min-width var(--dur-slow) var(--ease),padding var(--dur-slow) var(--ease),margin var(--dur-slow) var(--ease),opacity var(--dur-slow) var(--ease),transform var(--dur-slow) var(--ease),visibility 0s linear 0s}
+.header.is-scrolled .header-in{padding-top:15px;padding-bottom:15px}
+.header.is-scrolled .brand{gap:13px}
+.header.is-scrolled .brand-logo{transform:scale(1.18)}
+.header.is-scrolled .brand-stack{transform:scale(1.12)}
+.header.is-scrolled .brand-slogan{letter-spacing:.22em}
+.header.is-scrolled .header-kural{transform:scale(1.12)}
+.header.is-scrolled .auth-area{transform:scale(1.1)}
+.header.is-scrolled .nav{transform:scale(1.04)}
+.header.is-scrolled .hamburger{max-width:0;min-width:0;width:0;padding-left:0;padding-right:0;margin-left:0;opacity:0;visibility:hidden;transform:translateX(12px) scale(.8);pointer-events:none;transition:max-width var(--dur-slow) var(--ease),min-width var(--dur-slow) var(--ease),width var(--dur-slow) var(--ease),padding var(--dur-slow) var(--ease),margin var(--dur-slow) var(--ease),opacity var(--dur-slow) var(--ease),transform var(--dur-slow) var(--ease),visibility 0s linear var(--dur-slow)}
+@media(max-width:420px){
+  .header.is-scrolled .header-in{padding-top:14px;padding-bottom:14px}
+  .header.is-scrolled .brand-logo{transform:scale(1.15)}
+  .header.is-scrolled .brand-stack{transform:scale(1.08)}
+  .header.is-scrolled .header-kural{transform:scale(1.1)}
+  .header.is-scrolled .auth-area{transform:scale(1.08)}
+}
+@media(prefers-reduced-motion:reduce){
+  .header-in,.brand,.brand-logo,.brand-stack,.brand-slogan,.auth-area,.nav,.hamburger,.header-kural{transition:none !important}
+}
+html[data-reduce-motion="1"] .header-in,html[data-reduce-motion="1"] .brand,
+html[data-reduce-motion="1"] .brand-logo,html[data-reduce-motion="1"] .brand-stack,
+html[data-reduce-motion="1"] .brand-slogan,html[data-reduce-motion="1"] .auth-area,
+html[data-reduce-motion="1"] .nav,html[data-reduce-motion="1"] .hamburger,
+html[data-reduce-motion="1"] .header-kural{transition:none !important}

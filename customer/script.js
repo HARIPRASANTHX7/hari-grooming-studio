@@ -4844,6 +4844,8 @@ window.addEventListener('error', () => {
       scrolled = true;
       changed = true;
       header.classList.add('is-scrolled');
+      const hb0 = document.getElementById('hamburger');
+      if (hb0) hb0.tabIndex = -1;
       const nav = document.getElementById('mobileNav');
       if (nav && !nav.hidden) {
         nav.hidden = true;
@@ -4854,6 +4856,8 @@ window.addEventListener('error', () => {
       scrolled = false;
       changed = true;
       header.classList.remove('is-scrolled');
+      const hb1 = document.getElementById('hamburger');
+      if (hb1) hb1.removeAttribute('tabindex');
     }
     /* Refit once per state change (after the symmetric transition),
        not on every scroll event — that forced reflow and jank. */
