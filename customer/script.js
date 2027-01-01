@@ -2406,6 +2406,7 @@ async function confirmBooking() {
   booking.bookedForMode = 'myself';
   booking.bookedForName = '';
   refreshBadges();
+  if (window.__mudizoPlaySound) window.__mudizoPlaySound();
   goStep(5, 'next');
   } finally {
   const btn = $('sheetNext');
@@ -4602,15 +4603,122 @@ window.addEventListener('error', () => {
   catch (e) { /* toast not ready yet */ }
 });
 
-/* ---- Daily Thirukkural ----
+/* ---- Settings (three-dot menu) ----
+   Meaning language, theme, text size, sound, reminders, reduce
+   animation. Saved on this device (hg-settings). */
+(function mudizoSettings() {
+  const KEY = 'hg-settings';
+  const defaults = { language: 'ta', theme: 'system', textSize: 'normal', sound: true, reduceMotion: false };
+  let prefs = { ...defaults };
+  try { const saved = JSON.parse(localStorage.getItem(KEY) || 'null'); if (saved && typeof saved === 'object') prefs = { ...defaults, ...saved }; } catch (e) { /* defaults */ }
+  if (!['ta', 'en'].includes(prefs.language)) prefs.language = 'ta';
+  const save = () => { try { localStorage.setItem(KEY, JSON.stringify(prefs)); } catch (e) { /* ignore */ } };
+  const mq = window.matchMedia ? window.matchMedia('(prefers-color-scheme: dark)') : null;
+  function apply() {
+    const dark = prefs.theme === 'dark' || (prefs.theme === 'system' && mq && mq.matches);
+    document.documentElement.setAttribute('data-theme', dark ? 'dark' : 'light');
+    document.documentElement.setAttribute('data-text-size', prefs.textSize === 'large' ? 'large' : 'normal');
+    document.documentElement.setAttribute('data-reduce-motion', prefs.reduceMotion ? '1' : '0');
+  }
+  apply();
+  if (mq && mq.addEventListener) mq.addEventListener('change', apply);
+  window.__mudizoSettings = () => ({ ...prefs });
+  /* Soft confirmation chime (booking success), only if sound is on. */
+  window.__mudizoPlaySound = function () {
+    if (!prefs.sound) return;
+    try {
+      const AC = window.AudioContext || window.webkitAudioContext;
+      if (!AC) return;
+      const ctx = window.__mudizoAudioCtx || (window.__mudizoAudioCtx = new AC());
+      if (ctx.state === 'suspended') ctx.resume();
+      [660, 880].forEach((freq, i) => {
+        const osc = ctx.createOscillator(); const gain = ctx.createGain();
+        osc.type = 'sine'; osc.frequency.value = freq;
+        gain.gain.setValueAtTime(0.0001, ctx.currentTime + i * 0.14);
+        gain.gain.exponentialRampToValueAtTime(0.12, ctx.currentTime + i * 0.14 + 0.03);
+        gain.gain.exponentialRampToValueAtTime(0.0001, ctx.currentTime + i * 0.14 + 0.32);
+        osc.connect(gain); gain.connect(ctx.destination);
+        osc.start(ctx.currentTime + i * 0.14); osc.stop(ctx.currentTime + i * 0.14 + 0.36);
+      });
+    } catch (e) { /* sound is optional */ }
+  };
+  const modal = document.getElementById('settingsModal');
+  if (!modal) return;
+  const $id = (id) => document.getElementById(id);
+  function syncForm() {
+    $id('setLanguage').value = prefs.language;
+    $id('setTheme').value = prefs.theme;
+    $id('setTextSize').value = prefs.textSize;
+    $id('setSound').checked = !!prefs.sound;
+    $id('setReduceMotion').checked = !!prefs.reduceMotion;
+    try { $id('setReminders').checked = remindersEnabled(); } catch (e) { $id('setReminders').checked = false; }
+  }
+  function open() { syncForm(); modal.hidden = false; }
+  function close() { modal.hidden = true; }
+  window.__mudizoOpenSettings = open;
+  ['settingsBtn', 'mobileSettingsBtn'].forEach((id) => {
+    const btn = $id(id);
+    if (btn) btn.addEventListener('click', () => {
+      const nav = $id('mobileNav');
+      if (nav && !nav.hidden) { nav.hidden = true; const hb = $id('hamburger'); if (hb) hb.setAttribute('aria-expanded', 'false'); }
+      open();
+    });
+  });
+  $id('settingsClose').addEventListener('click', close);
+  modal.addEventListener('click', (e) => { if (e.target === modal) close(); });
+  document.addEventListener('keydown', (e) => { if (e.key === 'Escape' && !modal.hidden) close(); });
+  $id('setLanguage').addEventListener('change', (e) => { prefs.language = e.target.value; save(); });
+  $id('setTheme').addEventListener('change', (e) => { prefs.theme = e.target.value; save(); apply(); });
+  $id('setTextSize').addEventListener('change', (e) => { prefs.textSize = e.target.value; save(); apply(); });
+  $id('setSound').addEventListener('change', (e) => { prefs.sound = e.target.checked; save(); if (prefs.sound) window.__mudizoPlaySound(); });
+  $id('setReduceMotion').addEventListener('change', (e) => { prefs.reduceMotion = e.target.checked; save(); apply(); });
+  $id('setReminders').addEventListener('change', async (e) => {
+    try {
+      if (e.target.checked !== remindersEnabled()) await toggleReminders();
+      e.target.checked = remindersEnabled();
+    } catch (err) { e.target.checked = false; }
+  });
+})();
+
+/* ---- Header scroll: three-dot leaves, account slides into its
+   place, kural grows into the freed space. Reverse at the top. */
+(function headerScroll() {
+  const header = document.querySelector('.header');
+  if (!header) return;
+  let scrolled = false;
+  function onScroll() {
+    const y = window.scrollY || document.documentElement.scrollTop || 0;
+    if (!scrolled && y > 48) {
+      scrolled = true;
+      header.classList.add('is-scrolled');
+      const nav = document.getElementById('mobileNav');
+      if (nav && !nav.hidden) {
+        nav.hidden = true;
+        const hb = document.getElementById('hamburger');
+        if (hb) hb.setAttribute('aria-expanded', 'false');
+      }
+    } else if (scrolled && y < 12) {
+      scrolled = false;
+      header.classList.remove('is-scrolled');
+    }
+    if (window.__mudizoFitKural) window.__mudizoFitKural();
+  }
+  window.addEventListener('scroll', onScroll, { passive: true });
+  onScroll();
+})();
+
+/* ---- Daily Thirukkural (header centre) ----
+   Only the kural, small, two lines, in the header centre gap.
+   Tap/click does nothing; LONG PRESS shows the meaning in the
+   Settings language (Tamil default; kural always Tamil).
    Embedded verified dataset (kural-data.js, lazy-loaded) so the
    daily kural never depends on a third-party API. Rotation is
    deterministic by IST date: same kural all day for everyone,
    next kural at IST midnight, cycling all 1330. Offset chosen so
    2027-01-01 shows Kural 1. */
 (function dailyKural() {
-  const strip = document.getElementById('kuralStrip');
-  if (!strip) return;
+  const box = document.getElementById('headerKural');
+  if (!box) return;
   let current = null;
   function istDayNumber(now) {
     const parts = new Intl.DateTimeFormat('en-CA', { timeZone: 'Asia/Kolkata', year: 'numeric', month: '2-digit', day: '2-digit' }).formatToParts(now || new Date());
@@ -4620,16 +4728,33 @@ window.addEventListener('error', () => {
   function kuralIndexForDay(day) { return ((day + 461) % 1330 + 1330) % 1330; }
   window.__mudizoKuralIndexForDay = kuralIndexForDay;
   window.__mudizoIstDayNumber = istDayNumber;
+  /* Fit scaling: shrink font until both lines fit (ellipsis-safe). */
+  function fit() {
+    if (!current || box.hidden) return;
+    box.style.fontSize = '';
+    let size = parseFloat(getComputedStyle(box).fontSize) || 11;
+    const lines = box.querySelectorAll('.header-kural-line');
+    let guard = 0;
+    while (guard++ < 14 && size > 8) {
+      const over = Array.from(lines).some((l) => l.scrollWidth > l.clientWidth + 1);
+      if (!over) break;
+      size -= 0.5;
+      box.style.fontSize = size + 'px';
+    }
+  }
+  window.__mudizoFitKural = fit;
+  window.addEventListener('resize', fit);
   function render() {
     const data = window.MUDIZO_KURAL;
     if (!data || !data.kurals || data.kurals.length !== 1330) return;
     const idx = kuralIndexForDay(istDayNumber());
     const k = data.kurals[idx];
     const chapter = data.chapters[Math.floor(idx / 10)] || [];
-    current = { number: idx + 1, line1: k[0], line2: k[1], meaning: k[2], chapterTa: chapter[0] || '', chapterEn: chapter[1] || '' };
-    document.getElementById('kuralStripText').textContent = k[0] + ' ' + k[1];
-    document.getElementById('kuralStripMeta').textContent = 'Kural ' + current.number;
-    strip.hidden = false;
+    current = { number: idx + 1, line1: k[0], line2: k[1], meaningEn: k[2], meaningTa: k[3] || '', chapterTa: chapter[0] || '', chapterEn: chapter[1] || '' };
+    document.getElementById('headerKuralLine1').textContent = k[0];
+    document.getElementById('headerKuralLine2').textContent = k[1];
+    box.hidden = false;
+    fit();
   }
   function load() {
     if (window.MUDIZO_KURAL) { render(); return; }
@@ -4643,13 +4768,48 @@ window.addEventListener('error', () => {
   else setTimeout(load, 600);
   setInterval(render, 60 * 60 * 1000); /* picks up IST midnight if app stays open */
   const modal = document.getElementById('kuralModal');
-  strip.addEventListener('click', () => {
+  function openMeaning() {
     if (!current || !modal) return;
-    document.getElementById('kuralModalText').textContent = current.line1 + '\n' + current.line2;
-    document.getElementById('kuralModalText').style.whiteSpace = 'pre-line';
-    document.getElementById('kuralModalChapter').textContent = 'Kural ' + current.number + ' · ' + current.chapterTa + (current.chapterEn ? ' (' + current.chapterEn + ')' : '');
-    document.getElementById('kuralModalMeaning').textContent = current.meaning;
+    const lang = (window.__mudizoSettings ? window.__mudizoSettings().language : 'ta');
+    document.getElementById('kuralModalTitle').textContent = 'Thirukkural · Kural ' + current.number;
+    const textEl = document.getElementById('kuralModalText');
+    textEl.textContent = current.line1 + '\n' + current.line2;
+    textEl.style.whiteSpace = 'pre-line';
+    document.getElementById('kuralModalChapter').textContent = current.chapterTa + (current.chapterEn ? ' (' + current.chapterEn + ')' : '');
+    const meaningEl = document.getElementById('kuralModalMeaning');
+    if (lang === 'en') {
+      meaningEl.textContent = current.meaningEn;
+      meaningEl.setAttribute('lang', 'en');
+      document.getElementById('kuralModalSource').textContent = 'A new kural every day. Kural: public domain (Thiruvalluvar). English meaning: Drew–Lazarus (public domain). Change meaning language in Settings.';
+    } else {
+      meaningEl.textContent = current.meaningTa || current.meaningEn;
+      meaningEl.setAttribute('lang', 'ta');
+      document.getElementById('kuralModalSource').textContent = 'A new kural every day. Kural: public domain (Thiruvalluvar). Tamil meaning: Marabugal Open Tamil Corpus (CC-BY-SA 4.0, marabugal.com). Change meaning language in Settings.';
+    }
     modal.hidden = false;
+  }
+  window.__mudizoOpenKuralMeaning = openMeaning;
+  /* Long press only — a normal tap/click opens nothing. */
+  let pressTimer = null; let startX = 0; let startY = 0;
+  function cancelPress() {
+    if (pressTimer) { clearTimeout(pressTimer); pressTimer = null; }
+    box.classList.remove('is-pressing');
+  }
+  box.addEventListener('pointerdown', (e) => {
+    startX = e.clientX; startY = e.clientY;
+    box.classList.add('is-pressing');
+    cancelPressKeepClass();
+    pressTimer = setTimeout(() => { pressTimer = null; box.classList.remove('is-pressing'); openMeaning(); }, 550);
+  });
+  function cancelPressKeepClass() { if (pressTimer) { clearTimeout(pressTimer); pressTimer = null; } }
+  box.addEventListener('pointermove', (e) => {
+    if (pressTimer && (Math.abs(e.clientX - startX) > 12 || Math.abs(e.clientY - startY) > 12)) cancelPress();
+  });
+  ['pointerup', 'pointercancel', 'pointerleave'].forEach((ev) => box.addEventListener(ev, cancelPress));
+  box.addEventListener('contextmenu', (e) => e.preventDefault());
+  box.addEventListener('click', (e) => e.preventDefault());
+  box.addEventListener('keydown', (e) => {
+    if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); openMeaning(); }
   });
   const close = () => { if (modal) modal.hidden = true; };
   const closeBtn = document.getElementById('kuralModalClose');

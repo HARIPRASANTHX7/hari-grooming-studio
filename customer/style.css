@@ -1057,12 +1057,6 @@ img,svg,video{max-width:100%}
 @media (prefers-reduced-motion:reduce){.onboard-card{animation:none}}
 
 /* Daily Thirukkural strip under header (fills centre gap, neat on mobile) */
-.kural-strip{display:flex;align-items:center;justify-content:center;gap:10px;width:100%;max-width:100%;box-sizing:border-box;padding:7px 14px 9px;background:transparent;border:0;border-top:1px solid rgba(212,175,55,.18);cursor:pointer;color:var(--on-dark,#f5edd8);font:inherit;text-align:center;animation:fadeIn .6s ease both}
-.kural-strip[hidden]{display:none}
-.kural-strip-label{flex:0 0 auto;font-size:.62rem;font-weight:800;letter-spacing:.12em;text-transform:uppercase;color:var(--gold,#d4af37)}
-.kural-strip-text{min-width:0;font-size:.92rem;line-height:1.35;font-weight:600;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
-.kural-strip-meta{flex:0 0 auto;font-size:.72rem;color:rgba(245,237,216,.65);white-space:nowrap}
-@media(max-width:640px){.kural-strip{flex-wrap:wrap;gap:2px 8px;padding:6px 10px 8px}.kural-strip-text{flex:1 1 100%;order:2;font-size:.95rem;white-space:normal}.kural-strip-label{order:1}.kural-strip-meta{order:1}}
 .kural-modal-backdrop{position:fixed;inset:0;z-index:120;background:rgba(10,8,2,.62);display:flex;align-items:center;justify-content:center;padding:18px;box-sizing:border-box}
 .kural-modal-backdrop[hidden]{display:none}
 .kural-modal{position:relative;width:100%;max-width:440px;box-sizing:border-box;background:#14110a;color:#f5edd8;border:1px solid rgba(212,175,55,.4);border-radius:20px;padding:28px 24px 22px;text-align:center;animation:fadeIn .35s ease both}
@@ -1072,4 +1066,59 @@ img,svg,video{max-width:100%}
 .kural-modal-chapter{font-size:.85rem;color:rgba(245,237,216,.75);margin:0 0 12px}
 .kural-modal-meaning{font-size:.98rem;line-height:1.6;margin:0 0 16px}
 .kural-modal-source{font-size:.72rem;line-height:1.5;color:rgba(245,237,216,.55);margin:0}
-@media(prefers-reduced-motion:reduce){.kural-strip,.kural-modal{animation:none}}
+@media(prefers-reduced-motion:reduce){.header-kural,.kural-modal{animation:none}}
+
+/* ===== Header-center daily Thirukkural + settings + dark theme =====
+   Kural sits in the header centre gap (brand | kural | account | ⋮),
+   small, two lines, only the kural. Long press = meaning.
+   On scroll the three-dot collapses and the account slides into
+   its place; the kural flexes wider and grows a little. */
+.header-in{gap:10px}
+.brand{flex:none}
+.header-kural{flex:1 1 auto;min-width:0;max-width:380px;margin:0 auto;text-align:center;color:var(--on-dark);
+  font-size:.72rem;line-height:1.35;font-weight:600;cursor:default;user-select:none;-webkit-user-select:none;
+  -webkit-touch-callout:none;touch-action:manipulation;animation:fadeIn .6s ease both;
+  transition:font-size .35s ease,max-width .35s ease}
+.header-kural[hidden]{display:none}
+.header-kural-line{display:block;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.header-kural:focus-visible{outline:2px solid var(--gold);outline-offset:3px;border-radius:8px}
+.header-kural.is-pressing{opacity:.75}
+.nav{margin-left:0}
+.auth-area{margin-left:0}
+.hamburger{font-size:1.5rem;line-height:1;min-width:44px;min-height:44px;padding:6px 4px;
+  transition:max-width .35s ease,opacity .25s ease,padding .35s ease,margin .35s ease;max-width:52px;overflow:hidden}
+@media(max-width:900px){
+  .auth-area{margin-left:0}
+  .header-kural{font-size:.64rem}
+  .header.is-scrolled .hamburger{max-width:0;min-width:0;padding-left:0;padding-right:0;opacity:0;pointer-events:none}
+  .header.is-scrolled .header-kural{font-size:.72rem;max-width:none}
+}
+@media(max-width:420px){.header-kural{font-size:.58rem}.header.is-scrolled .header-kural{font-size:.66rem}}
+/* Settings sheet */
+.settings-backdrop{position:fixed;inset:0;z-index:125;background:rgba(10,8,2,.62);display:flex;align-items:center;justify-content:center;padding:18px;box-sizing:border-box}
+.settings-backdrop[hidden]{display:none}
+.settings-card{position:relative;width:100%;max-width:440px;max-height:calc(100dvh - 36px);overflow-y:auto;box-sizing:border-box;
+  background:var(--surface);color:var(--ink);border:1px solid var(--line);border-radius:20px;padding:24px 22px 18px;animation:fadeIn .3s ease both}
+.settings-title{font-family:'Bebas Neue',sans-serif;font-size:1.7rem;letter-spacing:1.2px;margin:0 0 8px}
+.settings-card .kural-modal-close{color:var(--muted)}
+.settings-row{display:flex;align-items:center;justify-content:space-between;gap:16px;padding:14px 0;border-bottom:1px solid var(--line);font-weight:700}
+.settings-row span{min-width:0}
+.settings-row small{display:block;font-weight:500;color:var(--muted);font-size:.8rem;margin-top:2px;line-height:1.4}
+.settings-row select{flex:none;width:auto;min-width:128px;padding:10px 12px}
+.settings-toggle input{flex:none;width:26px;height:26px;accent-color:var(--gold);padding:0}
+.settings-note{color:var(--muted);font-size:.8rem;margin-top:14px}
+/* Dark theme (Settings > Theme) — variable swap, layout untouched */
+html[data-theme="dark"]{
+  --ink:#f2ecdf;--muted:#b8b0a0;--bg:#12100c;--surface:#1e1b15;--dark:#0d0c09;--dark-2:#26221a;
+  --line:#38332a;--line-dark:#2c2820;--gold-soft:#3a3018;--gold-text:#e3c565;
+  --green:#4cc38a;--green-soft:#173527;--red:#ff8a80;--red-soft:#3d1d1a;
+  --shadow:0 10px 30px rgba(0,0,0,.45);--shadow-lg:0 24px 60px rgba(0,0,0,.6);color-scheme:dark}
+html[data-theme="dark"] .btn-google{background:#26221a;color:var(--ink)}
+html[data-theme="dark"] .onboard-card{background:var(--surface);color:var(--ink)}
+html[data-text-size="large"]{font-size:17.5px}
+html[data-reduce-motion="1"]{scroll-behavior:auto}
+html[data-reduce-motion="1"] *,html[data-reduce-motion="1"] *::before,html[data-reduce-motion="1"] *::after{
+  animation-duration:.01ms !important;animation-iteration-count:1 !important;transition-duration:.01ms !important}
+@media(prefers-reduced-motion:reduce){.hamburger,.header-kural{transition:none}}
+@media(max-width:900px){.header-in{gap:6px}.hamburger{min-width:40px}}
+@media(min-width:901px){.header-kural{max-width:300px;font-size:.78rem}.header-in{gap:12px}.nav-link{padding:9px 10px}}

@@ -40,11 +40,16 @@
   <img class="brand-logo" src="icons/icon-512.png" srcset="icons/icon-192.png 192w, icons/icon-512.png 512w" sizes="42px" alt="" width="42" height="42">
   <span class="brand-text">MUDI<span>ZO</span></span>
   </a>
+  <div class="header-kural" id="headerKural" hidden tabindex="0" role="button" aria-label="Daily Thirukkural. Long press for meaning." title="Long press for meaning">
+  <span class="header-kural-line" id="headerKuralLine1" lang="ta"></span>
+  <span class="header-kural-line" id="headerKuralLine2" lang="ta"></span>
+  </div>
   <nav class="nav" aria-label="Main">
   <button class="nav-link is-active" data-nav="home">Studios</button>
   <button class="nav-link" data-nav="bookings">My Bookings <span class="nav-badge" id="bookingCount" hidden>0</span></button>
   <button class="nav-link" type="button" data-feedback-open>Feedback</button>
   <button class="nav-link" type="button" id="updatesBtn">Updates <span class="nav-badge" id="updatesBadge" hidden>0</span></button>
+  <button class="nav-link" type="button" id="settingsBtn">Settings</button>
   </nav>
   <div class="auth-area" id="authArea">
   <button class="btn btn-gold btn-sm auth-login-btn" id="authLoginBtn" type="button">Login</button>
@@ -53,19 +58,15 @@
   <span class="auth-profile-name" id="authProfileName">Account</span>
   </button>
   </div>
-  <button class="hamburger" id="hamburger" aria-label="Open menu" aria-expanded="false">☰</button>
+  <button class="hamburger" id="hamburger" aria-label="Open menu" aria-expanded="false">⋮</button>
   </div>
-  <button type="button" class="kural-strip" id="kuralStrip" hidden aria-label="Thirukkural of the day, tap for meaning">
-  <span class="kural-strip-label">Thirukkural of the day</span>
-  <span class="kural-strip-text" id="kuralStripText" lang="ta"></span>
-  <span class="kural-strip-meta" id="kuralStripMeta"></span>
-  </button>
   <div class="mobile-nav" id="mobileNav" hidden>
   <button data-nav="home">Studios</button>
   <button data-nav="bookings">My Bookings</button>
   <button type="button" data-feedback-open>Tell us anything</button>
   <button type="button" id="mobileUpdatesBtn">Updates</button>
   <button type="button" id="howItWorksBtn">How Mudizo works</button>
+  <button type="button" id="mobileSettingsBtn">Settings</button>
   <button id="mobileAuthBtn" type="button">Login with Google</button>
   </div>
 </header>
@@ -212,16 +213,16 @@
   <p class="fine">All communication with studios happens inside the app — add a note while booking, and studio messages appear in My bookings.</p>
   </div>
   </div>
-  <div class="container footer-bottom">© <span id="year"></span> Mudizo · Live booking<br><a class="partner-site-link" href="../privacy.html">Privacy Policy</a> · <a class="partner-site-link" href="../terms.html">Terms of Service</a> · <a class="partner-site-link" href="../terms.html#cancellation">Cancellation Policy</a> · <a class="partner-site-link" href="../terms.html#support">Contact &amp; Support</a><br><span class="footer-kural-source">Daily Thirukkural: public-domain text, cross-checked open dataset; references Tamil Virtual Academy &amp; Project Madurai.</span></div>
+  <div class="container footer-bottom">© <span id="year"></span> Mudizo · Live booking<br><a class="partner-site-link" href="../privacy.html">Privacy Policy</a> · <a class="partner-site-link" href="../terms.html">Terms of Service</a> · <a class="partner-site-link" href="../terms.html#cancellation">Cancellation Policy</a> · <a class="partner-site-link" href="../terms.html#support">Contact &amp; Support</a><br><span class="footer-kural-source">Daily Thirukkural: public-domain text, cross-checked open dataset; Tamil meaning by Marabugal (CC-BY-SA 4.0); references Tamil Virtual Academy &amp; Project Madurai.</span></div>
 <div class="ios-install-hint" id="iosInstallHint" hidden>On iPhone: tap <strong>Share</strong> → <strong>Add to Home Screen</strong> to install this app.</div>
 <div class="kural-modal-backdrop" id="kuralModal" hidden>
   <div class="kural-modal" role="dialog" aria-modal="true" aria-labelledby="kuralModalTitle">
   <button type="button" class="kural-modal-close" id="kuralModalClose" aria-label="Close">✕</button>
-  <p class="kural-modal-label" id="kuralModalTitle">Thirukkural of the day</p>
+  <p class="kural-modal-label" id="kuralModalTitle">Thirukkural</p>
   <p class="kural-modal-text" id="kuralModalText" lang="ta"></p>
   <p class="kural-modal-chapter" id="kuralModalChapter"></p>
   <p class="kural-modal-meaning" id="kuralModalMeaning"></p>
-  <p class="kural-modal-source">A new kural every day. Tamil text: public domain, cross-checked open dataset (CC0); English meaning: Drew–Lazarus (public domain). Trusted references: Tamil Virtual Academy and Project Madurai.</p>
+  <p class="kural-modal-source" id="kuralModalSource"></p>
   </div>
 </div>
 </footer>
@@ -280,6 +281,38 @@
   <button class="btn btn-ghost" id="onboardSkip" type="button">Skip</button>
   <button class="btn btn-gold" id="onboardNext" type="button">Next</button>
   </div>
+  </div>
+</div>
+
+
+<!-- ============ SETTINGS (three-dot menu) ============ -->
+<div class="settings-backdrop" id="settingsModal" hidden>
+  <div class="settings-card" role="dialog" aria-modal="true" aria-labelledby="settingsTitle">
+  <button type="button" class="kural-modal-close" id="settingsClose" aria-label="Close settings">✕</button>
+  <h2 class="settings-title" id="settingsTitle">Settings</h2>
+  <label class="settings-row"><span>Meaning language<small>Language for the Thirukkural meaning (long press the kural). The kural always stays in Tamil.</small></span>
+  <select id="setLanguage" aria-label="Meaning language">
+  <option value="ta">Tamil</option>
+  <option value="en">English</option>
+  </select></label>
+  <label class="settings-row"><span>Theme<small>Light, dark, or follow your phone.</small></span>
+  <select id="setTheme" aria-label="Theme">
+  <option value="system">System</option>
+  <option value="light">Light</option>
+  <option value="dark">Dark</option>
+  </select></label>
+  <label class="settings-row"><span>Text size<small>Make app text a little bigger.</small></span>
+  <select id="setTextSize" aria-label="Text size">
+  <option value="normal">Normal</option>
+  <option value="large">Large</option>
+  </select></label>
+  <label class="settings-row settings-toggle"><span>Sound<small>Soft sound on booking confirmation.</small></span>
+  <input type="checkbox" id="setSound" aria-label="Sound on or off"></label>
+  <label class="settings-row settings-toggle"><span>Booking reminders<small>Remind me before my appointment.</small></span>
+  <input type="checkbox" id="setReminders" aria-label="Booking reminders on or off"></label>
+  <label class="settings-row settings-toggle"><span>Reduce animation<small>Calmer screen movement.</small></span>
+  <input type="checkbox" id="setReduceMotion" aria-label="Reduce animation on or off"></label>
+  <p class="settings-note">Settings are saved on this device.</p>
   </div>
 </div>
 
