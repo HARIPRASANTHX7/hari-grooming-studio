@@ -1008,3 +1008,10 @@ img,svg,video{max-width:100%}
 @media(prefers-reduced-motion:reduce){
   .studio-slider-track,.studio-slider-dot{transition:none !important}
 }
+
+/* Live SOLD: selected slot just taken + honest waiting-list note */
+.sold-notice{grid-column:1/-1;border:1.5px solid var(--red,#c0392b);background:#fdf0ee;border-radius:14px;padding:12px 14px;margin-bottom:10px}
+.sold-notice strong{color:var(--red,#c0392b)}
+.sold-notice p{margin:4px 0;font-size:.92rem}
+.sold-notice .btn-row{margin-top:8px;flex-wrap:wrap}
+.waitlist-fine{grid-column:1/-1;margin:0 0 8px}

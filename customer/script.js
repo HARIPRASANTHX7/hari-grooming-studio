@@ -1269,11 +1269,11 @@ function demoBooked(studioId, date, time, barberId) {
   Value: array of {time:'HH:MM', barberDbId} or 'loading'. */
 const bookedCache = {};
 const bookedKey = (studio, date) => `${studio.dbId || studio.id}|${date}`;
-async function fetchBookedSlots(studio, date) {
+async function fetchBookedSlots(studio, date, force = false) {
   if (demoMode ||!sb ||!studio.dbId) return;
   const key = bookedKey(studio, date);
-  if (Array.isArray(bookedCache[key])) return;
-  bookedCache[key] = 'loading';
+  if (Array.isArray(bookedCache[key]) && !force) return;
+  if (!Array.isArray(bookedCache[key])) bookedCache[key] = 'loading';
   const { data, error } = await sb.rpc('booked_slots', { p_studio_id: studio.dbId, p_date: date });
   bookedCache[key] = error? [] : (data || []).map(r => ({
   time: String(r.slot_time).slice(0, 5), barberDbId: r.barber_id,
@@ -1342,8 +1342,8 @@ const slotGroupOf = (t) => {
 let todayAvailLoaded = false;
 let todayAvailLoading = false;
 const todayStr = () => nextDays(1)[0];
-async function fetchTodayAvailability() {
-  if (todayAvailLoaded || todayAvailLoading) return;
+async function fetchTodayAvailability(force = false) {
+  if ((todayAvailLoaded && !force) || todayAvailLoading) return;
   if (demoMode ||!sb) { todayAvailLoaded = true; refreshAvailabilityUi(); return; }
   todayAvailLoading = true;
   const today = todayStr();
@@ -1370,13 +1370,74 @@ async function fetchTodayAvailability() {
   }
 }
 function refreshAvailabilityUi() {
-  if ($('view-home') && $('view-home').classList.contains('is-active')) renderStudios(true);
+  if ($('view-home') && $('view-home').classList.contains('is-active')) {
+  /* Update only the availability line on each card — the photo
+  slider, scroll position and filters stay exactly as they are. */
+  document.querySelectorAll('[data-avail]').forEach(el => {
+  const st = findStudio(el.dataset.avail);
+  if (st) el.outerHTML = availabilityLineHtml(st);
+  });
+  }
   const panel = $('todaySlotsPanel');
   const s = currentStudioId && findStudio(currentStudioId);
   if (panel && s && $('view-studio').classList.contains('is-active')) {
   panel.innerHTML = todaySlotsHtml(s);
   wireTodaySlots(s);
   }
+}
+/* Live SOLD updates: bookings table stays locked/private, so we
+  poll the anon-safe availability RPCs (slot time + barber +
+  duration only, never customer details) every 12 seconds while
+  a relevant view or the booking sheet is open and visible, and
+  immediately on focus/visibility return. A slot booked by one
+  customer therefore shows SOLD to everyone else within about
+  12 seconds, usually faster on refocus. */
+let availPolling = false;
+let soldNotice = null; // {studioId,date,time} selected slot just taken
+async function pollAvailability() {
+  if (availPolling || document.hidden || demoMode || !sb) return;
+  const homeOpen = $('view-home') && $('view-home').classList.contains('is-active');
+  const studioOpen = $('view-studio') && $('view-studio').classList.contains('is-active');
+  const sheetRelevant = sheetOpen && sheetStep >= 3 && sheetStep <= 4 && booking.studioId;
+  if (!homeOpen && !studioOpen && !sheetRelevant) return;
+  availPolling = true;
+  try {
+  if (homeOpen || studioOpen) await fetchTodayAvailability(true);
+  if (sheetRelevant) {
+  const s = findStudio(booking.studioId);
+  if (s && s.dbId && booking.date && !isClosedDay(s, booking.date)) {
+  await fetchBookedSlots(s, booking.date, true);
+  checkSelectedSlotStillFree(s);
+  if (sheetOpen && sheetStep === 3) refreshSlotGrid(s);
+  }
+  }
+  } catch (e) { /* next poll retries */ }
+  finally { availPolling = false; }
+}
+function checkSelectedSlotStillFree(s) {
+  if (!sheetOpen || !booking.time || !booking.date) return false;
+  if (!slotTaken(s.id, booking.date, booking.time, booking.barberId, totalDuration())) return false;
+  handleSlotJustBooked(s, booking.time);
+  return true;
+}
+function handleSlotJustBooked(s, time) {
+  soldNotice = { studioId: s.id, date: booking.date, time };
+  booking.time = null;
+  cancelAdvance();
+  toast('This slot was just booked. Please choose another time, or join the waiting list (not confirmed).');
+  if (sheetStep === 4) goStep(3, 'prev');
+  else if (sheetStep === 3) refreshSlotGrid(s);
+}
+function soldNoticeHtml(s) {
+  if (!soldNotice || soldNotice.studioId !== s.id || soldNotice.date !== booking.date) return '';
+  return `<div class="sold-notice" role="alert">
+  <strong>This slot was just booked</strong>
+  <p>${fmtDate(soldNotice.date)} at ${fmtTime(soldNotice.time)} is now SOLD. Please choose another time.</p>
+  <p class="fine">You may join the waiting list if you wish. It is not a booking and does not guarantee the slot — we will inform you in My Bookings only if someone cancels and you claim it in time.</p>
+  <div class="btn-row">
+  <button class="btn btn-gold btn-sm" data-sold-waitlist="${soldNotice.time}" type="button">Join waiting list (not confirmed)</button>
+  <button class="btn btn-ghost btn-sm" data-sold-dismiss type="button">Choose another time</button>
+  </div></div>`;
 }
 function todayAvailability(s) {
   const today = todayStr();
@@ -1394,14 +1455,14 @@ function todayAvailability(s) {
   closed, hasFuture: times.length > 0 };
 }
 function availabilityLineHtml(s) {
-  if (!bookable(s)) return '<p class="avail-line avail-muted">Booking opens soon</p>';
+  if (!bookable(s)) return '<p class="avail-line avail-muted" data-avail="${esc(s.id)}">Booking opens soon</p>';
   if (!todayAvailLoaded &&!demoMode)
-  return '<p class="avail-line avail-muted">Checking today\'s slots…</p>';
+  return `<p class="avail-line avail-muted" data-avail="${esc(s.id)}">Checking today's slots…</p>`;
   const a = todayAvailability(s);
-  if (a.closed) return '<p class="avail-line avail-sold">Closed today</p>';
-  if (!a.hasFuture) return '<p class="avail-line avail-sold">No slots left today</p>';
-  if (!a.free.length) return '<p class="avail-line avail-sold">Sold out today</p>';
-  return `<p class="avail-line avail-free">Today: ${a.free.length} slot${a.free.length === 1? '' : 's'} available · next ${fmtTime(a.next)}</p>`;
+  if (a.closed) return `<p class="avail-line avail-sold" data-avail="${esc(s.id)}">Closed today</p>`;
+  if (!a.hasFuture) return `<p class="avail-line avail-sold" data-avail="${esc(s.id)}">No slots left today</p>`;
+  if (!a.free.length) return `<p class="avail-line avail-sold" data-avail="${esc(s.id)}">Sold out today</p>`;
+  return `<p class="avail-line avail-free" data-avail="${esc(s.id)}">Today: ${a.free.length} slot${a.free.length === 1? '' : 's'} available · next ${fmtTime(a.next)}</p>`;
 }
 function todaySlotsHtml(s) {
   if (!bookable(s))
@@ -1427,7 +1488,7 @@ function todaySlotsHtml(s) {
   ).join('');
   return `<h3>Today's slots</h3>${head}
   <div class="today-slot-strip">${chips}</div>
-  <p class="fine">Tap a green time to book it. SOLD = all barbers busy at that time.</p>
+  <p class="fine">Tap a green time to book it. SOLD = all barbers busy at that time. Sold slots update live.</p>
   ${a.free.length? '' : `<p style="margin-top:8px">${tomorrowBtn}</p>`}`;
 }
 function wireTodaySlots(s) {
@@ -1577,6 +1638,7 @@ function startBooking(studioId, serviceId = null, opts = {}) {
  ? serviceId : s.services[0].id]);
   booking.barberId = (opts.barberId && s.barbers.some(b => b.id === opts.barberId)) ? opts.barberId : 'any';
   booking.waitlistId = opts.waitlistId || null;
+  soldNotice = null;
   booking.note = '';
   booking.bookedForMode = 'myself';
   booking.bookedForName = '';
@@ -1783,7 +1845,7 @@ function stepHtml(s) {
   }).join('')}</div>
   <p class="sheet-subhead">Available slots</p>
   <p class="slot-duration-note">${esc(servicesLabel())} · total ${totalDuration()} mins${booking.time? ` · ${esc(timeRangeLabel(booking.time))}` : ' — select a start time to see the end time'}</p>
-  <div class="slot-legend"><span><i class="dot free"></i>Available</span><span><i class="dot sel"></i>Selected</span><span><i class="dot taken"></i>Sold — tap to join waitlist</span></div>
+  <div class="slot-legend"><span><i class="dot free"></i>Available</span><span><i class="dot sel"></i>Selected</span><span><i class="dot taken"></i>Sold — tap to join waiting list (not confirmed)</span></div>
   <div class="slot-groups" id="bookingSlots">${slotsHtml(s)}</div>`;
   }
   if (sheetStep === 4) {
@@ -1928,11 +1990,14 @@ function slotsHtml(s) {
   : `<p class="no-slots sold-out-note">Sold out on this date — please pick another day.</p>${nextDayBtnHtml(s)}`;
   const chip = (t) => stateOf(t) === 'free'
  ? `<button class="slot ${booking.time === t? 'is-selected' : ''}" data-time="${t}" aria-label="Book ${esc(timeRangeLabel(t, dur))}">${fmtTime(t)}<small class="slot-end">– ${esc(endTimeLabel(t, dur))}</small></button>`
-  : `<button class="slot is-taken is-sold" data-waitlist-time="${t}" type="button" aria-label="${fmtTime(t)} sold — join waitlist">${fmtTime(t)}<small class="slot-tag">SOLD · WAITLIST</small></button>`;
+  : `<button class="slot is-taken is-sold" data-waitlist-time="${t}" type="button" aria-label="${fmtTime(t)} sold — join waiting list, not confirmed">${fmtTime(t)}<small class="slot-tag">SOLD · WAITLIST</small></button>`;
   const groups = ['Morning', 'Afternoon', 'Evening']
  .map(g => ({ g, list: times.filter(t => slotGroupOf(t) === g) }))
  .filter(x => x.list.length);
-  return note + groups.map(x => `
+  const anySold = times.some(t => stateOf(t) === 'sold');
+  const waitNote = anySold
+ ? '<p class="fine waitlist-fine">SOLD slots: you may join the waiting list if you wish. It is not a booking — getting the slot is not guaranteed. We will inform you in My Bookings only if someone cancels.</p>' : '';
+  return soldNoticeHtml(s) + note + waitNote + groups.map(x => `
   <div class="slot-group">
   <p class="slot-group-title">${x.g}</p>
   <div class="slot-grid">${x.list.map(chip).join('')}</div>
@@ -1957,6 +2022,10 @@ function wireSlotArea(s) {
   }));
   grid.querySelectorAll('[data-waitlist-time]').forEach(btn =>
   btn.addEventListener('click', () => joinWaitlist(s, btn.dataset.waitlistTime, btn)));
+  grid.querySelectorAll('[data-sold-waitlist]').forEach(btn =>
+  btn.addEventListener('click', () => joinWaitlist(s, btn.dataset.soldWaitlist, btn)));
+  grid.querySelectorAll('[data-sold-dismiss]').forEach(btn =>
+  btn.addEventListener('click', () => { soldNotice = null; refreshSlotGrid(s); }));
   grid.querySelectorAll('[data-next-day]').forEach(btn =>
   btn.addEventListener('click', () => pickBookingDate(s, btn.dataset.nextDay)));
 }
@@ -1973,6 +2042,7 @@ function pickBookingDate(s, ds) {
   cancelAdvance(); /* a slot picked just before must not auto-advance now */
   booking.date = ds;
   booking.time = null;
+  soldNotice = null;
   $('sheetNext').disabled = true;
   const body = $('sheetBody');
   body.querySelectorAll('[data-date]').forEach(b =>
@@ -2097,6 +2167,10 @@ function sheetNextAction() {
   return;
   }
   if (sheetStep === 3 &&!booking.time) { toast('Please pick a time slot'); return; }
+  if (sheetStep === 3 && booking.time &&
+  slotTaken(booking.studioId, booking.date, booking.time, booking.barberId, totalDuration())) {
+  handleSlotJustBooked(findStudio(booking.studioId), booking.time); return;
+  }
   goStep(sheetStep + 1, 'next');
   return;
   }
@@ -2225,10 +2299,9 @@ async function confirmBooking() {
   if (error) {
   const msg = String(error.message || '');
   if (msg.includes('slot_full')) {
-  toast('Sorry, that slot was just taken. Pick another time, or tap the sold slot to join the waitlist.');
-  delete bookedCache[bookedKey(s, booking.date)];
-  booking.time = null;
-  goStep(3, 'prev');
+  const takenTime = booking.time;
+  await fetchBookedSlots(s, booking.date, true);
+  handleSlotJustBooked(s, takenTime);
   } else if (msg.includes('slot_in_past')) {
   toast('That time has passed. Pick another slot.');
   booking.time = null;
@@ -2289,6 +2362,10 @@ async function confirmBooking() {
   saveCustomer({ name, phone });
   accountBookingsLoadedFor = null; /* reload account list next view */
   delete bookedCache[bookedKey(s, booking.date)];
+  /* Own booking must show SOLD to everyone (and on return to
+  detail/cards) straight away — refresh availability now. */
+  fetchBookedSlots(s, booking.date, true);
+  fetchTodayAvailability(true);
   lastBooking = record;
   if (booking.waitlistId) {
   const wid = booking.waitlistId;
@@ -2713,7 +2790,7 @@ const ASSISTANT_TOPICS = [
   actions: [['bookings', 'Open My Bookings']] },
   { id: 'sold', label: 'Slot shows SOLD',
   keys: ['sold', 'slot illa', 'no slot', 'full', 'slot kedakala', 'booked out', 'available illa'],
-  answer: 'SOLD means all barbers are busy at that time. Tap the sold slot to join the waitlist — if someone cancels, the first person in the queue gets 30 minutes to book it from My Bookings. Or try the next free slot, another barber, or "Book for tomorrow".',
+  answer: 'SOLD means all barbers are busy at that time, and it updates live when someone books. If you wish, tap the sold slot to join the waiting list — but that is not a booking and does not guarantee the slot. We will inform you in My Bookings only if someone cancels, and then the first person in the queue gets 30 minutes to claim it. Or try the next free slot, another barber, or "Book for tomorrow".',
   actions: [['browse', 'See studios & slots']] },
   { id: 'closed', label: 'Studio closed',
   keys: ['closed', 'shop closed', 'kadai closed', 'weekly off', 'holiday', 'leave', 'open illa'],
@@ -3221,11 +3298,11 @@ async function cancelBooking(code, btn) {
   open/refresh) and claim by completing the normal booking. */
 async function joinWaitlist(s, time, btn) {
   if (!sb || demoMode || !s.dbId) {
-  toast('Waitlist needs the live app — please refresh.');
+  toast('Waiting list needs the live app — please refresh.');
   return;
   }
   if (!currentUser) {
-  toast('Login with Google to join the waitlist.');
+  toast('Login with Google to join the waiting list (not confirmed).');
   loginWithGoogle();
   return;
   }
@@ -3239,9 +3316,10 @@ async function joinWaitlist(s, time, btn) {
   const barber = booking.barberId === 'any' ? null
   : s.barbers.find(b => b.id === booking.barberId);
   if (!window.confirm(
-  `Join the waitlist for ${fmtDate(booking.date)} at ${fmtTime(time)}?\n` +
+  `Join the waiting list for ${fmtDate(booking.date)} at ${fmtTime(time)}?\n` +
   `${servicesLabel()} · ${totalDuration()} mins at ${s.name}.\n` +
-  'If someone cancels, the first person in the queue gets 30 minutes to book. You will see it in My Bookings.')) return;
+  'This is not a booking and does not guarantee the slot. ' +
+  'We will inform you in My Bookings only if someone cancels and you are first in the queue — then you get 30 minutes to claim it.')) return;
   if (btn) btn.disabled = true;
   const { data, error } = await sb.rpc('join_waitlist', {
   p_studio_id: s.dbId,
@@ -3273,8 +3351,8 @@ async function joinWaitlist(s, time, btn) {
   const row = Array.isArray(data) ? data[0] : data;
   const pos = row && row.position ? row.position : 1;
   toast(row && row.already_waitlisted
-  ? `You are already in this waitlist — position ${pos}.`
-  : `Added to waitlist — position ${pos}. We will show it in My Bookings if the slot opens.`);
+  ? `You are already in this waiting list — position ${pos}. This is not a booking.`
+  : `Added to waiting list — position ${pos}. Not confirmed: we will inform you in My Bookings only if someone cancels.`);
   myWaitlistLoadedFor = null;
   loadMyWaitlist(true).then(() => renderWaitlistSection());
 }
@@ -3305,7 +3383,7 @@ function waitlistCardHtml(w) {
   <p class="booking-meta">${esc(w.service_names || '')}${w.barber_name ? ' with ' + esc(w.barber_name) : ''}<br>
   ${fmtDate(w.booking_date)} · ${esc(timeRangeLabel(time, w.total_duration_min))} (${w.total_duration_min} mins) · Pay at shop ${inr(w.total_price || 0)}</p>
   ${notified ? `<p class="waitlist-open-note">Someone cancelled — this slot is open for you${minsLeft !== null ? ` for about ${minsLeft} more minute${minsLeft === 1 ? '' : 's'}` : ''}. Book it now before it goes to the next person.</p>` : ''}
-  ${w.status === 'waiting' ? '<p class="booking-note">If someone cancels, the first person in the queue gets 30 minutes to book. Check here — we cannot send a push message yet.</p>' : ''}
+  ${w.status === 'waiting' ? '<p class="booking-note">Waiting list only — this is not a booking and the slot is not guaranteed. If someone cancels, the first person in the queue gets 30 minutes to claim it. We will inform you here in My Bookings.</p>' : ''}
   ${(notified || w.status === 'waiting') ? `<div class="booking-actions">
   ${notified ? `<button class="btn btn-gold btn-sm" data-waitlist-claim="${esc(w.id)}" type="button">Book this slot now</button>` : ''}
   <button class="btn btn-ghost btn-sm" data-waitlist-cancel="${esc(w.id)}" type="button">Leave waitlist</button>
@@ -3320,7 +3398,7 @@ function renderWaitlistSection() {
   if (!currentUser || !active.length) { wrap.innerHTML = ''; return; }
   const open = active.filter(w => w.status === 'notified');
   wrap.innerHTML = `<div class="account-card waitlist-section">
-  <strong>Slot waitlist</strong>
+  <strong>Waiting list (not confirmed)</strong>
   ${open.length ? '<p class="waitlist-open-note">A waitlisted slot is open for you — book it within the claim window below.</p>' : ''}
   ${active.map(waitlistCardHtml).join('')}
   </div>`;
@@ -3363,7 +3441,7 @@ function claimWaitlist(id) {
   time: String(w.slot_time).slice(0, 5),
   waitlistId: w.id
   });
-  toast('Slot held in queue for you — confirm the booking now.');
+  toast('This slot opened for you — confirm the booking now before the claim time ends.');
   });
 }
 
@@ -3885,10 +3963,13 @@ function init() {
   document.addEventListener('visibilitychange', () => {
   if (document.hidden) return;
   realTimeTick();
+  pollAvailability();
   if ($('view-bookings').classList.contains('is-active'))
   refreshBookingsFresh();
   });
   setInterval(realTimeTick, 15000);
+  setInterval(pollAvailability, 12000);
+  window.addEventListener('focus', pollAvailability);
   setInterval(() => {
   if (!document.hidden && $('view-bookings').classList.contains('is-active'))
   refreshBookingsFresh();
