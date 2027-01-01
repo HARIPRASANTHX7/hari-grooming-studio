@@ -1134,3 +1134,7 @@ html[data-reduce-motion="1"] *,html[data-reduce-motion="1"] *::before,html[data-
 @media(max-width:420px){.header.is-scrolled .header-kural{font-size:.58rem;transform:scale(1.12)}}
 html[data-reduce-motion="1"] .hamburger,html[data-reduce-motion="1"] .auth-area,html[data-reduce-motion="1"] .header-kural{transition:none !important}
 @media(prefers-reduced-motion:reduce){.hamburger,.auth-area,.header-kural{transition:none !important}}
+
+.brand-stack{display:inline-flex;flex-direction:column;line-height:1.05}
+.brand-slogan{font-size:.52rem;font-weight:700;letter-spacing:.14em;text-transform:uppercase;color:var(--gold);white-space:nowrap;margin-top:2px}
+.footer .brand-slogan{font-size:.58rem}
