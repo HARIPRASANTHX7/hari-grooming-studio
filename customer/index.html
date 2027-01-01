@@ -136,29 +136,16 @@ html.splash-off .splash{display:none !important}
   <div class="hero">
   <div class="container hero-grid">
   <div class="hero-main">
+  <div class="loc-search">
   <button class="location-row" id="locationBtn" type="button" aria-haspopup="dialog" aria-expanded="false">
-    <span class="location-pin" aria-hidden="true"><svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2"><path d="M12 21s-7-5.5-7-11a7 7 0 1 1 14 0c0 5.5-7 11-7 11z"/><circle cx="12" cy="10" r="2.6"/></svg></span>
-    <span class="location-text"><strong id="locationLabel">All areas</strong><small id="locationSub">Coimbatore · Tap to change area</small></span>
+    <span class="location-pin" aria-hidden="true"><svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2"><path d="M12 21s-7-5.5-7-11a7 7 0 1 1 14 0c0 5.5-7 11-7 11z"/><circle cx="12" cy="10" r="2.6"/></svg></span>
+    <span class="location-text"><strong id="locationLabel">All areas</strong><small id="locationSub">Coimbatore · Tap to change</small></span>
     <span class="location-chev" aria-hidden="true">▾</span>
   </button>
   <div class="location-sheet" id="locationSheet" role="dialog" aria-label="Choose your area" hidden>
     <div class="location-sheet-head"><strong>Choose your area</strong><button type="button" id="locationClose" aria-label="Close area list">✕</button></div>
     <button class="location-near" id="locationNearBtn" type="button">◎ Use my location — Near me</button>
     <div class="location-list" id="locationList"></div>
-  </div>
-  <div class="location-prompt" id="locationPrompt" hidden>
-    <span class="location-prompt-text" id="locationPromptText">See studios nearest to you first, with distance on every card. Your location stays in this browser — it is never sent to Mudizo servers.</span>
-    <button class="btn btn-gold btn-sm" id="locationPromptBtn" type="button">Use my location</button>
-    <button class="location-prompt-dismiss" id="locationPromptDismiss" type="button" aria-label="Dismiss location prompt">✕</button>
-  </div>
-  <h1>Find a studio. <span>Book your chair.</span></h1>
-  <p class="hero-sub">Compare price and rating, pick a slot, done.</p>
-
-  <div class="install-banner" id="installBanner" hidden>
-  <img src="icons/icon-192.png" alt="" width="40" height="40" loading="lazy" decoding="async">
-  <span>Install the app — book faster from your home screen</span>
-  <button class="btn btn-gold install-btn" id="installBtn" type="button">Install app</button>
-  <button class="install-dismiss" id="installDismiss" type="button" aria-label="Dismiss install suggestion">✕</button>
   </div>
   <div class="search-wrap">
   <div class="searchbar" role="search">
@@ -169,6 +156,14 @@ html.splash-off .splash{display:none !important}
   <div class="search-suggest" id="searchSuggest" role="listbox" aria-label="Search suggestions" hidden></div>
   </div>
   </div>
+  <h1 class="hero-line">Find a studio. <span>Book your chair.</span></h1>
+  <div class="install-banner" id="installBanner" hidden>
+  <img src="icons/icon-192.png" alt="" width="28" height="28" loading="lazy" decoding="async">
+  <span>Install Mudizo app</span>
+  <button class="btn btn-gold install-btn" id="installBtn" type="button">Install</button>
+  <button class="install-dismiss" id="installDismiss" type="button" aria-label="Dismiss install suggestion">✕</button>
+  </div>
+  </div>
   <div id="bannerCarousel"></div>
   </div>
   </div>
@@ -177,10 +172,6 @@ html.splash-off .splash{display:none !important}
   <div id="serviceCats"></div>
   <div class="filter-row">
   <div class="quick-chips" id="quickChips" aria-label="Quick filters"></div>
-  <div class="hero-actions">
-  <button class="btn btn-ghost btn-sm" id="nearMeBtn" type="button" aria-pressed="false">Near me</button>
-  <button class="btn btn-ghost btn-sm" id="favFilterBtn" type="button" aria-pressed="false">♥ My favourites</button>
-  </div>
   </div>
   <div class="chips area-chips-hidden" id="areaChips" aria-label="Filter by area" hidden></div>
   <p class="fine" id="nearMeStatus" role="status" aria-live="polite" hidden></p>

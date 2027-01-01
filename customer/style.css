@@ -1992,3 +1992,31 @@ header.site-header,.site-header{box-shadow:0 1px 0 rgba(212,175,55,.18),0 10px 3
   .about-cta .btn{width:100%;min-height:50px}
 }
 @media(prefers-reduced-motion:reduce){.trust-card{transition:none}.trust-card:hover{transform:none}}
+
+/* --- Home top simplified: one location + search block --- */
+.hero{padding:18px 0 20px}
+.loc-search{position:relative;max-width:640px}
+.location-row{display:inline-flex;align-items:center;gap:7px;padding:7px 14px 7px 10px;min-height:44px;margin-bottom:10px;border:1.5px solid var(--line-dark);border-radius:99px;background:var(--dark-2)}
+.location-text{flex-direction:row;align-items:baseline;gap:7px}
+.location-text strong{font-size:.95rem}
+.location-text small{font-size:.76rem}
+.loc-search .search-wrap{margin-top:0;max-width:none}
+.loc-search .location-sheet{margin:0 0 10px}
+.hero-line{font-family:'Bebas Neue',sans-serif;font-size:clamp(1.45rem,4.5vw,2rem);letter-spacing:1.2px;line-height:1.1;margin-top:16px}
+.hero-line span{color:var(--gold)}
+.install-banner{margin-top:12px;padding:7px 8px 7px 12px;gap:10px;border-radius:12px;max-width:640px}
+.install-banner img{width:28px;height:28px;border-radius:8px}
+.install-banner span{font-size:.9rem;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.install-btn{min-height:38px;padding:7px 16px;font-size:.88rem;flex:none}
+.install-dismiss{min-width:36px;min-height:36px;flex:none}
+#bannerCarousel{margin-top:16px}
+@media(min-width:1024px){
+  .hero{padding:26px 0 28px}
+  .loc-search{max-width:none}
+  .hero h1.hero-line{font-size:2.1rem;max-width:none;margin-top:18px}
+  #bannerCarousel{margin-top:0}
+}
+@media(max-width:420px){
+  .location-text small{display:none}
+  .hero-line{font-size:1.4rem}
+}

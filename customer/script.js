@@ -1248,7 +1248,6 @@ function syncSearchClear() {
 }
 function clearAllFilters() {
   filters.query = ''; filters.area = 'All'; filters.rating = 0; filters.price = 9999; filters.openNow = false; filters.availableToday = false; filters.sort = userLocation ? 'distance' : 'rating'; filters.favouritesOnly = false;
-  const favBtn = $('favFilterBtn'); if (favBtn) { favBtn.classList.remove('is-active'); favBtn.setAttribute('aria-pressed', 'false'); }
   $('searchInput').value = '';
   $('ratingFilter').value = '0';
   $('priceFilter').value = '9999';
@@ -3764,30 +3763,10 @@ function nearMeShow(msg) {
   if (status) { status.hidden = !msg; status.textContent = msg || ''; }
 }
 function syncLocationUi() {
-  const prompt = $('locationPrompt');
-  const nearBtn = $('nearMeBtn');
-  if (nearBtn) {
-    nearBtn.classList.toggle('is-active', !!userLocation);
-    nearBtn.setAttribute('aria-pressed', String(!!userLocation));
-    nearBtn.textContent = userLocation ? '◎ Near me' : 'Near me';
-  }
-  if (!prompt) return;
-  if (userLocation) {
-    prompt.hidden = false;
-    prompt.classList.add('is-active');
-    $('locationPromptText').textContent =
-      'Nearest studios first — distance on every card. Your location stays in this browser.';
-    $('locationPromptBtn').textContent = 'Refresh location';
-    $('locationPromptDismiss').hidden = true;
-  } else {
-    prompt.classList.remove('is-active');
-    $('locationPromptDismiss').hidden = false;
-    $('locationPromptBtn').textContent = 'Use my location';
-    const choice = locChoice();
-    prompt.hidden = choice === 'dismissed' || choice === 'denied';
-    if (!prompt.hidden) $('locationPromptText').textContent =
-      'See studios nearest to you first, with distance on every card. Your location stays in this browser — it is never sent to Mudizo servers.';
-  }
+  const nearBtn = $('locationNearBtn');
+  if (nearBtn) nearBtn.textContent = userLocation
+    ? '↻ Refresh my location — nearest first'
+    : '◎ Use my location — Near me';
 }
 function applyUserLocation(pos, { sortNearest = true } = {}) {
   userLocation = { lat: pos.coords.latitude, lng: pos.coords.longitude };
@@ -3819,7 +3798,7 @@ function useNearMe(btn) {
     nearMeShow('Location is not available on this device — browse by area instead.');
     return;
   }
-  const buttons = [btn, $('nearMeBtn'), $('locationPromptBtn')].filter(Boolean);
+  const buttons = [btn, $('locationNearBtn')].filter(Boolean);
   buttons.forEach(b => { b.disabled = true; });
   nearMeShow('Finding your location…');
   navigator.geolocation.getCurrentPosition((pos) => {
@@ -3834,9 +3813,9 @@ function useNearMe(btn) {
         const sel = $('sortSelect'); if (sel) sel.value = 'rating';
         renderStudios(true);
       }
-      nearMeShow('Location permission denied — no problem. Studios are sorted by rating; tap Near me anytime to try again.');
+      nearMeShow('Location permission denied — no problem. Studios are sorted by rating; tap your area above anytime to try again.');
     } else {
-      nearMeShow('Could not get your location — check GPS and tap Near me to retry.');
+      nearMeShow('Could not get your location — check GPS and tap your area above to retry.');
     }
     syncLocationUi();
   }, { timeout: 10000, maximumAge: 300000 });
@@ -3845,30 +3824,27 @@ function useNearMe(btn) {
    granted; otherwise show the gentle prompt (unless the customer
    dismissed/denied before — then Near me remains as the retry). */
 function initLocation() {
-  const promptBtn = $('locationPromptBtn');
-  if (promptBtn && !promptBtn.dataset.bound) {
-    promptBtn.dataset.bound = '1';
-    promptBtn.addEventListener('click', () => useNearMe(promptBtn));
-    $('locationPromptDismiss').addEventListener('click', () => {
-      setLocChoice('dismissed');
-      syncLocationUi();
-    });
-  }
   syncLocationUi();
   if (!navigator.geolocation) return;
+  const silentRefresh = () => {
+    if (!userLocation || document.hidden) return;
+    navigator.geolocation.getCurrentPosition(
+      (pos) => applyUserLocation(pos, { sortNearest: false }),
+      () => { /* silent */ }, { timeout: 10000, maximumAge: 60000 });
+  };
+  document.addEventListener('visibilitychange', silentRefresh);
   if (navigator.permissions && navigator.permissions.query) {
     navigator.permissions.query({ name: 'geolocation' }).then((st) => {
       if (st.state === 'granted') {
         navigator.geolocation.getCurrentPosition(
           (pos) => applyUserLocation(pos),
-          () => { /* silent: prompt/Near me still available */ },
+          () => { /* silent: area sheet Near me still available */ },
           { timeout: 10000, maximumAge: 300000 });
       } else if (st.state === 'denied') {
         setLocChoice('denied');
-        syncLocationUi();
       }
-      st.onchange = () => { if (st.state === 'granted' && !userLocation) useNearMe($('nearMeBtn')); };
-    }).catch(() => { /* permissions API unsupported: prompt only */ });
+      st.onchange = () => { if (st.state === 'granted' && !userLocation) useNearMe(null); };
+    }).catch(() => { /* permissions API unsupported: area sheet only */ });
   }
 }
 
@@ -4454,19 +4430,7 @@ function startReminderChecks() {
   reminderTimer = setInterval(checkReminders, 60000);
 }
 function bindHomeActions() {
-  const near = $('nearMeBtn');
-  if (near) near.addEventListener('click', () => useNearMe(near));
   initLocation();
-  const fav = $('favFilterBtn');
-  if (fav) fav.addEventListener('click', () => {
-  if (!currentUser) { toast('Login with Google to see your favourites ♥'); loginWithGoogle(); return; }
-  filters.favouritesOnly =!filters.favouritesOnly;
-  fav.classList.toggle('is-active', filters.favouritesOnly);
-  fav.setAttribute('aria-pressed', String(filters.favouritesOnly));
-  if (filters.favouritesOnly &&!favouriteIds.size)
-  toast('No favourites yet — tap ♡ on a studio to save it.');
-  renderStudios(true);
-  });
   ['shareMudizoBtn', 'shareMudizoBtnFooter'].forEach(id => {
   const btn = $(id);
   if (btn) btn.addEventListener('click', shareMudizoWhatsApp);
@@ -4660,7 +4624,7 @@ function init() {
   $('sortSelect').addEventListener('change', (e) => {
     filters.sort = e.target.value;
     renderStudios();
-    if (filters.sort === 'distance' && !userLocation) useNearMe($('nearMeBtn'));
+    if (filters.sort === 'distance' && !userLocation) useNearMe(null);
   });
   $('clearFilters').addEventListener('click', clearAllFilters);
   $('emptyClear').addEventListener('click', clearAllFilters);
@@ -5248,7 +5212,8 @@ window.addEventListener('error', () => {
       <button type="button" class="quick-chip ${nearFast ? 'is-active' : ''}" data-quick="nearfast" aria-pressed="${nearFast}">Near &amp; Fast</button>
       <button type="button" class="quick-chip ${filters.openNow ? 'is-active' : ''}" data-quick="open" aria-pressed="${filters.openNow}">Open now</button>
       <button type="button" class="quick-chip ${filters.sort === 'rating' && filters.rating >= 4.5 ? 'is-active' : ''}" data-quick="top" aria-pressed="${filters.sort === 'rating' && filters.rating >= 4.5}">Top rated</button>
-      <button type="button" class="quick-chip ${filters.availableToday ? 'is-active' : ''}" data-quick="today" aria-pressed="${filters.availableToday}">Available today</button>`;
+      <button type="button" class="quick-chip ${filters.availableToday ? 'is-active' : ''}" data-quick="today" aria-pressed="${filters.availableToday}">Available today</button>
+      <button type="button" class="quick-chip ${filters.favouritesOnly ? 'is-active' : ''}" data-quick="fav" aria-pressed="${filters.favouritesOnly}">♥ Favourites</button>`;
     wrap.querySelectorAll('[data-quick]').forEach(btn =>
       btn.addEventListener('click', () => {
         const k = btn.dataset.quick;
@@ -5260,7 +5225,7 @@ window.addEventListener('error', () => {
           $('availableTodayFilter').checked = on;
           $('sortSelect').value = filters.sort;
           if (on && !todayAvailLoaded) fetchTodayAvailability();
-          if (on && !userLocation) useNearMe($('nearMeBtn'));
+          if (on && !userLocation) useNearMe(null);
         } else if (k === 'open') {
           filters.openNow = !filters.openNow;
           $('openFilter').checked = filters.openNow;
@@ -5270,6 +5235,11 @@ window.addEventListener('error', () => {
           filters.rating = on ? 4.5 : 0;
           $('sortSelect').value = filters.sort;
           $('ratingFilter').value = on ? '4.5' : '0';
+        } else if (k === 'fav') {
+          if (!currentUser) { toast('Login with Google to see your favourites ♥'); loginWithGoogle(); return; }
+          filters.favouritesOnly = !filters.favouritesOnly;
+          if (filters.favouritesOnly && !favouriteIds.size)
+            toast('No favourites yet — tap ♡ on a studio to save it.');
         } else if (k === 'today') {
           filters.availableToday = !filters.availableToday;
           $('availableTodayFilter').checked = filters.availableToday;
@@ -5312,7 +5282,7 @@ window.addEventListener('error', () => {
         if (sheet.hidden) openLocationSheet(); else closeLocationSheet();
       });
       $('locationClose').addEventListener('click', closeLocationSheet);
-      $('locationNearBtn').addEventListener('click', () => { closeLocationSheet(); useNearMe($('nearMeBtn')); });
+      $('locationNearBtn').addEventListener('click', () => { closeLocationSheet(); useNearMe(null); });
       document.addEventListener('click', (e) => {
         const sheet = $('locationSheet');
         if (sheet && !sheet.hidden && !sheet.contains(e.target) && !locBtn.contains(e.target)) closeLocationSheet();
