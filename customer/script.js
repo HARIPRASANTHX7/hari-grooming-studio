@@ -519,7 +519,7 @@ function mapStudio(row, services, barbers, reviews) {
 
 async function loadStudios() {
   const note = $('dataNote');
-  if (!sb) { showDemoNote(); return; }
+  if (!sb) { showDemoNote(); renderAreaChips(); renderStudios(true); openStudioFromLink(); return; }
   note.hidden = false;
   note.textContent = 'Loading live studios…';
   try {
@@ -763,15 +763,96 @@ function watchHeaderShadow() {
 /* ---------- View switching ----------
   Genuine page change: fade in + one smooth scroll to top.
   Small interactions (filter, select, approve) never touch scroll. */
+/* ---------- Mobile back-button / history layers ----------
+  Every open layer (view, studio, booking step, assistant,
+  feedback, menu) pushes one history entry, so Android/PWA
+  Back closes the top layer instead of exiting the app.
+  At the root nothing is pushed, so Back exits normally. */
+const navStack = [];
+let navRestoring = false;
+let navPendingAfter = null;
+let navUnwindTarget = null;
+function navInit() {
+  try { history.replaceState({ mudizoDepth: 0 }, '', window.location.href); } catch (e) { /* ignore */ }
+  window.addEventListener('popstate', (ev) => {
+    const depth = ev.state && Number.isFinite(ev.state.mudizoDepth)
+      ? ev.state.mudizoDepth : 0;
+    if (depth >= navStack.length) return; /* forward / foreign entry */
+    while (navStack.length > depth) {
+      const entry = navStack.pop();
+      navRestoring = true;
+      try { if (entry.onBack) entry.onBack(); } catch (e) { /* keep unwinding */ }
+      navRestoring = false;
+    }
+    if (navPendingAfter && navStack.length <= navUnwindTarget) {
+      const cb = navPendingAfter;
+      navPendingAfter = null; navUnwindTarget = null;
+      cb();
+    }
+  });
+}
+function navPush(type, onBack, url) {
+  const entry = { type, onBack };
+  navStack.push(entry);
+  try {
+    history.pushState({ mudizoDepth: navStack.length, mudizoType: type },
+      '', url || window.location.href);
+  } catch (e) { /* history unavailable: layer still works */ }
+  return entry;
+}
+function navHas(type) { return navStack.some(e => e.type === type); }
+function navTop() { return navStack[navStack.length - 1] || null; }
+function navUnwind(count, after) {
+  if (count <= 0) { if (after) after(); return; }
+  navPendingAfter = after || null;
+  navUnwindTarget = navStack.length - count;
+  history.go(-count);
+}
+function navCloseType(type, after) {
+  for (let i = navStack.length - 1; i >= 0; i--) {
+    if (navStack[i].type === type) { navUnwind(navStack.length - i, after); return true; }
+  }
+  if (after) after();
+  return false;
+}
+function navReplaceUrl(url) {
+  try {
+    history.replaceState({ mudizoDepth: navStack.length }, '', url);
+  } catch (e) { /* ignore */ }
+}
+
 const VIEWS = ['home', 'studio', 'bookings'];
-function showView(name) {
-  VIEWS.forEach(v => $('view-' + v).classList.toggle('is-active', v === name));
-  document.querySelectorAll('.nav-link').forEach(b => b.classList.toggle('is-active', b.dataset.nav === name));
+let currentView = 'home';
+const viewScroll = { home: 0, studio: 0, bookings: 0 };
+function closeMenuInternal() {
   $('mobileNav').hidden = true;
   $('hamburger').setAttribute('aria-expanded', 'false');
-  if (window.scrollY > 10) window.scrollTo({ top: 0, behavior: reducedMotion()? 'auto' : 'smooth' });
+}
+function showViewInternal(name, restoreScroll) {
+  viewScroll[currentView] = window.scrollY;
+  currentView = name;
+  VIEWS.forEach(v => $('view-' + v).classList.toggle('is-active', v === name));
+  document.querySelectorAll('.nav-link').forEach(b => b.classList.toggle('is-active', b.dataset.nav === name));
+  closeMenuInternal();
+  if (restoreScroll != null) window.scrollTo({ top: restoreScroll, behavior: 'auto' });
+  else if (window.scrollY > 10) window.scrollTo({ top: 0, behavior: reducedMotion()? 'auto' : 'smooth' });
   if (name === 'bookings') renderMyBookings();
   refreshBadges();
+}
+function showView(name, opts = {}) {
+  if (navRestoring || opts.noPush) { showViewInternal(name, opts.restoreScroll); return; }
+  if (navHas('menu')) { navCloseType('menu', () => showView(name, opts)); return; }
+  if (name === currentView) { closeMenuInternal(); return; }
+  if (name === 'home') {
+    /* Going home unwinds view/studio layers instead of stacking. */
+    const idx = navStack.findIndex(e => e.type === 'view' || e.type === 'studio');
+    if (idx >= 0) { navUnwind(navStack.length - idx); return; }
+    showViewInternal('home'); return;
+  }
+  const prev = currentView;
+  const prevScroll = window.scrollY;
+  navPush('view', () => showViewInternal(prev, prevScroll));
+  showViewInternal(name);
 }
 function refreshBadges() {
   const codes = new Set();
@@ -921,6 +1002,22 @@ let currentStudioId = null;
 function openStudio(id) {
   const s = findStudio(id);
   if (!s) { toast('Studio not found'); return; }
+  if (!navRestoring && currentView !== 'studio') {
+    const prev = currentView;
+    const prevScroll = window.scrollY;
+    const url = new URL(window.location.href);
+    url.searchParams.set('studio', id);
+    url.hash = '';
+    navPush('studio', () => {
+      currentStudioId = null;
+      showViewInternal(prev, prevScroll);
+    }, url.pathname + url.search);
+  } else if (!navRestoring) {
+    const url = new URL(window.location.href);
+    url.searchParams.set('studio', id);
+    url.hash = '';
+    navReplaceUrl(url.pathname + url.search);
+  }
   currentStudioId = id;
   const open = isOpenNow(s);
   const gallery = galleryOf(s);
@@ -1002,7 +1099,7 @@ function openStudio(id) {
   $('studioDetail').querySelectorAll('.js-detail-book').forEach(btn =>
   btn.addEventListener('click', () => startBooking(s.id)));
   watchReveal($('studioDetail'));
-  showView('studio');
+  showView('studio', { noPush: true });
 }
 
 /* ---------- Booking sheet ----------
@@ -1374,6 +1471,7 @@ function startBooking(studioId, serviceId = null, opts = {}) {
 }
 
 let sheetCloseTimer = null;
+let sheetClosing = false;
 function openSheet() {
   cancelAdvance();
   clearTimeout(slotTimer);
@@ -1385,11 +1483,32 @@ function openSheet() {
   $('sheetBackdrop').hidden = false;
   document.body.classList.add('modal-open'); /* page behind cannot scroll */
   sheetOpen = true;
+  sheetClosing = false;
+  if (!navRestoring && !navHas('booking')) {
+    navPush('booking', () => closeSheetInternal());
+    for (let st = 2; st <= Math.min(sheetStep, 4); st++) {
+      const prevStep = st - 1;
+      navPush('booking-step', () => {
+        if (!sheetClosing && sheetOpen) { sheetStep = prevStep; renderSheet('prev'); }
+      });
+    }
+  }
   renderSheet('next');
   $('sheetClose').focus();
 }
-function closeSheet() {
+function closeSheet(after) {
+  if (!sheetOpen) { if (after) after(); return; }
+  if (!navRestoring && navHas('booking')) {
+    sheetClosing = true;
+    navCloseType('booking', after);
+    return;
+  }
+  closeSheetInternal();
+  if (after) after();
+}
+function closeSheetInternal() {
   if (!sheetOpen) return;
+  sheetClosing = false;
   cancelAdvance();
   clearTimeout(slotTimer);
   sheetOpen = false;
@@ -1408,6 +1527,34 @@ function closeSheet() {
 }
 
 function goStep(step, direction = 'next') {
+  if (navRestoring) { sheetStep = step; renderSheet(direction); return; }
+  if (step === 5) {
+    /* Success: Back must close the sheet, never return to confirm. */
+    const stepEntries = navStack.filter(e => e.type === 'booking-step').length;
+    sheetClosing = true;
+    if (stepEntries) {
+      navUnwind(stepEntries, () => {
+        sheetClosing = false; sheetStep = 5; renderSheet('next');
+      });
+    } else { sheetClosing = false; sheetStep = 5; renderSheet('next'); }
+    return;
+  }
+  if (step > sheetStep && sheetOpen) {
+    for (let st = sheetStep + 1; st <= step; st++) {
+      const prevStep = st - 1;
+      navPush('booking-step', () => {
+        if (!sheetClosing && sheetOpen) { sheetStep = prevStep; renderSheet('prev'); }
+      });
+    }
+    sheetStep = step;
+    renderSheet(direction);
+    return;
+  }
+  if (step < sheetStep && sheetOpen) {
+    const stepEntries = navStack.filter(e => e.type === 'booking-step').length;
+    const unwind = Math.min(stepEntries, sheetStep - step);
+    if (unwind > 0) { navUnwind(unwind); return; }
+  }
   sheetStep = step;
   renderSheet(direction);
 }
@@ -1804,7 +1951,7 @@ function wireStep(s) {
   }
   if (sheetStep === 5) {
   $('doneClose').addEventListener('click', closeSheet);
-  $('doneBookings').addEventListener('click', () => { closeSheet(); showView('bookings'); });
+  $('doneBookings').addEventListener('click', () => closeSheet(() => showView('bookings')));
   const waBtn = $('doneWhatsApp');
   if (waBtn) waBtn.addEventListener('click', () => shareBookingWhatsApp(lastBooking, lastBooking && lastBooking.id));
   }
@@ -2289,12 +2436,19 @@ function renderFeedbackSection() {
   ${mine}
   </div>`;
   $('feedbackToggle').addEventListener('click', () => {
-  feedbackFormOpen =!feedbackFormOpen;
-  renderFeedbackSection();
   if (feedbackFormOpen) {
+    if (!navRestoring && navHas('feedback')) { navCloseType('feedback'); return; }
+    feedbackFormOpen = false;
+    renderFeedbackSection();
+    return;
+  }
+  feedbackFormOpen = true;
+  if (!navRestoring && !navHas('feedback')) {
+    navPush('feedback', () => { feedbackFormOpen = false; renderFeedbackSection(); });
+  }
+  renderFeedbackSection();
   const msg = $('fbMessage');
   if (msg) msg.focus({ preventScroll: true });
-  }
   });
   if (!feedbackFormOpen) return;
   if (feedbackPrefill) {
@@ -2354,6 +2508,7 @@ async function submitFeedback() {
   toast('Thank you! Your feedback has been sent.');
   if (currentUser) await loadMyFeedback(true);
   renderFeedbackSection();
+  if (!navRestoring && navHas('feedback')) navCloseType('feedback');
   } catch (e) {
   const msg = String((e && e.message) || '');
   err.textContent = msg.includes('contact_info_not_allowed')? CONTACT_MSG
@@ -2374,9 +2529,17 @@ async function submitFeedback() {
 /* Footer / header / menu entry: jump to My Bookings with the
   feedback form already open. */
 function openFeedback(prefill) {
+  if (!navRestoring && navHas('menu')) {
+    navCloseType('menu', () => openFeedback(prefill));
+    return;
+  }
+  const wasOpen = feedbackFormOpen;
   feedbackFormOpen = true;
   if (prefill) feedbackPrefill = prefill;
-  showView('bookings');
+  if (currentView !== 'bookings') showView('bookings');
+  if (!navRestoring && !wasOpen && !navHas('feedback')) {
+    navPush('feedback', () => { feedbackFormOpen = false; renderFeedbackSection(); });
+  }
   renderFeedbackSection();
   const card = $('feedbackCard');
   if (card) card.scrollIntoView({
@@ -2464,11 +2627,12 @@ function assistantMatch(text) {
   return bestScore > 0? best : null;
 }
 function assistantAction(action) {
-  closeAssistant();
-  if (action === 'bookings') showView('bookings');
-  else if (action === 'browse') showView('home');
-  else if (action === 'feedback' || action === 'help') assistantEscalate();
-  else if (action === 'partner') window.location.href = '../partner/';
+  closeAssistant(() => {
+    if (action === 'bookings') showView('bookings');
+    else if (action === 'browse') showView('home');
+    else if (action === 'feedback' || action === 'help') assistantEscalate(true);
+    else if (action === 'partner') window.location.href = '../partner/';
+  });
 }
 function assistantAddMessage(text, who, actions) {
   const wrap = $('assistantMessages');
@@ -2509,8 +2673,12 @@ function assistantAsk(text) {
   assistantAddMessage(clean, 'user');
   assistantReply(clean);
 }
-function assistantEscalate() {
-  closeAssistant();
+function assistantEscalate(alreadyClosed) {
+  if (!alreadyClosed && !navRestoring && navHas('assistant')) {
+    closeAssistant(() => assistantEscalate(true));
+    return;
+  }
+  closeAssistantInternal();
   const summary = assistantUserMessages.length
  ? 'Assistant chat: ' + assistantUserMessages.join(' | ')
   : '';
@@ -2524,7 +2692,11 @@ function assistantEscalate() {
 }
 function openAssistant() {
   const sheet = $('assistantSheet');
+  if (!sheet.hidden) return;
   sheet.hidden = false;
+  if (!navRestoring && !navHas('assistant')) {
+    navPush('assistant', () => closeAssistantInternal());
+  }
   $('assistantFab').setAttribute('aria-expanded', 'true');
   if (!assistantOpened) {
   assistantOpened = true;
@@ -2543,7 +2715,15 @@ function openAssistant() {
   const input = $('assistantInput');
   if (input) setTimeout(() => input.focus({ preventScroll: true }), 60);
 }
-function closeAssistant() {
+function closeAssistant(after) {
+  if (!navRestoring && navHas('assistant')) {
+    navCloseType('assistant', after);
+    return;
+  }
+  closeAssistantInternal();
+  if (after) after();
+}
+function closeAssistantInternal() {
   const sheet = $('assistantSheet');
   if (sheet) sheet.hidden = true;
   const fab = $('assistantFab');
@@ -2923,8 +3103,7 @@ async function joinWaitlist(s, time, btn) {
   }
   if (!profileMobile()) {
   toast('Save your mobile first — book any free slot once, or add it in My Bookings.');
-  closeSheet();
-  showView('bookings');
+  closeSheet(() => showView('bookings'));
   return;
   }
   const picked = selectedServices();
@@ -3208,7 +3387,14 @@ function shareBookingWhatsApp(b, code) {
 function openStudioFromLink() {
   try {
   const id = new URLSearchParams(window.location.search).get('studio');
-  if (id && findStudio(id)) openStudio(id);
+  if (id && findStudio(id)) {
+    /* Root history entry stays clean home; studio layer pushes
+       the ?studio= URL, so Back returns home without a loop. */
+    const url = new URL(window.location.href);
+    url.searchParams.delete('studio');
+    navReplaceUrl(url.pathname + url.search + url.hash);
+    openStudio(id);
+  }
   } catch (e) { /* ignore */ }
 }
 function bookAgain(code) {
@@ -3490,6 +3676,7 @@ let inited = false;
 function init() {
   if (inited) return;
   inited = true;
+  navInit();
   $('year').textContent = new Date().getFullYear();
   bindNav();
   bindFeedbackButtons();
@@ -3512,13 +3699,18 @@ function init() {
   $('authLoginBtn').addEventListener('click', loginWithGoogle);
   $('authProfileBtn').addEventListener('click', () => showView('bookings'));
   $('mobileAuthBtn').addEventListener('click', () => {
-  $('mobileNav').hidden = true;
-  if (currentUser) showView('bookings'); else loginWithGoogle();
+  const go = () => { if (currentUser) showView('bookings'); else loginWithGoogle(); };
+  if (navHas('menu')) navCloseType('menu', go); else go();
   });
   $('hamburger').addEventListener('click', () => {
   const nav = $('mobileNav');
-  nav.hidden =!nav.hidden;
-  $('hamburger').setAttribute('aria-expanded', String(!nav.hidden));
+  if (!nav.hidden) {
+    if (navHas('menu')) navCloseType('menu'); else closeMenuInternal();
+    return;
+  }
+  nav.hidden = false;
+  $('hamburger').setAttribute('aria-expanded', 'true');
+  if (!navRestoring && !navHas('menu')) navPush('menu', closeMenuInternal);
   });
 
   /* Filtering updates the grid in place — the page never moves. */
@@ -3538,8 +3730,20 @@ function init() {
   $('emptyClear').addEventListener('click', clearAllFilters);
   $('filtersToggle').addEventListener('click', () => {
   const panel = $('filtersPanel');
-  panel.hidden =!panel.hidden;
-  $('filtersToggle').setAttribute('aria-expanded', String(!panel.hidden));
+  if (!panel.hidden) {
+    if (navHas('filters')) { navCloseType('filters'); return; }
+    panel.hidden = true;
+    $('filtersToggle').setAttribute('aria-expanded', 'false');
+    return;
+  }
+  panel.hidden = false;
+  $('filtersToggle').setAttribute('aria-expanded', 'true');
+  if (!navRestoring && !navHas('filters')) {
+    navPush('filters', () => {
+      panel.hidden = true;
+      $('filtersToggle').setAttribute('aria-expanded', 'false');
+    });
+  }
   });
 
   /* Booking sheet controls */

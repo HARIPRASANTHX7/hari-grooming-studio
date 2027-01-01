@@ -227,9 +227,69 @@ async function updateStudio(studioId, patch) {
   throw new Error('update_failed');
 }
 
+/* ---------- Mobile back-button / history layers ----------
+  Every open layer (view, studio, booking step, assistant,
+  feedback, menu) pushes one history entry, so Android/PWA
+  Back closes the top layer instead of exiting the app.
+  At the root nothing is pushed, so Back exits normally. */
+const navStack = [];
+let navRestoring = false;
+let navPendingAfter = null;
+let navUnwindTarget = null;
+function navInit() {
+  try { history.replaceState({ mudizoDepth: 0 }, '', window.location.href); } catch (e) { /* ignore */ }
+  window.addEventListener('popstate', (ev) => {
+    const depth = ev.state && Number.isFinite(ev.state.mudizoDepth)
+      ? ev.state.mudizoDepth : 0;
+    if (depth >= navStack.length) return; /* forward / foreign entry */
+    while (navStack.length > depth) {
+      const entry = navStack.pop();
+      navRestoring = true;
+      try { if (entry.onBack) entry.onBack(); } catch (e) { /* keep unwinding */ }
+      navRestoring = false;
+    }
+    if (navPendingAfter && navStack.length <= navUnwindTarget) {
+      const cb = navPendingAfter;
+      navPendingAfter = null; navUnwindTarget = null;
+      cb();
+    }
+  });
+}
+function navPush(type, onBack, url) {
+  const entry = { type, onBack };
+  navStack.push(entry);
+  try {
+    history.pushState({ mudizoDepth: navStack.length, mudizoType: type },
+      '', url || window.location.href);
+  } catch (e) { /* history unavailable: layer still works */ }
+  return entry;
+}
+function navHas(type) { return navStack.some(e => e.type === type); }
+function navTop() { return navStack[navStack.length - 1] || null; }
+function navUnwind(count, after) {
+  if (count <= 0) { if (after) after(); return; }
+  navPendingAfter = after || null;
+  navUnwindTarget = navStack.length - count;
+  history.go(-count);
+}
+function navCloseType(type, after) {
+  for (let i = navStack.length - 1; i >= 0; i--) {
+    if (navStack[i].type === type) { navUnwind(navStack.length - i, after); return true; }
+  }
+  if (after) after();
+  return false;
+}
+function navReplaceUrl(url) {
+  try {
+    history.replaceState({ mudizoDepth: navStack.length }, '', url);
+  } catch (e) { /* ignore */ }
+}
+
 /* ---------- Modal (cancel booking / admin detail / admin edit) ---------- */
+function modalIsOpen() { return !!$('modalRoot').innerHTML; }
 function openModal(html, wide) {
-  closeModal();
+  const wasOpen = modalIsOpen();
+  if (wasOpen) closeModalInternal(); /* replace content, keep one layer */
   const root = $('modalRoot');
   root.innerHTML = `<div class="modal-backdrop" id="modalBackdrop">
   <div class="modal-card${wide? ' wide' : ''}" role="dialog" aria-modal="true">${html}</div></div>`;
@@ -239,10 +299,18 @@ function openModal(html, wide) {
   });
   root.querySelectorAll('[data-close-modal]').forEach(b =>
   b.addEventListener('click', closeModal));
+  if (!wasOpen && !navRestoring && !navHas('modal')) {
+    navPush('modal', () => closeModalInternal());
+  }
   const first = root.querySelector('input,select,textarea,button:not([data-close-modal])');
   if (first) first.focus();
 }
-function closeModal() {
+function closeModal(after) {
+  if (!navRestoring && navHas('modal')) { navCloseType('modal', after); return; }
+  closeModalInternal();
+  if (after) after();
+}
+function closeModalInternal() {
   $('modalRoot').innerHTML = '';
   document.body.classList.remove('modal-open');
 }
@@ -419,7 +487,24 @@ function busy(btn, label) {
 
 /* ---------- View switching (in place, animated, no scroll jumping) ---------- */
 const VIEWS = ['landing', 'dashboard', 'admin'];
-function showView(name) {
+let currentView = 'landing';
+function closeMenuInternal() {
+  $('mobileNav').hidden = true;
+  $('hamburger').setAttribute('aria-expanded', 'false');
+}
+function showViewInternal(name, restoreScroll) {
+  currentView = name;
+  VIEWS.forEach(v => $('view-' + v).classList.toggle('is-active', v === name));
+  document.querySelectorAll('.nav-link[data-nav]').forEach(b =>
+  b.classList.toggle('is-active', b.dataset.nav === name));
+  closeMenuInternal();
+  if (restoreScroll != null) window.scrollTo({ top: restoreScroll, behavior: 'auto' });
+  else if (window.scrollY > 10) window.scrollTo({ top: 0, behavior: reducedMotion()? 'auto' : 'smooth' });
+  if (name === 'dashboard') renderDashboard();
+  if (name === 'admin') renderAdmin();
+  refreshChrome();
+}
+function showView(name, opts = {}) {
   if ((name === 'dashboard' || name === 'admin') &&!currentUser) {
   toast('Please login first');
   name = 'landing';
@@ -428,15 +513,21 @@ function showView(name) {
   toast('Admin access only');
   name = 'dashboard';
   }
-  VIEWS.forEach(v => $('view-' + v).classList.toggle('is-active', v === name));
-  document.querySelectorAll('.nav-link[data-nav]').forEach(b =>
-  b.classList.toggle('is-active', b.dataset.nav === name));
-  $('mobileNav').hidden = true;
-  $('hamburger').setAttribute('aria-expanded', 'false');
-  if (window.scrollY > 10) window.scrollTo({ top: 0, behavior: reducedMotion()? 'auto' : 'smooth' });
-  if (name === 'dashboard') renderDashboard();
-  if (name === 'admin') renderAdmin();
-  refreshChrome();
+  if (navRestoring || opts.noPush || opts.root) {
+    if (opts.root) {
+      /* Login/logout landing view is the new root: Back exits. */
+      navStack.length = 0;
+      try { history.replaceState({ mudizoDepth: 0 }, '', window.location.href); } catch (e) { /* ignore */ }
+    }
+    showViewInternal(name, opts.restoreScroll);
+    return;
+  }
+  if (navHas('menu')) { navCloseType('menu', () => showView(name, opts)); return; }
+  if (name === currentView) { closeMenuInternal(); return; }
+  const prev = currentView;
+  const prevScroll = window.scrollY;
+  navPush('view', () => showViewInternal(prev, prevScroll));
+  showViewInternal(name);
 }
 function refreshChrome() {
   const loggedIn =!!currentUser;
@@ -455,7 +546,13 @@ function refreshChrome() {
   is: enter email -> click the link in the email -> back here.
   Both return to this page; supabase-js reads the session from
   the redirect URL (detectSessionInUrl). */
-function showAuth(which) {
+let currentAuthTab = 'login';
+function showAuth(which, opts = {}) {
+  if (!navRestoring && !opts.noPush && which !== currentAuthTab) {
+    const prev = currentAuthTab;
+    navPush('auth-tab', () => showAuth(prev, { noPush: true }));
+  }
+  currentAuthTab = which;
   $('tabLogin').classList.toggle('is-active', which === 'login');
   $('tabRegister').classList.toggle('is-active', which === 'register');
   $('tabLogin').setAttribute('aria-selected', String(which === 'login'));
@@ -464,7 +561,13 @@ function showAuth(which) {
   $('partnerForm').hidden = which!== 'register';
   $('partnerSuccess').hidden = true;
 }
-function showLoginStep(step) {
+let currentLoginStep = 'email';
+function showLoginStep(step, opts = {}) {
+  if (!navRestoring && !opts.noPush && step !== currentLoginStep) {
+    const prev = currentLoginStep;
+    navPush('login-step', () => showLoginStep(prev, { noPush: true }));
+  }
+  currentLoginStep = step;
   $('loginStepEmail').hidden = step!== 'email';
   $('loginStepCheck').hidden = step!== 'check';
   const panel = $('loginForm');
@@ -596,9 +699,10 @@ function clearSessionState() {
 async function logout() {
   if (sb) await sb.auth.signOut();
   clearSessionState();
-  showLoginStep('email');
+  showLoginStep('email', { noPush: true });
+  showAuth('login', { noPush: true });
   toast('Logged out');
-  showView('landing');
+  showView('landing', { root: true });
 }
 
 /* ---------- Data loading ---------- */
@@ -1046,9 +1150,10 @@ async function deleteMyAccount(btn) {
   if (error) throw error;
   try { await sb.auth.signOut(); } catch (e) { /* user already gone */ }
   clearSessionState();
-  closeModal();
-  showLoginStep('email');
-  showView('landing');
+  closeModalInternal();
+  showLoginStep('email', { noPush: true });
+  showAuth('login', { noPush: true });
+  showView('landing', { root: true });
   toast('Your account has been deleted. Take care!');
   } catch (e) {
   const msg = String((e && e.message) || '');
@@ -1479,7 +1584,16 @@ function renderDashboard() {
   btn.addEventListener('click', () => removeRow('barbers', btn.dataset.removeBarber, btn, 'Barber removed')));
   body.querySelectorAll('[data-day-filter]').forEach(btn =>
   btn.addEventListener('click', () => {
-  partnerDayFilter[btn.dataset.studio] = btn.dataset.dayFilter;
+  const studioId = btn.dataset.studio;
+  const prev = partnerDayFilter[studioId] || 'today';
+  const next = btn.dataset.dayFilter;
+  if (next !== prev && !navRestoring) {
+    navPush('day-tab', () => {
+      partnerDayFilter[studioId] = prev;
+      renderDashboard();
+    });
+  }
+  partnerDayFilter[studioId] = next;
   renderDashboard();
   }));
   bindFeaturePanels(body);
@@ -1657,8 +1771,13 @@ function bindAdminButtons(root) {
   btn.addEventListener('click', () => openAdminEdit(btn.dataset.adminEditBtn)));
 }
 /* ----- Tabs ----- */
-function setAdminTab(tab) {
-  adminTab = ['shops', 'bookings', 'feedback', 'report', 'blocked'].includes(tab)? tab : 'shops';
+function setAdminTab(tab, opts = {}) {
+  const next = ['shops', 'bookings', 'feedback', 'report', 'blocked'].includes(tab)? tab : 'shops';
+  if (!navRestoring && opts.push && next !== adminTab) {
+    const prev = adminTab;
+    navPush('admin-tab', () => setAdminTab(prev));
+  }
+  adminTab = next;
   document.querySelectorAll('[data-admin-tab]').forEach(btn => {
   const active = btn.dataset.adminTab === adminTab;
   btn.classList.toggle('is-active', active);
@@ -1673,7 +1792,7 @@ function setAdminTab(tab) {
 function adminGo(tab, opts = {}) {
   if (opts.shopFilter) adminFilter = opts.shopFilter;
   if (opts.bookingFilter) adminBookingFilter = opts.bookingFilter;
-  setAdminTab(tab);
+  setAdminTab(tab, { push: true });
   if (adminData) { renderAdminStats(); renderAdminShopsTab(); renderAdminBookingsTab(); renderAdminFeedbackTab(); renderAdminReportTab(); }
   const tabs = document.querySelector('.admin-tabs');
   if (tabs) tabs.scrollIntoView({ behavior: reducedMotion()? 'auto' : 'smooth', block: 'start' });
@@ -2585,6 +2704,7 @@ function openPoster(studioId) {
   qrHtml = '<p>QR could not be generated — share the link below.</p>';
   }
   const root = $('modalRoot');
+  const posterWasOpen = modalIsOpen();
   root.innerHTML = `<div class="modal-backdrop" data-close-modal>
   <div class="modal poster-modal" role="dialog" aria-modal="true" aria-label="Shop poster">
   <button class="modal-close" data-close-modal aria-label="Close">✕</button>
@@ -2605,6 +2725,9 @@ function openPoster(studioId) {
   </div>
   </div>`;
   document.body.classList.add('modal-open');
+  if (!posterWasOpen && !navRestoring && !navHas('modal')) {
+    navPush('modal', () => closeModalInternal());
+  }
   root.querySelectorAll('[data-close-modal]').forEach(el =>
   el.addEventListener('click', (ev) => {
   if (ev.target === el || el.classList.contains('modal-close')) closeModal();
@@ -5245,6 +5368,7 @@ let inited = false;
 async function init() {
   if (inited) return;
   inited = true;
+  navInit();
   $('year').textContent = new Date().getFullYear();
   bindNav();
   bindRegistration();
@@ -5254,8 +5378,13 @@ async function init() {
 
   $('hamburger').addEventListener('click', () => {
   const nav = $('mobileNav');
-  nav.hidden =!nav.hidden;
-  $('hamburger').setAttribute('aria-expanded', String(!nav.hidden));
+  if (!nav.hidden) {
+    if (navHas('menu')) navCloseType('menu'); else closeMenuInternal();
+    return;
+  }
+  nav.hidden = false;
+  $('hamburger').setAttribute('aria-expanded', 'true');
+  if (!navRestoring && !navHas('menu')) navPush('menu', closeMenuInternal);
   });
   $('tabLogin').addEventListener('click', () => showAuth('login'));
   $('tabRegister').addEventListener('click', () => showAuth('register'));
@@ -5275,7 +5404,7 @@ async function init() {
   if (adminData) renderAdminBookingsTab();
   });
   document.querySelectorAll('[data-admin-tab]').forEach(btn =>
-  btn.addEventListener('click', () => setAdminTab(btn.dataset.adminTab)));
+  btn.addEventListener('click', () => setAdminTab(btn.dataset.adminTab, { push: true })));
   $('adminRefreshBtn').addEventListener('click', async (ev) => {
   if (!isAdmin() || adminRefreshing) return;
   adminRefreshing = true;
@@ -5318,7 +5447,7 @@ async function init() {
   ['code', 'state', 'error', 'error_code', 'error_description']
  .forEach(k => url.searchParams.delete(k));
   url.hash = '';
-  history.replaceState(null, '', url.pathname + url.search);
+  history.replaceState({ mudizoDepth: navStack.length }, '', url.pathname + url.search);
   };
   if (hashParams.has('error') || queryParams.has('error')) {
   $('loginErr').textContent =
@@ -5336,7 +5465,7 @@ async function init() {
   cleanAuthUrl();
   toast('Welcome! You are logged in.');
   }
-  showView(isAdmin()? 'admin' : 'dashboard');
+  showView(isAdmin()? 'admin' : 'dashboard', { root: true });
   }
   sb.auth.onAuthStateChange(async (event, session) => {
   if (event === 'SIGNED_OUT') {
@@ -5347,7 +5476,7 @@ async function init() {
   await afterLogin();
   if (event === 'SIGNED_IN') {
   cleanAuthUrl();
-  showView(isAdmin()? 'admin' : 'dashboard');
+  showView(isAdmin()? 'admin' : 'dashboard', { root: true });
   }
   }
   });
