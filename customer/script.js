@@ -4881,8 +4881,10 @@ window.addEventListener('error', () => {
    Embedded verified dataset (kural-data.js, lazy-loaded) so the
    daily kural never depends on a third-party API. Rotation is
    deterministic by IST date: same kural all day for everyone,
-   next kural at IST midnight, cycling all 1330. Offset chosen so
-   2027-01-01 shows Kural 1. */
+   next kural at IST midnight. Mostly curated chapters Hari chose
+   — education, friendship, motivation and quality of service
+   (4 of every 5 days, categories rotating equally) — with every
+   5th day mixed from all 1330. Trusted embedded sources only. */
 (function dailyKural() {
   const box = document.getElementById('headerKural');
   if (!box) return;
@@ -4892,7 +4894,36 @@ window.addEventListener('error', () => {
     const get = (type) => Number(parts.find((x) => x.type === type).value);
     return Math.floor(Date.UTC(get('year'), get('month') - 1, get('day')) / 86400000);
   }
-  function kuralIndexForDay(day) { return ((day + 461) % 1330 + 1330) % 1330; }
+  /* Curated chapters (1-based): education Kalvi/Kelvi/Arivudaimai,
+     friendship Natpu/Natparaydal/Pazhamai, motivation Ookkam/
+     Madiyinmai/Aalvinai/Idumban Azhiyamai/Vinai Thooimai/
+     Vinai Thitpam/Vinai Seyal Vagai, quality of service
+     Anbudaimai/Virundhombal/Iniyavai Kooral/Sei Nandri/
+     Oppuravarithal/Aruludaimai. Strides are coprime to each pool
+     size, so kurals do not repeat on nearby days. */
+  const KURAL_POOLS = [
+    { chapters: [40, 42, 43], stride: 7 },
+    { chapters: [79, 80, 81], stride: 11 },
+    { chapters: [60, 61, 62, 63, 66, 67, 68], stride: 17 },
+    { chapters: [8, 9, 10, 11, 22, 25], stride: 13 }
+  ].map((pool) => {
+    const idxs = [];
+    pool.chapters.forEach((ch) => { for (let i = 0; i < 10; i++) idxs.push((ch - 1) * 10 + i); });
+    return { idxs, stride: pool.stride };
+  });
+  function kuralIndexForDay(day) {
+    const rem = ((day % 5) + 5) % 5;
+    const cycle = (day - rem) / 5;
+    if (rem === 0) { /* mixed day: any other kural, never a curated repeat */
+      let idx = ((cycle * 271 + 461) % 1330 + 1330) % 1330;
+      while (KURAL_POOLS.some((pool) => pool.idxs.includes(idx))) idx = (idx + 1) % 1330;
+      return idx;
+    }
+    const ordinal = cycle * 4 + (rem - 1);
+    const pool = KURAL_POOLS[((ordinal % 4) + 4) % 4];
+    const n = Math.floor(ordinal / 4);
+    return pool.idxs[((n * pool.stride + 3) % pool.idxs.length + pool.idxs.length) % pool.idxs.length];
+  }
   window.__mudizoKuralIndexForDay = kuralIndexForDay;
   window.__mudizoIstDayNumber = istDayNumber;
   /* Fit scaling: shrink font until both lines fit (ellipsis-safe). */
@@ -5082,6 +5113,7 @@ window.addEventListener('error', () => {
   const BANNERS = [
     { kicker: 'MUDIZO', title: 'Your style, your way', sub: 'Book your chair in seconds. Pay at the shop.', cls: 'is-gold' },
     { kicker: 'NO WAITING', title: 'Book your chair, no waiting', sub: 'Live slots — SOLD means all barbers are busy.', cls: 'is-teal' },
+    { kicker: 'QUALITY FIRST', title: 'Quality of service, always', sub: 'Verified studios, honest live slots, pay at the shop.', cls: 'is-dark' },
     { kicker: 'COMING SOON', title: 'Unisex grooming', sub: 'Opens when real unisex partners join.', cls: 'is-dark' }
   ];
   function renderBanners() {
