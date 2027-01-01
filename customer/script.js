@@ -4803,7 +4803,7 @@ window.addEventListener('error', () => {
     const dark = prefs.theme === 'dark' || (prefs.theme === 'system' && mq && mq.matches);
     document.documentElement.setAttribute('data-theme', dark ? 'dark' : 'light');
     document.documentElement.setAttribute('data-text-size', prefs.textSize === 'large' ? 'large' : 'normal');
-    document.documentElement.setAttribute('data-reduce-motion', prefs.reduceMotion ? '1' : '0');
+    document.documentElement.setAttribute('data-reduce-motion', '0');
   }
   apply();
   if (mq && mq.addEventListener) mq.addEventListener('change', apply);
@@ -4835,7 +4835,6 @@ window.addEventListener('error', () => {
     $id('setTheme').value = prefs.theme;
     $id('setTextSize').value = prefs.textSize;
     $id('setSound').checked = !!prefs.sound;
-    $id('setReduceMotion').checked = !!prefs.reduceMotion;
     try { $id('setReminders').checked = remindersEnabled(); } catch (e) { $id('setReminders').checked = false; }
   }
   function open() { syncForm(); modal.hidden = false; }
@@ -4848,7 +4847,6 @@ window.addEventListener('error', () => {
   $id('setTheme').addEventListener('change', (e) => { prefs.theme = e.target.value; save(); apply(); });
   $id('setTextSize').addEventListener('change', (e) => { prefs.textSize = e.target.value; save(); apply(); });
   $id('setSound').addEventListener('change', (e) => { prefs.sound = e.target.checked; save(); if (prefs.sound) window.__mudizoPlaySound(); });
-  $id('setReduceMotion').addEventListener('change', (e) => { prefs.reduceMotion = e.target.checked; save(); apply(); });
   $id('setReminders').addEventListener('change', async (e) => {
     try {
       if (e.target.checked !== remindersEnabled()) await toggleReminders();
