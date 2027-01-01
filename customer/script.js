@@ -38,7 +38,7 @@
   <circle class="snip-pivot" cx="50" cy="55" r="4"/>
   </svg>
   </div>
-  <img class="splash-logo" src="logo.svg" alt="" width="88" height="88">
+  <img class="splash-logo" src="icons/icon-512.png" alt="" width="88" height="88">
   <p class="splash-name">MUDI<span>ZO</span></p>
   <div class="splash-rule"></div>
   <p class="splash-tag">Book your chair, no waiting.</p>
@@ -83,7 +83,11 @@
 })();
 
 /* ---------- Demo data ---------- */
-const IMG = (id, w = 900) => `https://images.unsplash.com/photo-${id}?q=80&w=${w}&auto=format&fit=crop`;
+const IMG = (id, w = 1200) => `https://images.unsplash.com/photo-${id}?q=85&w=${w}&auto=format&fit=crop`;
+/* Request the right resolution per display size (Unsplash CDN only;
+   partner-uploaded Supabase photos pass through untouched). */
+const imgAt = (url, w) => { try { const u = new URL(url); if (u.hostname !== 'images.unsplash.com') return url; u.searchParams.set('w', w); u.searchParams.set('q', '85'); u.searchParams.set('auto', 'format'); u.searchParams.set('fit', 'crop'); return u.href; } catch (e) { return url; } };
+const imgSrcset = (url, widths) => widths.map(w => `${imgAt(url, w)} ${w}w`).join(', ');
 const FACE = (n) => `https://randomuser.me/api/portraits/men/${n}.jpg`;
 
 const SERVICE_CATALOG = {
@@ -108,7 +112,7 @@ const DEMO_STUDIOS = [
   offer: '20% OFF first booking', openHour: 10, closeHour: 21, hoursLabel: '10 AM – 9 PM · All days',
   tags: ['Premium', 'Skin fade', 'Hot towel shave'],
   photo: IMG('1622286342621-4bd786c2447c'),
-  gallery: [IMG('1503951914875-452162b0f3f1', 700), IMG('1599351431202-1e0f0137899a', 700), IMG('1605497788044-5a32c7078486', 700)],
+  gallery: [IMG('1503951914875-452162b0f3f1', 1000), IMG('1599351431202-1e0f0137899a', 1000), IMG('1605497788044-5a32c7078486', 1000)],
   about: 'Our flagship premium grooming lounge — precision cuts, classic hot-towel shaves and modern styling with old-school craftsmanship.',
   services: [svc('classic', 250), svc('premium', 450), svc('beard', 150), svc('combo', 350), svc('styling', 200), svc('massage', 300), svc('royal', 799)],
   barbers: [
@@ -128,7 +132,7 @@ const DEMO_STUDIOS = [
   offer: 'Flat ₹100 OFF above ₹499', openHour: 9, closeHour: 21, hoursLabel: '9 AM – 9 PM · All days',
   tags: ['Hair colour', 'Beard design', 'Family friendly'],
   photo: IMG('1585747860715-2ba37e788b70'),
-  gallery: [IMG('1605497788044-5a32c7078486', 700), IMG('1596728325488-58c87691e9af', 700), IMG('1503951914875-452162b0f3f1', 700)],
+  gallery: [IMG('1605497788044-5a32c7078486', 1000), IMG('1596728325488-58c87691e9af', 1000), IMG('1503951914875-452162b0f3f1', 1000)],
   about: 'A neighbourhood favourite in RS Puram for sharp cuts, beard design and hair colour, with a relaxed premium vibe.',
   services: [svc('classic', 220), svc('premium', 399), svc('beard', 130), svc('combo', 320), svc('colour', 699), svc('kids', 180)],
   barbers: [
@@ -147,7 +151,7 @@ const DEMO_STUDIOS = [
   offer: 'Student offer 15% OFF', openHour: 10, closeHour: 22, hoursLabel: '10 AM – 10 PM · All days',
   tags: ['Skin fade', 'Trending styles', 'Student friendly'],
   photo: IMG('1503951914875-452162b0f3f1'),
-  gallery: [IMG('1622286342621-4bd786c2447c', 700), IMG('1599351431202-1e0f0137899a', 700), IMG('1605497788044-5a32c7078486', 700)],
+  gallery: [IMG('1622286342621-4bd786c2447c', 1000), IMG('1599351431202-1e0f0137899a', 1000), IMG('1605497788044-5a32c7078486', 1000)],
   about: 'Fade specialists loved by students and young professionals. Trendy cuts, quick service, honest prices.',
   services: [svc('classic', 180), svc('premium', 320), svc('beard', 120), svc('combo', 280), svc('styling', 180)],
   barbers: [
@@ -166,7 +170,7 @@ const DEMO_STUDIOS = [
   offer: 'Free head massage on Royal', openHour: 10, closeHour: 20, hoursLabel: '10 AM – 8 PM · Tue closed', weeklyOff: 'tuesday',
   tags: ['Premium', 'Hot towel shave', 'Quiet & calm'],
   photo: IMG('1605497788044-5a32c7078486'),
-  gallery: [IMG('1585747860715-2ba37e788b70', 700), IMG('1622286342621-4bd786c2447c', 700), IMG('1596728325488-58c87691e9af', 700)],
+  gallery: [IMG('1585747860715-2ba37e788b70', 1000), IMG('1622286342621-4bd786c2447c', 1000), IMG('1596728325488-58c87691e9af', 1000)],
   about: 'A calm, classic barbershop experience — hot towel rituals, straight-razor shaves and unhurried craftsmanship.',
   services: [svc('classic', 300), svc('premium', 500), svc('beard', 200), svc('facial', 550), svc('royal', 899)],
   barbers: [
@@ -185,7 +189,7 @@ const DEMO_STUDIOS = [
   offer: 'Combo from ₹299', openHour: 9, closeHour: 22, hoursLabel: '9 AM – 10 PM · All days',
   tags: ['Budget friendly', 'Quick service', 'Walk-ins'],
   photo: IMG('1599351431202-1e0f0137899a'),
-  gallery: [IMG('1503951914875-452162b0f3f1', 700), IMG('1605497788044-5a32c7078486', 700), IMG('1585747860715-2ba37e788b70', 700)],
+  gallery: [IMG('1503951914875-452162b0f3f1', 1000), IMG('1605497788044-5a32c7078486', 1000), IMG('1585747860715-2ba37e788b70', 1000)],
   about: 'Fast, affordable, reliable grooming in the heart of Gandhipuram. In and out in 30 minutes, looking sharp.',
   services: [svc('classic', 150), svc('premium', 280), svc('beard', 100), svc('combo', 230), svc('kids', 150), svc('massage', 250)],
   barbers: [
@@ -205,7 +209,7 @@ const DEMO_STUDIOS = [
   offer: '20% OFF facial', openHour: 10, closeHour: 21, hoursLabel: '10 AM – 9 PM · All days',
   tags: ['Facial', 'Hair spa', 'IT corridor'],
   photo: IMG('1605497788044-5a32c7078486'),
-  gallery: [IMG('1622286342621-4bd786c2447c', 700), IMG('1599351431202-1e0f0137899a', 700), IMG('1521490878406-4d6cb6e4ec13', 700)],
+  gallery: [IMG('1622286342621-4bd786c2447c', 1000), IMG('1599351431202-1e0f0137899a', 1000), IMG('1521490878406-4d6cb6e4ec13', 1000)],
   about: 'Modern unisex-style grooming near the IT corridor — hair spa, facials and styling for busy professionals.',
   services: [svc('classic', 230), svc('premium', 420), svc('beard', 140), svc('facial', 499), svc('colour', 799), svc('massage', 350)],
   barbers: [
@@ -224,7 +228,7 @@ const DEMO_STUDIOS = [
   offer: 'Kids cut ₹149', openHour: 9, closeHour: 20, hoursLabel: '9 AM – 8 PM · All days',
   tags: ['Family friendly', 'Kids haircut', 'Classic cuts'],
   photo: IMG('1596728325488-58c87691e9af'),
-  gallery: [IMG('1585747860715-2ba37e788b70', 700), IMG('1503951914875-452162b0f3f1', 700), IMG('1605497788044-5a32c7078486', 700)],
+  gallery: [IMG('1585747860715-2ba37e788b70', 1000), IMG('1503951914875-452162b0f3f1', 1000), IMG('1605497788044-5a32c7078486', 1000)],
   about: 'A trusted family barbershop in Vadavalli — patient with kids, precise with classic cuts, fair prices always.',
   services: [svc('classic', 170), svc('premium', 300), svc('beard', 110), svc('combo', 260), svc('kids', 149)],
   barbers: [
@@ -243,7 +247,7 @@ const DEMO_STUDIOS = [
   offer: 'Hair + Beard ₹299', openHour: 10, closeHour: 21, hoursLabel: '10 AM – 9 PM · All days',
   tags: ['Beard design', 'Combo offers', 'Quick service'],
   photo: IMG('1621605815971-fbc98d665033'),
-  gallery: [IMG('1599351431202-1e0f0137899a', 700), IMG('1605497788044-5a32c7078486', 700), IMG('1503951914875-452162b0f3f1', 700)],
+  gallery: [IMG('1599351431202-1e0f0137899a', 1000), IMG('1605497788044-5a32c7078486', 1000), IMG('1503951914875-452162b0f3f1', 1000)],
   about: 'Beard design and combo specialists on Trichy Road — sharp lines, sharp prices, sharp looks.',
   services: [svc('classic', 190), svc('premium', 350), svc('beard', 120), svc('combo', 299), svc('styling', 170), svc('facial', 450)],
   barbers: [
@@ -720,14 +724,14 @@ function studioPhotoHtml(s) {
   const offer = s.offer ? `<span class="offer-badge">${esc(s.offer)}</span>` : '';
   if (photos.length < 2) {
     return `<button class="studio-photo" data-open="${esc(s.id)}" aria-label="Open ${esc(s.name)}">
-  <img src="${esc(photos[0] || s.photo)}" alt="${esc(s.name)} interior" loading="lazy" decoding="async">
+  <img src="${esc(imgAt(photos[0] || s.photo, 900))}" srcset="${esc(imgSrcset(photos[0] || s.photo, [600, 900, 1200]))}" sizes="(max-width: 640px) 100vw, 400px" alt="${esc(s.name)} interior" loading="lazy" decoding="async">
   ${offer}
   </button>`;
   }
   return `<div class="studio-photo studio-slider" data-open="${esc(s.id)}" data-slider
   role="button" tabindex="0" aria-label="Open ${esc(s.name)}">
   <div class="studio-slider-track">${photos.map((src, i) =>
-    `<span class="studio-slide"><img src="${esc(src)}" alt="${i === 0 ? esc(s.name) + ' interior' : ''}" loading="lazy" decoding="async" draggable="false"></span>`).join('')}</div>
+    `<span class="studio-slide"><img src="${esc(imgAt(src, 900))}" srcset="${esc(imgSrcset(src, [600, 900, 1200]))}" sizes="(max-width: 640px) 100vw, 400px" alt="${i === 0 ? esc(s.name) + ' interior' : ''}" loading="lazy" decoding="async" draggable="false"></span>`).join('')}</div>
   ${offer}
   <span class="studio-slider-dots" aria-hidden="true">${photos.map((_, i) =>
     `<span class="studio-slider-dot${i === 0 ? ' is-active' : ''}"></span>`).join('')}</span>
@@ -1165,7 +1169,7 @@ function openStudio(id) {
   const gallery = galleryOf(s);
   $('studioDetail').innerHTML = `
   <div class="detail-hero">
-  <img src="${esc(s.photo)}" alt="${esc(s.name)}" decoding="async">
+  <img src="${esc(imgAt(s.photo, 1400))}" srcset="${esc(imgSrcset(s.photo, [900, 1400, 1800]))}" sizes="(max-width: 1100px) 100vw, 1100px" alt="${esc(s.name)}" decoding="async" fetchpriority="high">
   <div class="shade"></div>
   <div class="detail-hero-text">
   <h2>${esc(s.name)} <span class="verified-badge">✓ Verified</span></h2>
@@ -1190,7 +1194,7 @@ function openStudio(id) {
   ${gallery.length? `<div class="panel">
   <h3>Gallery</h3>
   <div class="gallery-strip">${gallery.map((u, i) =>
-  `<img src="${esc(u)}" alt="${esc(s.name)} photo ${i + 1}" loading="lazy">`).join('')}</div>
+  `<img src="${esc(imgAt(u, 1000))}" srcset="${esc(imgSrcset(u, [460, 700, 1000]))}" sizes="230px" alt="${esc(s.name)} photo ${i + 1}" loading="lazy" decoding="async">`).join('')}</div>
   </div>` : ''}
   <div class="panel">
   <h3>Barbers</h3>
@@ -3600,7 +3604,7 @@ function rememberRecentStudio(id) {
 }
 function miniStudioCard(s) {
   return `<button class="mini-card" data-mini-open="${esc(s.id)}" type="button">
-  <img src="${esc(s.photo)}" alt="" loading="lazy" decoding="async">
+  <img src="${esc(imgAt(s.photo, 600))}" srcset="${esc(imgSrcset(s.photo, [400, 600]))}" sizes="200px" alt="" loading="lazy" decoding="async">
   <span class="mini-card-body"><strong>${esc(s.name)}</strong>
   <small>${esc(s.area)} · ${s.rating.toFixed(1)} ★ · From ${esc(priceLabel(s))}</small></span>
   </button>`;

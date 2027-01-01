@@ -18,7 +18,7 @@
   dashboard save retry without the new columns so nothing breaks.
 ========================================================= */
 
-const IMG = (id, w = 900) => `https://images.unsplash.com/photo-${id}?q=80&w=${w}&auto=format&fit=crop`;
+const IMG = (id, w = 1200) => `https://images.unsplash.com/photo-${id}?q=85&w=${w}&auto=format&fit=crop`;
 const DEFAULT_PHOTO = IMG('1585747860715-2ba37e788b70');
 const MIGRATION_MSG = 'This feature needs the latest update — please ask the Mudizo team to run the upgrade, then try again.';
 const NEW_STUDIO_COLS = ['pincode', 'maps_url', 'latitude', 'longitude', 'weekly_off'];
@@ -338,13 +338,13 @@ async function compressImage(file) {
   img.src = url;
   });
   }
-  const scale = Math.min(1, 1280 / Math.max(bitmap.width, bitmap.height));
+  const scale = Math.min(1, 1600 / Math.max(bitmap.width, bitmap.height));
   const canvas = document.createElement('canvas');
   canvas.width = Math.max(1, Math.round(bitmap.width * scale));
   canvas.height = Math.max(1, Math.round(bitmap.height * scale));
-  canvas.getContext('2d').drawImage(bitmap, 0, 0, canvas.width, canvas.height);
+  const ctx = canvas.getContext('2d'); ctx.imageSmoothingEnabled = true; ctx.imageSmoothingQuality = 'high'; ctx.drawImage(bitmap, 0, 0, canvas.width, canvas.height);
   if (bitmap.close) bitmap.close();
-  const blob = await new Promise(res => canvas.toBlob(res, 'image/jpeg', 0.82));
+  const blob = await new Promise(res => canvas.toBlob(res, 'image/jpeg', 0.85));
   return blob; /* null = reject; never upload an unvalidated original */
   } catch (e) {
   return null;
@@ -2962,7 +2962,7 @@ function openPoster(studioId) {
   <div class="modal poster-modal" role="dialog" aria-modal="true" aria-label="Shop poster">
   <button class="modal-close" data-close-modal aria-label="Close">✕</button>
   <div class="poster" id="posterSheet">
-  <img class="poster-logo" src="logo.svg" alt="Mudizo">
+  <img class="poster-logo" src="logo.png" alt="Mudizo">
   <h2>${esc(studio.name)}</h2>
   <p class="poster-area">${esc(studio.area)}${studio.city? ', ' + esc(studio.city) : ''}</p>
   ${studio.offer_text? `<p class="poster-offer">${esc(studio.offer_text)}</p>` : ''}
@@ -2994,9 +2994,9 @@ function openPoster(studioId) {
   '.poster{background:#000;color:#fff;text-align:center;padding:32px;border:3px solid #d9a441;border-radius:24px;max-width:420px}' +
   '.poster img{width:120px}.poster-qr svg{width:260px;height:260px;background:#fff;border-radius:12px}' +
   '.poster-url{word-break:break-all;color:#d9a441}</style></head><body>' +
-  sheet.outerHTML.replace('src="logo.svg"',
+  sheet.outerHTML.replace('src="logo.png"',
   'src="' + window.location.origin +
-  window.location.pathname.replace(/partner\/?$/, 'partner/') + 'logo.svg"') +
+  window.location.pathname.replace(/partner\/?$/, 'partner/') + 'logo.png"') +
   '</body></html>';
   const a = document.createElement('a');
   a.href = URL.createObjectURL(new Blob([html], { type: 'text/html' }));
