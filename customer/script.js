@@ -4884,25 +4884,53 @@ window.addEventListener('error', () => {
   });
 })();
 
-/* ---- Header scroll: whole bar expands, account slides/scales,
-   kural grows. Reverse at the top. ---- */
+/* ---- Header scroll (Hari, exact): at the top logo left, kural
+   centre, account right. Scroll down: account completely hides
+   and the kural moves to the account's place (right side), centre
+   left as a gap. Back to top: account relaunches with animation
+   and the kural returns to centre. Transform-only (measured shift)
+   so layout never jumps; same duration/easing both directions. ---- */
 (function headerScroll() {
   const header = document.querySelector('.header');
   if (!header) return;
+  const headerIn = header.querySelector('.header-in');
+  const kural = document.getElementById('headerKural');
   let scrolled = false;
   let ticking = false;
+  let shift = 0;
+  function measureShift() {
+    if (!headerIn || !kural || kural.hidden) return;
+    const lines = kural.querySelectorAll('.header-kural-line');
+    let textRight = 0;
+    lines.forEach((line) => {
+      if (!line.textContent) return;
+      const range = document.createRange();
+      range.selectNodeContents(line);
+      const rect = range.getBoundingClientRect();
+      if (rect.width) textRight = Math.max(textRight, rect.right);
+    });
+    if (!textRight) return;
+    const inRect = headerIn.getBoundingClientRect();
+    const padRight = parseFloat(getComputedStyle(headerIn).paddingRight) || 0;
+    /* rects include the current transform; un-shift to get the
+       top-state position, then aim the text's right edge at the
+       header's right inner edge (where the account sits). */
+    const unshiftedRight = textRight - (scrolled ? shift : 0);
+    shift = Math.max(0, Math.round(inRect.right - padRight - unshiftedRight));
+    header.style.setProperty('--kural-shift', shift + 'px');
+  }
+  window.__mudizoMeasureKuralShift = measureShift;
   function apply() {
     const y = window.scrollY || document.documentElement.scrollTop || 0;
-    let changed = false;
-    if (!scrolled && y > 48) { scrolled = true; changed = true; header.classList.add('is-scrolled'); }
-    else if (scrolled && y < 12) { scrolled = false; changed = true; header.classList.remove('is-scrolled'); }
-    if (changed && window.__mudizoFitKural) setTimeout(() => window.__mudizoFitKural(), 470);
+    if (!scrolled && y > 48) { measureShift(); scrolled = true; header.classList.add('is-scrolled'); }
+    else if (scrolled && y < 12) { scrolled = false; header.classList.remove('is-scrolled'); }
   }
   window.addEventListener('scroll', () => {
     if (ticking) return;
     ticking = true;
     requestAnimationFrame(() => { ticking = false; apply(); });
   }, { passive: true });
+  window.addEventListener('resize', () => { if (scrolled) measureShift(); });
   apply();
 })();
 
@@ -4982,6 +5010,7 @@ window.addEventListener('error', () => {
     document.getElementById('headerKuralLine2').textContent = k[1];
     box.hidden = false;
     fit();
+    if (window.__mudizoMeasureKuralShift) window.__mudizoMeasureKuralShift();
   }
   function load() {
     if (window.MUDIZO_KURAL) { render(); return; }

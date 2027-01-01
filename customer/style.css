@@ -2023,3 +2023,29 @@ header.site-header,.site-header{box-shadow:0 1px 0 rgba(212,175,55,.18),0 10px 3
 .location-search{width:100%;min-height:48px;border:1.5px solid var(--line);border-radius:12px;padding:10px 14px;margin-bottom:8px;background:var(--surface);color:var(--ink);font-size:1rem}
 .location-search:focus{outline:3px solid var(--gold);outline-offset:1px}
 .location-empty{color:var(--muted);padding:12px 10px;font-size:.9rem}
+
+/* --- Header scroll exact (Hari): top = logo | kural centre | account.
+   Scroll down = account completely hides, kural moves right into the
+   account's place, centre gap. Back to top = account relaunches,
+   kural returns centre. Transform-only, symmetric .5s both ways,
+   bar height stable (previous expand cancelled on phone/tablet). --- */
+@media(max-width:1023px){
+  .header{overflow:hidden}
+  .header .auth-area{transition:opacity .5s ease,transform .5s cubic-bezier(.34,1.25,.64,1),visibility 0s linear 0s;will-change:transform,opacity}
+  .header .header-kural{transition:transform .5s cubic-bezier(.22,1,.36,1),opacity .35s ease;will-change:transform}
+  .header.is-scrolled .header-in{padding-top:11px;padding-bottom:11px}
+  .header.is-scrolled .brand{gap:11px}
+  .header.is-scrolled .brand-logo,.header.is-scrolled .brand-stack{transform:none}
+  .header.is-scrolled .brand-slogan{letter-spacing:.14em}
+  .header.is-scrolled .auth-area{opacity:0;visibility:hidden;pointer-events:none;
+    transform:translateX(18px) scale(.65);
+    transition:opacity .5s ease,transform .5s cubic-bezier(.34,1.25,.64,1),visibility 0s linear .5s}
+  .header.is-scrolled .header-kural{transform:translateX(var(--kural-shift,0px))}
+}
+@media(max-width:560px){
+  .header.is-scrolled .brand{gap:8px}
+  .header.is-scrolled .brand-slogan{letter-spacing:.05em}
+}
+@media(prefers-reduced-motion:reduce){
+  .header .auth-area,.header .header-kural{transition:none !important}
+}
