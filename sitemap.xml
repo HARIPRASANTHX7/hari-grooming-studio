@@ -1,6 +1,6 @@
 <?xml version="1.0" encoding="UTF-8"?>
 <urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">
-  <url><loc>https://mudizo.vercel.app/customer/</loc><changefreq>daily</changefreq><priority>1.0</priority></url>
-  <url><loc>https://mudizo.vercel.app/privacy.html</loc><changefreq>monthly</changefreq><priority>0.3</priority></url>
-  <url><loc>https://mudizo.vercel.app/terms.html</loc><changefreq>monthly</changefreq><priority>0.3</priority></url>
+  <url><loc>https://mudizo.vercel.app/customer/</loc><lastmod>2027-01-01</lastmod><changefreq>daily</changefreq><priority>1.0</priority></url>
+  <url><loc>https://mudizo.vercel.app/privacy.html</loc><lastmod>2027-01-01</lastmod><changefreq>monthly</changefreq><priority>0.3</priority></url>
+  <url><loc>https://mudizo.vercel.app/terms.html</loc><lastmod>2027-01-01</lastmod><changefreq>monthly</changefreq><priority>0.3</priority></url>
 </urlset>

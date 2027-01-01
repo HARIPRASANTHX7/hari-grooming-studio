@@ -1,0 +1,11 @@
+# Not part of the website: keep database scripts, Android sources and
+# design masters out of the public deployment.
+supabase/
+android/
+README.md
+logo-master-1024.png
+logo-full.png
+logo-name-only.png
+logo-name-only-gold.png
+logo-with-name-icon.png
+icon-round-preview.png

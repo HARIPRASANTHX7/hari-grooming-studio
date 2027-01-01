@@ -3,6 +3,24 @@
   "cleanUrls": false,
   "headers": [
     {
+      "source": "/(customer|partner)/kural-(.*).js",
+      "headers": [
+        {
+          "key": "Cache-Control",
+          "value": "public, max-age=86400, stale-while-revalidate=604800"
+        }
+      ]
+    },
+    {
+      "source": "/(customer|partner)/icons/(.*)",
+      "headers": [
+        {
+          "key": "Cache-Control",
+          "value": "public, max-age=86400, stale-while-revalidate=604800"
+        }
+      ]
+    },
+    {
       "headers": [
         {
           "key": "Cache-Control",
@@ -67,6 +85,10 @@
         {
           "key": "Content-Security-Policy",
           "value": "frame-ancestors 'none'"
+        },
+        {
+          "key": "X-Permitted-Cross-Domain-Policies",
+          "value": "none"
         }
       ]
     }
@@ -76,6 +98,11 @@
     {
       "source": "/",
       "destination": "/customer/",
+      "permanent": false
+    },
+    {
+      "source": "/favicon.ico",
+      "destination": "/customer/icons/icon-192.png",
       "permanent": false
     }
   ]

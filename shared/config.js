@@ -1,4 +1,4 @@
-/* Hari Grooming Studio — shared Supabase config.
+/* Mudizo — shared Supabase config.
    The publishable key is public by design: Row Level Security in
    supabase/schema.sql is what protects the data. Never put any
    secret key or database password in website code. */

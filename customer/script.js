@@ -95,7 +95,7 @@ const DEMO_STUDIOS = [
   offer: '20% OFF first booking', openHour: 10, closeHour: 21, hoursLabel: '10 AM – 9 PM · All days',
   tags: ['Premium', 'Skin fade', 'Hot towel shave'],
   photo: IMG('1622286342621-4bd786c2447c'),
-  gallery: [IMG('1503951914875-452162b0f3f1', 1000), IMG('1599351431202-1e0f0137899a', 1000), IMG('1605497788044-5a32c7078486', 1000)],
+  gallery: [IMG('1503951914875-452162b0f3f1', 1000), IMG('1585747860715-2ba37e788b70', 1000), IMG('1605497788044-5a32c7078486', 1000)],
   about: 'Our flagship premium grooming lounge — precision cuts, classic hot-towel shaves and modern styling with old-school craftsmanship.',
   services: [svc('classic', 250), svc('premium', 450), svc('beard', 150), svc('combo', 350), svc('styling', 200), svc('massage', 300), svc('royal', 799)],
   barbers: [
@@ -134,7 +134,7 @@ const DEMO_STUDIOS = [
   offer: 'Student offer 15% OFF', openHour: 10, closeHour: 22, hoursLabel: '10 AM – 10 PM · All days',
   tags: ['Skin fade', 'Trending styles', 'Student friendly'],
   photo: IMG('1503951914875-452162b0f3f1'),
-  gallery: [IMG('1622286342621-4bd786c2447c', 1000), IMG('1599351431202-1e0f0137899a', 1000), IMG('1605497788044-5a32c7078486', 1000)],
+  gallery: [IMG('1622286342621-4bd786c2447c', 1000), IMG('1585747860715-2ba37e788b70', 1000), IMG('1605497788044-5a32c7078486', 1000)],
   about: 'Fade specialists loved by students and young professionals. Trendy cuts, quick service, honest prices.',
   services: [svc('classic', 180), svc('premium', 320), svc('beard', 120), svc('combo', 280), svc('styling', 180)],
   barbers: [
@@ -171,7 +171,7 @@ const DEMO_STUDIOS = [
   rating: 4.6, reviews: 918, distanceKm: 2.9, latitude: 11.017, longitude: 76.967,
   offer: 'Combo from ₹299', openHour: 9, closeHour: 22, hoursLabel: '9 AM – 10 PM · All days',
   tags: ['Budget friendly', 'Quick service', 'Walk-ins'],
-  photo: IMG('1599351431202-1e0f0137899a'),
+  photo: IMG('1585747860715-2ba37e788b70'),
   gallery: [IMG('1503951914875-452162b0f3f1', 1000), IMG('1605497788044-5a32c7078486', 1000), IMG('1585747860715-2ba37e788b70', 1000)],
   about: 'Fast, affordable, reliable grooming in the heart of Gandhipuram. In and out in 30 minutes, looking sharp.',
   services: [svc('classic', 150), svc('premium', 280), svc('beard', 100), svc('combo', 230), svc('kids', 150), svc('massage', 250)],
@@ -192,7 +192,7 @@ const DEMO_STUDIOS = [
   offer: '20% OFF facial', openHour: 10, closeHour: 21, hoursLabel: '10 AM – 9 PM · All days',
   tags: ['Facial', 'Hair spa', 'IT corridor'],
   photo: IMG('1605497788044-5a32c7078486'),
-  gallery: [IMG('1622286342621-4bd786c2447c', 1000), IMG('1599351431202-1e0f0137899a', 1000), IMG('1521490878406-4d6cb6e4ec13', 1000)],
+  gallery: [IMG('1622286342621-4bd786c2447c', 1000), IMG('1585747860715-2ba37e788b70', 1000), IMG('1621605815971-fbc98d665033', 1000)],
   about: 'Modern unisex-style grooming near the IT corridor — hair spa, facials and styling for busy professionals.',
   services: [svc('classic', 230), svc('premium', 420), svc('beard', 140), svc('facial', 499), svc('colour', 799), svc('massage', 350)],
   barbers: [
@@ -230,7 +230,7 @@ const DEMO_STUDIOS = [
   offer: 'Hair + Beard ₹299', openHour: 10, closeHour: 21, hoursLabel: '10 AM – 9 PM · All days',
   tags: ['Beard design', 'Combo offers', 'Quick service'],
   photo: IMG('1621605815971-fbc98d665033'),
-  gallery: [IMG('1599351431202-1e0f0137899a', 1000), IMG('1605497788044-5a32c7078486', 1000), IMG('1503951914875-452162b0f3f1', 1000)],
+  gallery: [IMG('1585747860715-2ba37e788b70', 1000), IMG('1605497788044-5a32c7078486', 1000), IMG('1503951914875-452162b0f3f1', 1000)],
   about: 'Beard design and combo specialists on Trichy Road — sharp lines, sharp prices, sharp looks.',
   services: [svc('classic', 190), svc('premium', 350), svc('beard', 120), svc('combo', 299), svc('styling', 170), svc('facial', 450)],
   barbers: [
