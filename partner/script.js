@@ -1771,7 +1771,7 @@ function adminStudioBookings(studioId) {
   return adminData.bookings.filter(b => b.studio_id === studioId);
 }
 function adminShopStatus(s) {
-  if (s.status === 'pending') return { label: '⏳ Pending', cls: 'pending' };
+  if (s.status === 'pending') return { label: 'Pending', cls: 'pending' };
   if (s.status === 'approved') return { label: s.is_open? '✓ Approved · Open' : '✓ Approved · Closed', cls: 'approved' };
   if (s.status === 'suspended') return { label: 'Suspended', cls: 'suspended' };
   return { label: 'Rejected', cls: 'rejected' };
@@ -1883,7 +1883,7 @@ function renderAdminStats() {
   </button>`;
   $('adminStats').innerHTML =
   card(o.totalShops, 'Total shops', `${o.liveShops} live`, 'shops:all') +
-  card(o.pending, '⏳ Pending approval', o.pending? 'Tap to review' : 'All caught up', 'shops:pending', o.pending? 'is-alert' : '') +
+  card(o.pending, 'Pending approval', o.pending? 'Tap to review' : 'All caught up', 'shops:pending', o.pending? 'is-alert' : '') +
   card(o.todays, "Today's bookings", 'Tap to see today', 'bookings:today') +
   card(o.upcoming, 'Current / upcoming', 'Confirmed, today onwards', 'bookings:upcoming') +
   card(o.completedToday, '✓ Completed today', '', 'bookings:completed') +
@@ -3230,7 +3230,7 @@ function renderAdminReportTab() {
   ${stat(inr(r.completed_income), 'Completed income')}
   ${stat(r.new_shops, 'New shops')}
   ${stat(r.live_shops, 'Live shops')}
-  ${stat(r.pending_shops, '⏳ Pending shops')}
+  ${stat(r.pending_shops, 'Pending shops')}
   ${stat(r.feedback, 'Feedback today')}
   ${stat(r.new_feedback, 'Feedback waiting')}
   ${stat(r.reviews, 'Reviews today')}

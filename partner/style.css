@@ -873,3 +873,9 @@ input,select,textarea{min-width:0;max-width:100%}
 .calendar-item small,.calendar-empty{color:var(--muted,#5c6b76)}
 @media (max-width:900px){.calendar-grid{grid-template-columns:repeat(2,minmax(0,1fr))}}
 @media (max-width:480px){.calendar-grid{grid-template-columns:minmax(0,1fr)}}
+
+/* Admin tabs: neat grid, never squeeze/overlap on mobile */
+.admin-tabs{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:8px}
+.admin-tab{width:100%;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;padding:6px 4px}
+@media(min-width:900px){.admin-tabs{grid-template-columns:repeat(8,minmax(0,1fr))}}
+@media(max-width:600px){.admin-tab{font-size:.8rem;min-height:46px;gap:4px}.admin-tab-badge{font-size:.65rem;padding:1px 6px;min-width:18px}}
