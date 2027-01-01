@@ -1342,3 +1342,32 @@ html[data-reduce-motion="1"] .header-kural{transition:none !important}
 /* Colour grading: photos true-to-life, no distorting filters */
 img{image-rendering:auto}
 .brand-logo,.auth-logo{object-fit:contain;background:#000}
+
+/* ===== Footer/connect redesign + header slogan no-clip (Hari) ===== */
+.header .brand{flex:none;overflow:visible}
+.header .brand-stack{min-width:max-content}
+@media(max-width:560px){
+ .header .brand{gap:8px}
+ .header .brand-logo{width:38px;height:38px}
+ .header .brand-text{font-size:1.05rem;letter-spacing:.8px}
+ .header .brand-slogan{font-size:.44rem;letter-spacing:.05em}
+ .header.is-scrolled .brand-slogan{letter-spacing:.08em}
+}
+.footer{background:linear-gradient(180deg,var(--dark-2),var(--dark));border-top:1px solid rgba(201,162,39,.25)}
+.footer-grid{display:grid;grid-template-columns:1.4fr .8fr 1fr 1.3fr;gap:28px;align-items:start}
+.footer-grid h4{letter-spacing:.08em;text-transform:uppercase;font-size:.82rem;color:var(--gold);margin-bottom:12px}
+.footer-grid .btn-gold,.footer .feedback-footer-btn{background:var(--gold);color:#241b02;font-weight:800}
+.connect-card{display:flex;flex-direction:column;gap:8px}
+.connect-row{display:flex;align-items:center;gap:12px;width:100%;text-align:left;text-decoration:none;
+ background:rgba(247,242,231,.05);border:1px solid rgba(247,242,231,.12);border-radius:14px;padding:10px 12px;
+ color:var(--on-dark);transition:border-color .2s ease,background .2s ease,transform .2s ease}
+.connect-row:hover{border-color:rgba(201,162,39,.6);background:rgba(247,242,231,.08);transform:translateY(-1px)}
+.connect-icon{flex:none;width:36px;height:36px;border-radius:50%;display:inline-flex;align-items:center;justify-content:center;background:rgba(201,162,39,.16);color:var(--gold)}
+.connect-text{display:flex;flex-direction:column;min-width:0}
+.connect-text small{font-size:.68rem;letter-spacing:.1em;text-transform:uppercase;color:var(--on-dark-muted);font-weight:700}
+.connect-value{font-weight:700;font-size:.86rem;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.footer-bottom{display:flex;flex-wrap:wrap;gap:6px 18px;align-items:center;justify-content:space-between;border-top:1px solid rgba(247,242,231,.1);padding-top:16px;padding-bottom:20px;font-size:.85rem}
+.footer-kural-source{flex-basis:100%;font-size:.72rem;color:var(--on-dark-muted)}
+.splash-logo{width:132px;height:132px;border-radius:26px;box-shadow:0 18px 44px rgba(0,0,0,.5)}
+@media(max-width:860px){.footer-grid{grid-template-columns:1fr 1fr}.footer-brand{grid-column:1/-1}.footer-connect-col{grid-column:1/-1}}
+@media(max-width:420px){.footer-grid{gap:22px 16px}.connect-value{font-size:.8rem}}

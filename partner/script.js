@@ -1,4 +1,14 @@
 'use strict';
+/* Partner app-open splash: 1024px master logo, once per session, tap to skip. */
+(function partnerSplash(){try{
+ if(sessionStorage.getItem('hgp_partner_splash')==='1')return;sessionStorage.setItem('hgp_partner_splash','1');
+ if(window.matchMedia&&window.matchMedia('(prefers-reduced-motion: reduce)').matches)return;
+ const el=document.createElement('div');el.className='splash';el.setAttribute('aria-hidden','true');
+ el.innerHTML='<div class="splash-inner"><img class="splash-logo" src="logo.png" srcset="icons/icon-512.png 512w, logo.png 1024w" sizes="160px" alt="" width="160" height="160"><p class="splash-name">MUDI<span>ZO</span></p><p class="splash-partner">PARTNER</p><div class="splash-rule"></div><p class="splash-tag">Your style, your way</p></div><p class="splash-skip">Tap anywhere to skip</p>';
+ document.body.appendChild(el);
+ const leave=()=>{el.classList.add('is-leaving');setTimeout(()=>el.remove(),380);};
+ el.addEventListener('click',leave);setTimeout(leave,1500);
+}catch(e){/* splash is decoration */}})();
 /* =========================================================
   MUDIZO PARTNER — PARTNER site (live Supabase backend)
   Studio owners + Mudizo admin only. Login = Google (primary) or email magic link via

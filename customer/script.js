@@ -38,10 +38,10 @@
   <circle class="snip-pivot" cx="50" cy="55" r="4"/>
   </svg>
   </div>
-  <img class="splash-logo" src="icons/icon-512.png" alt="" width="88" height="88">
+  <img class="splash-logo" src="logo.png" srcset="icons/icon-512.png 512w, logo.png 1024w" sizes="132px" alt="" width="132" height="132">
   <p class="splash-name">MUDI<span>ZO</span></p>
   <div class="splash-rule"></div>
-  <p class="splash-tag">Book your chair, no waiting.</p>
+  <p class="splash-tag">Your style, your way</p>
   </div>
   <p class="splash-skip">Tap anywhere to skip</p>`;
   document.body.appendChild(el);
