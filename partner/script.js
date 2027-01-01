@@ -46,6 +46,8 @@
 
 const IMG = (id, w = 1200) => `https://images.unsplash.com/photo-${id}?q=85&w=${w}&auto=format&fit=crop`;
 const DEFAULT_PHOTO = IMG('1585747860715-2ba37e788b70');
+const imgAt = (url, w) => { try { const u = new URL(url); if (u.hostname !== 'images.unsplash.com') return url; u.searchParams.set('w', w); u.searchParams.set('q', '88'); u.searchParams.set('auto', 'format'); u.searchParams.set('fit', 'crop'); return u.href; } catch (e) { return url; } };
+const imgSrcset = (url, widths) => widths.map(w => `${imgAt(url, w)} ${w}w`).join(', ');
 const MIGRATION_MSG = 'This feature needs the latest update — please ask the Mudizo team to run the upgrade, then try again.';
 const NEW_STUDIO_COLS = ['pincode', 'maps_url', 'latitude', 'longitude', 'weekly_off'];
 const WEEKDAYS = ['monday', 'tuesday', 'wednesday', 'thursday', 'friday', 'saturday', 'sunday'];
@@ -938,7 +940,7 @@ function resetRegRows() {
 function renderRegPhotoPreview() {
   $('pPhotoPreview').innerHTML = regPhotos.map((p, i) => `
   <div class="photo-thumb">
-  <img src="${esc(p.url)}" alt="Shop photo ${i + 1}" loading="lazy" decoding="async">
+  <img src="${esc(imgAt(p.url, 700))}" srcset="${esc(imgSrcset(p.url, [400, 700, 1000]))}" sizes="220px" alt="Shop photo ${i + 1}" loading="lazy" decoding="async">
   ${i === 0? '<span class="cover-badge">Cover</span>' : ''}
   <button class="photo-remove" type="button" data-reg-photo-remove="${i}" aria-label="Remove photo ${i + 1}">✕</button>
   </div>`).join('');
@@ -1301,7 +1303,7 @@ function renderPhotoManager(studio) {
   const gallery = studioGallery(studio);
   wrap.innerHTML = gallery.length? gallery.map((url, i) => `
   <div class="photo-thumb">
-  <img src="${esc(safeImg(url, DEFAULT_PHOTO))}" alt="Shop photo ${i + 1}" loading="lazy" decoding="async">
+  <img src="${esc(imgAt(safeImg(url, DEFAULT_PHOTO), 700))}" srcset="${esc(imgSrcset(safeImg(url, DEFAULT_PHOTO), [400, 700, 1000]))}" sizes="220px" alt="Shop photo ${i + 1}" loading="lazy" decoding="async">
   ${i === 0? '<span class="cover-badge">Cover</span>'
   : `<button class="photo-cover-btn" type="button" data-photo-cover="${i}" data-studio="${studio.id}">Make cover</button>`}
   <button class="photo-remove" type="button" data-photo-remove="${i}" data-studio="${studio.id}" aria-label="Remove photo ${i + 1}">✕</button>
@@ -1579,7 +1581,7 @@ function renderDashboard() {
   const st = studioStatus(studio);
   return `
   <div class="panel studio-status-card">
-  <img src="${esc(safeImg(studio.image_url, DEFAULT_PHOTO))}" alt="${esc(studio.name)}">
+  <img src="${esc(imgAt(safeImg(studio.image_url, DEFAULT_PHOTO), 1400))}" srcset="${esc(imgSrcset(safeImg(studio.image_url, DEFAULT_PHOTO), [800, 1200, 1600]))}" sizes="(max-width: 900px) 100vw, 900px" alt="${esc(studio.name)}" decoding="async" fetchpriority="high">
   <div>
   <h3>${esc(studio.name)} <span class="status ${st.cls}">${st.label}</span></h3>
   <p>${esc(studio.area)}${studio.city? ', ' + esc(studio.city) : ''}${studio.pincode? ' – ' + esc(studio.pincode) : ''} · ${esc(studio.hours_label || (fmtTime(studio.open_time) + ' – ' + fmtTime(studio.close_time)))}</p>
@@ -1983,7 +1985,7 @@ function adminShopCard(s) {
   const phoneDigits = digits10(s.phone);
   const waDigits = digits10(s.whatsapp || s.phone);
   return `<article class="admin-shop-card status-${esc(s.status)}">
-  <img class="admin-shop-photo" src="${esc(safeImg(s.image_url, DEFAULT_PHOTO))}" alt="${esc(s.name)}" loading="lazy" decoding="async">
+  <img class="admin-shop-photo" src="${esc(imgAt(safeImg(s.image_url, DEFAULT_PHOTO), 500))}" srcset="${esc(imgSrcset(safeImg(s.image_url, DEFAULT_PHOTO), [300, 500, 800]))}" sizes="120px" alt="${esc(s.name)}" loading="lazy" decoding="async">
   <div class="admin-shop-main">
   <div class="booking-head" style="margin-bottom:2px">
   <strong class="admin-shop-name">${esc(s.name)}</strong>
@@ -2808,7 +2810,7 @@ function openAdminStudio(studioId) {
   <button class="sheet-close" data-close-modal aria-label="Close">✕</button>
   </div>
   <div class="detail-gallery">${photos.map((u, i) =>
-  `<img src="${esc(safeImg(u, DEFAULT_PHOTO))}" alt="${esc(s.name)} photo ${i + 1}">`).join('')}</div>
+  `<img src="${esc(imgAt(safeImg(u, DEFAULT_PHOTO), 1000))}" srcset="${esc(imgSrcset(safeImg(u, DEFAULT_PHOTO), [500, 800, 1200]))}" sizes="(max-width:640px) 80vw, 420px" alt="${esc(s.name)} photo ${i + 1}" loading="lazy" decoding="async">`).join('')}</div>
   <div class="detail-rows">
   <p>Owner: <strong>${esc(s.owner_name || '—')}</strong></p>
   <p>Phone: ${phoneDigits? `<a href="tel:+91${phoneDigits}">${esc(s.phone)}</a>` : esc(s.phone || '—')}
@@ -3211,7 +3213,7 @@ function openPoster(studioId) {
   <div class="modal poster-modal" role="dialog" aria-modal="true" aria-label="Shop poster">
   <button class="modal-close" data-close-modal aria-label="Close">✕</button>
   <div class="poster" id="posterSheet">
-  <img class="poster-logo" src="logo.png" alt="Mudizo">
+  <img class="poster-logo" src="logo.png" srcset="icons/icon-512.png 512w, logo.png 1024w" sizes="120px" alt="Mudizo">
   <h2>${esc(studio.name)}</h2>
   <p class="poster-area">${esc(studio.area)}${studio.city? ', ' + esc(studio.city) : ''}</p>
   ${studio.offer_text? `<p class="poster-offer">${esc(studio.offer_text)}</p>` : ''}
