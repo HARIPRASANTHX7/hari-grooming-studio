@@ -4601,3 +4601,59 @@ window.addEventListener('error', () => {
   try { toast('Something went wrong — please refresh the page. Your bookings are safe.'); }
   catch (e) { /* toast not ready yet */ }
 });
+
+/* ---- Daily Thirukkural ----
+   Embedded verified dataset (kural-data.js, lazy-loaded) so the
+   daily kural never depends on a third-party API. Rotation is
+   deterministic by IST date: same kural all day for everyone,
+   next kural at IST midnight, cycling all 1330. Offset chosen so
+   2027-01-01 shows Kural 1. */
+(function dailyKural() {
+  const strip = document.getElementById('kuralStrip');
+  if (!strip) return;
+  let current = null;
+  function istDayNumber(now) {
+    const parts = new Intl.DateTimeFormat('en-CA', { timeZone: 'Asia/Kolkata', year: 'numeric', month: '2-digit', day: '2-digit' }).formatToParts(now || new Date());
+    const get = (type) => Number(parts.find((x) => x.type === type).value);
+    return Math.floor(Date.UTC(get('year'), get('month') - 1, get('day')) / 86400000);
+  }
+  function kuralIndexForDay(day) { return ((day + 461) % 1330 + 1330) % 1330; }
+  window.__mudizoKuralIndexForDay = kuralIndexForDay;
+  window.__mudizoIstDayNumber = istDayNumber;
+  function render() {
+    const data = window.MUDIZO_KURAL;
+    if (!data || !data.kurals || data.kurals.length !== 1330) return;
+    const idx = kuralIndexForDay(istDayNumber());
+    const k = data.kurals[idx];
+    const chapter = data.chapters[Math.floor(idx / 10)] || [];
+    current = { number: idx + 1, line1: k[0], line2: k[1], meaning: k[2], chapterTa: chapter[0] || '', chapterEn: chapter[1] || '' };
+    document.getElementById('kuralStripText').textContent = k[0] + ' ' + k[1];
+    document.getElementById('kuralStripMeta').textContent = 'Kural ' + current.number;
+    strip.hidden = false;
+  }
+  function load() {
+    if (window.MUDIZO_KURAL) { render(); return; }
+    const s = document.createElement('script');
+    s.src = 'kural-data.js';
+    s.async = true;
+    s.onload = render;
+    document.head.appendChild(s);
+  }
+  if ('requestIdleCallback' in window) requestIdleCallback(load, { timeout: 2500 });
+  else setTimeout(load, 600);
+  setInterval(render, 60 * 60 * 1000); /* picks up IST midnight if app stays open */
+  const modal = document.getElementById('kuralModal');
+  strip.addEventListener('click', () => {
+    if (!current || !modal) return;
+    document.getElementById('kuralModalText').textContent = current.line1 + '\n' + current.line2;
+    document.getElementById('kuralModalText').style.whiteSpace = 'pre-line';
+    document.getElementById('kuralModalChapter').textContent = 'Kural ' + current.number + ' · ' + current.chapterTa + (current.chapterEn ? ' (' + current.chapterEn + ')' : '');
+    document.getElementById('kuralModalMeaning').textContent = current.meaning;
+    modal.hidden = false;
+  });
+  const close = () => { if (modal) modal.hidden = true; };
+  const closeBtn = document.getElementById('kuralModalClose');
+  if (closeBtn) closeBtn.addEventListener('click', close);
+  if (modal) modal.addEventListener('click', (e) => { if (e.target === modal) close(); });
+  document.addEventListener('keydown', (e) => { if (e.key === 'Escape') close(); });
+})();

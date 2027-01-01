@@ -1055,3 +1055,21 @@ img,svg,video{max-width:100%}
 .notification-item.is-unread{border-left:3px solid var(--gold,#c9971c);padding-left:10px}
 .report-studio-btn{margin-top:10px;color:#9c3b32}
 @media (prefers-reduced-motion:reduce){.onboard-card{animation:none}}
+
+/* Daily Thirukkural strip under header (fills centre gap, neat on mobile) */
+.kural-strip{display:flex;align-items:center;justify-content:center;gap:10px;width:100%;max-width:100%;box-sizing:border-box;padding:7px 14px 9px;background:transparent;border:0;border-top:1px solid rgba(212,175,55,.18);cursor:pointer;color:var(--on-dark,#f5edd8);font:inherit;text-align:center;animation:fadeIn .6s ease both}
+.kural-strip[hidden]{display:none}
+.kural-strip-label{flex:0 0 auto;font-size:.62rem;font-weight:800;letter-spacing:.12em;text-transform:uppercase;color:var(--gold,#d4af37)}
+.kural-strip-text{min-width:0;font-size:.92rem;line-height:1.35;font-weight:600;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.kural-strip-meta{flex:0 0 auto;font-size:.72rem;color:rgba(245,237,216,.65);white-space:nowrap}
+@media(max-width:640px){.kural-strip{flex-wrap:wrap;gap:2px 8px;padding:6px 10px 8px}.kural-strip-text{flex:1 1 100%;order:2;font-size:.95rem;white-space:normal}.kural-strip-label{order:1}.kural-strip-meta{order:1}}
+.kural-modal-backdrop{position:fixed;inset:0;z-index:120;background:rgba(10,8,2,.62);display:flex;align-items:center;justify-content:center;padding:18px;box-sizing:border-box}
+.kural-modal-backdrop[hidden]{display:none}
+.kural-modal{position:relative;width:100%;max-width:440px;box-sizing:border-box;background:#14110a;color:#f5edd8;border:1px solid rgba(212,175,55,.4);border-radius:20px;padding:28px 24px 22px;text-align:center;animation:fadeIn .35s ease both}
+.kural-modal-close{position:absolute;top:10px;right:12px;background:transparent;border:0;color:#f5edd8;font-size:1rem;cursor:pointer;min-width:44px;min-height:44px}
+.kural-modal-label{font-size:.68rem;font-weight:800;letter-spacing:.14em;text-transform:uppercase;color:var(--gold,#d4af37);margin:0 0 14px}
+.kural-modal-text{font-size:1.25rem;line-height:1.7;font-weight:700;margin:0 0 12px;overflow-wrap:break-word}
+.kural-modal-chapter{font-size:.85rem;color:rgba(245,237,216,.75);margin:0 0 12px}
+.kural-modal-meaning{font-size:.98rem;line-height:1.6;margin:0 0 16px}
+.kural-modal-source{font-size:.72rem;line-height:1.5;color:rgba(245,237,216,.55);margin:0}
+@media(prefers-reduced-motion:reduce){.kural-strip,.kural-modal{animation:none}}

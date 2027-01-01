@@ -55,6 +55,11 @@
   </div>
   <button class="hamburger" id="hamburger" aria-label="Open menu" aria-expanded="false">☰</button>
   </div>
+  <button type="button" class="kural-strip" id="kuralStrip" hidden aria-label="Thirukkural of the day, tap for meaning">
+  <span class="kural-strip-label">Thirukkural of the day</span>
+  <span class="kural-strip-text" id="kuralStripText" lang="ta"></span>
+  <span class="kural-strip-meta" id="kuralStripMeta"></span>
+  </button>
   <div class="mobile-nav" id="mobileNav" hidden>
   <button data-nav="home">Studios</button>
   <button data-nav="bookings">My Bookings</button>
@@ -207,8 +212,18 @@
   <p class="fine">All communication with studios happens inside the app — add a note while booking, and studio messages appear in My bookings.</p>
   </div>
   </div>
-  <div class="container footer-bottom">© <span id="year"></span> Mudizo · Live booking<br><a class="partner-site-link" href="../privacy.html">Privacy Policy</a> · <a class="partner-site-link" href="../terms.html">Terms of Service</a> · <a class="partner-site-link" href="../terms.html#cancellation">Cancellation Policy</a> · <a class="partner-site-link" href="../terms.html#support">Contact &amp; Support</a></div>
+  <div class="container footer-bottom">© <span id="year"></span> Mudizo · Live booking<br><a class="partner-site-link" href="../privacy.html">Privacy Policy</a> · <a class="partner-site-link" href="../terms.html">Terms of Service</a> · <a class="partner-site-link" href="../terms.html#cancellation">Cancellation Policy</a> · <a class="partner-site-link" href="../terms.html#support">Contact &amp; Support</a><br><span class="footer-kural-source">Daily Thirukkural: public-domain text, cross-checked open dataset; references Tamil Virtual Academy &amp; Project Madurai.</span></div>
 <div class="ios-install-hint" id="iosInstallHint" hidden>On iPhone: tap <strong>Share</strong> → <strong>Add to Home Screen</strong> to install this app.</div>
+<div class="kural-modal-backdrop" id="kuralModal" hidden>
+  <div class="kural-modal" role="dialog" aria-modal="true" aria-labelledby="kuralModalTitle">
+  <button type="button" class="kural-modal-close" id="kuralModalClose" aria-label="Close">✕</button>
+  <p class="kural-modal-label" id="kuralModalTitle">Thirukkural of the day</p>
+  <p class="kural-modal-text" id="kuralModalText" lang="ta"></p>
+  <p class="kural-modal-chapter" id="kuralModalChapter"></p>
+  <p class="kural-modal-meaning" id="kuralModalMeaning"></p>
+  <p class="kural-modal-source">A new kural every day. Tamil text: public domain, cross-checked open dataset (CC0); English meaning: Drew–Lazarus (public domain). Trusted references: Tamil Virtual Academy and Project Madurai.</p>
+  </div>
+</div>
 </footer>
 
 <!-- ============ BOOKING SHEET (fixed, steps animate in place) ============ -->
