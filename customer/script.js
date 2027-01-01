@@ -983,9 +983,13 @@ function refreshBadges() {
     ? unreadNotificationCount() : 0;
   const ab = $('accountBadge');
   if (ab) {
-    const total = active + waitlistOpen + unread;
-    ab.hidden = total === 0;
-    ab.textContent = total;
+    const fresh = waitlistOpen + unread;
+    ab.hidden = fresh === 0;
+    ab.textContent = '';
+    const btn = $('authProfileBtn');
+    if (btn) btn.setAttribute('aria-label', fresh
+      ? 'My account, ' + fresh + ' new update' + (fresh > 1 ? 's' : '')
+      : 'My account');
   }
 }
 
@@ -2611,7 +2615,7 @@ function renderProfilePage() {
   const wrap = $('profilePage'); if (!wrap) return;
   const settings = window.__mudizoSettings ? window.__mudizoSettings() : {};
   const langNames = { ta:'Tamil', en:'English', hi:'Hindi', te:'Telugu', ml:'Malayalam', kn:'Kannada' };
-  const row = (icon,label,sub,action) => `<button class="profile-row" type="button" data-profile-action="${action}"><span class="profile-row-icon" aria-hidden="true">${icon}</span><span class="profile-row-text"><strong>${label}</strong>${sub?`<small>${sub}</small>`:''}</span><span class="profile-chev" aria-hidden="true">›</span></button>`;
+  const row = (icon,label,sub,action,pill) => `<button class="profile-row" type="button" data-profile-action="${action}"><span class="profile-row-icon" aria-hidden="true">${icon}</span><span class="profile-row-text"><strong>${label}</strong>${sub?`<small>${sub}</small>`:''}</span>${pill?`<span class="profile-new-pill">${pill}</span>`:''}<span class="profile-chev" aria-hidden="true">›</span></button>`;
   if (!currentUser) {
     wrap.innerHTML = `<div class="profile-hero"><span class="auth-avatar large">M</span><div><h2>Welcome to Mudizo</h2><p>Your style, your way</p></div></div>
     <div class="profile-section">${row('◷','Your bookings','Login to see your appointments','bookings')}${row('♡','Favourites','Studios you love','favourites')}${row('⚙','Settings','Language, theme, sound','settings')}${row('✎','Send feedback','Tell us what you think','feedback')}${row('?','How Mudizo works','Find, book, pay at shop','how')}${row('i','About Mudizo','Your style, your way','about')}</div>
@@ -2629,7 +2633,7 @@ function renderProfilePage() {
     <div class="profile-section"><h3>Your Mudizo</h3>
     ${row('◷','Your bookings','Upcoming and past appointments','bookings')}
     ${row('♡','Favourites', favouriteIds.size ? favouriteIds.size+' favourite studio'+(favouriteIds.size>1?'s':'') : 'Studios you love','favourites')}
-    ${row('🔔'.replace('🔔','◉'),'Updates','Booking and feedback updates','updates')}</div>
+    ${row('◉','Updates','Booking and feedback updates','updates', (typeof unreadNotificationCount==='function' && unreadNotificationCount()) ? unreadNotificationCount()+' new' : '')}</div>
     <div class="profile-section"><h3>Your preferences</h3>
     ${row('文','Meaning language', langNames[settings.language]||'Tamil','settings')}
     ${row('◐','Appearance', (settings.theme||'system').replace(/^./,c=>c.toUpperCase()),'settings')}
@@ -4073,6 +4077,7 @@ function renderNotificationSection() {
     } catch (e) { /* private mode */ }
     renderNotificationSection();
     refreshBadges();
+    if (typeof renderProfilePage === 'function') renderProfilePage();
   });
 }
 function openUpdates() {

@@ -1617,3 +1617,14 @@ html[data-theme="dark"] .review-star{color:#a89f8a}
 .footer-grid{grid-template-columns:1.6fr .8fr 1.2fr}
 @media(max-width:860px){.footer-grid{grid-template-columns:1fr 1fr}.footer-brand{grid-column:1/-1}}
 @media(max-width:420px){.footer-grid{grid-template-columns:1fr}.footer-connect-col{grid-column:1/-1}}
+
+/* Footer format + About us + notification dot */
+.footer-grid button.connect-row{display:flex;align-items:center;gap:12px;width:100%;padding:10px 12px;min-height:56px}
+.footer-grid a.connect-row{min-height:56px}
+.connect-row .connect-icon{flex:none}
+.connect-row .connect-text{flex:1;min-width:0;gap:2px}
+.footer-about-text{color:var(--on-dark-muted);font-size:.9rem;line-height:1.55;margin:0 0 12px;max-width:42ch}
+.auth-dot{position:absolute;top:-2px;right:-2px;width:12px;height:12px;border-radius:50%;background:#e5484d;border:2px solid var(--dark,#14100a);box-sizing:content-box}
+.auth-dot[hidden]{display:none}
+.profile-new-pill{flex:none;background:#e5484d;color:#fff;font-size:.72rem;font-weight:800;border-radius:99px;padding:3px 9px;white-space:nowrap}
+@media(max-width:420px){.footer-grid{gap:24px}.connect-card{gap:10px}}
