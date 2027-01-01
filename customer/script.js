@@ -2850,8 +2850,8 @@ const ASSISTANT_TOPICS = [
   actions: [['bookings', 'Open My Bookings']] },
   { id: 'partner', label: 'I own a studio',
   keys: ['partner', 'own studio', 'my shop', 'shop add', 'studio add', 'join', 'owner', 'salon add'],
-  answer: 'Welcome! Studio owners register on the Mudizo Partner site with shop photos and location. The Mudizo team approves each studio before customers can book it.',
-  actions: [['partner', 'Open Partner site']] },
+  answer: 'Welcome! Studio owners use the separate Mudizo Partner app to register with shop photos and location. The Mudizo team approves each studio before customers can book it.',
+  actions: [] },
   { id: 'where', label: 'Where is my booking?',
   keys: ['where is my booking', 'booking enga', 'booking id', 'confirmation', 'booked aacha', 'booking details'],
   answer: 'All your bookings are in My Bookings with date, time, studio and Booking ID After booking, you also get a success screen with the same details.',
@@ -2876,7 +2876,6 @@ function assistantAction(action) {
     if (action === 'bookings') showView('bookings');
     else if (action === 'browse') showView('home');
     else if (action === 'feedback' || action === 'help') assistantEscalate(true);
-    else if (action === 'partner') window.location.href = '../partner/';
   });
 }
 function assistantAddMessage(text, who, actions) {
