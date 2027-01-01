@@ -1,14 +1,30 @@
 'use strict';
-/* Partner app-open splash: 1024px master logo, once per session, tap to skip. */
-(function partnerSplash(){try{
- if(sessionStorage.getItem('hgp_partner_splash')==='1')return;sessionStorage.setItem('hgp_partner_splash','1');
- if(window.matchMedia&&window.matchMedia('(prefers-reduced-motion: reduce)').matches)return;
- const el=document.createElement('div');el.className='splash';el.setAttribute('aria-hidden','true');
- el.innerHTML='<div class="splash-inner"><div class="splash-logo-wrap"><img class="splash-logo" src="logo.png" srcset="icons/icon-512.png 512w, logo.png 1024w" sizes="168px" alt="" width="168" height="168"><span class="splash-shine"></span></div><p class="splash-name"><i>M</i><i>U</i><i>D</i><i>I</i><i>Z</i><i>O</i></p><p class="splash-partner">PARTNER</p><div class="splash-rule"></div><p class="splash-tag">Your style, your way</p></div><p class="splash-skip">Tap anywhere to skip</p>';
- document.body.appendChild(el);
- const leave=()=>{el.classList.add('is-leaving');setTimeout(()=>el.remove(),480);};
- el.addEventListener('click',leave);const onKey=()=>leave();window.addEventListener('keydown',onKey,{once:true});setTimeout(leave,1800);
-}catch(e){/* splash is decoration */}})();
+/* Partner app-open splash: markup inline in index.html (first paint,
+   pure black like the native launch screen), 1024px master logo,
+   once per session, tap to skip. splash-boot.js hides it before
+   paint when already seen / reduced motion. */
+(function partnerSplash() {
+  try {
+    const el = document.getElementById('appSplash');
+    if (!el) return;
+    if (document.documentElement.classList.contains('splash-off') ||
+        (window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches) ||
+        sessionStorage.getItem('hgp_partner_splash') === '1') { el.remove(); return; }
+    sessionStorage.setItem('hgp_partner_splash', '1');
+    let done = false;
+    const leave = (instant) => {
+      if (done) return; done = true;
+      window.removeEventListener('keydown', onKey, true);
+      if (instant) { el.remove(); return; }
+      el.classList.add('is-leaving');
+      setTimeout(() => el.remove(), 480);
+    };
+    const onKey = () => leave(true);
+    el.addEventListener('pointerdown', () => leave(true));
+    window.addEventListener('keydown', onKey, true);
+    setTimeout(() => leave(false), 1800);
+  } catch (e) { /* splash is decoration */ }
+})();
 /* =========================================================
   MUDIZO PARTNER — PARTNER site (live Supabase backend)
   Studio owners + Mudizo admin only. Login = Google (primary) or email magic link via

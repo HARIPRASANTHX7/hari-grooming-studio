@@ -1,12 +1,14 @@
 /* Mudizo Partner app shell service worker.
    Cache ONLY the static shell for fast/offline open.
    Live data (Supabase API/auth, any cross-origin) is never cached. */
-const CACHE = 'hg-partner-v29';
+const CACHE = 'hg-partner-v30';
 const SHELL = [
   './',
   './index.html',
   './style.css',
   './script.js',
+  './splash-boot.js',
+  './logo.png',
   './logo.svg',
   './manifest.webmanifest',
   './icons/icon-192.png',

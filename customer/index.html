@@ -30,9 +30,45 @@
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=Bebas+Neue&family=Inter:wght@400;500;600;700;800&display=swap" rel="stylesheet">
+<style id="splashCritical">
+/* First-paint splash: inline so the animation is the first thing
+   painted on app open (no waiting for style.css/script.js), on the
+   same pure black as the native PWA/APK launch background, so the
+   native logo screen and this splash read as one flow. */
+html{background:#000}
+html.splash-off .splash{display:none !important}
+.splash{position:fixed;inset:0;z-index:110;display:flex;flex-direction:column;align-items:center;justify-content:center;overflow:hidden;background:#000;color:#f7f2e7;text-align:center;font-family:Inter,system-ui,sans-serif;padding:20px;box-sizing:border-box;transition:opacity .4s ease;animation:splashFailsafe .4s ease 2.3s forwards}
+.splash.is-leaving{opacity:0;pointer-events:none}
+@keyframes splashFailsafe{to{opacity:0;visibility:hidden;pointer-events:none}}
+.splash-inner{display:flex;flex-direction:column;align-items:center;max-width:92vw}
+.splash-logo-wrap{position:relative;line-height:0}
+.splash-logo{width:168px;height:168px;border-radius:34px;object-fit:cover;background:#000;animation:spLogoQuiet .9s cubic-bezier(.22,1,.36,1) .05s backwards}
+@keyframes spLogoQuiet{from{opacity:0;transform:scale(.92)}to{opacity:1;transform:scale(1)}}
+.splash-shine{position:absolute;inset:0;border-radius:34px;overflow:hidden;pointer-events:none}
+.splash-shine::before{content:'';position:absolute;top:-12%;bottom:-12%;left:0;width:38%;background:linear-gradient(100deg,transparent,rgba(255,240,190,.32),transparent);transform:translateX(-170%) skewX(-18deg);animation:spShine .8s cubic-bezier(.4,0,.2,1) .65s both}
+@keyframes spShine{to{transform:translateX(340%) skewX(-18deg)}}
+.splash-name{font-family:'Bebas Neue',Inter,sans-serif;font-size:clamp(2.3rem,9vw,3.2rem);letter-spacing:3px;line-height:1.05;margin:22px 0 0}
+.splash-name i{display:inline-block;font-style:normal;animation:spLetterQuiet .45s cubic-bezier(.22,1,.36,1) backwards}
+@keyframes spLetterQuiet{from{opacity:0;transform:translateY(10px)}to{opacity:1;transform:none}}
+.splash-name i:nth-child(1){animation-delay:.55s}.splash-name i:nth-child(2){animation-delay:.62s}
+.splash-name i:nth-child(3){animation-delay:.69s}.splash-name i:nth-child(4){animation-delay:.76s}
+.splash-name i:nth-child(5){animation-delay:.83s;color:#d4af37}.splash-name i:nth-child(6){animation-delay:.90s;color:#d4af37}
+.splash-partner{letter-spacing:.34em;font-size:.72rem;font-weight:700;color:rgba(247,242,231,.65);margin:6px 0 0;animation:spFade .45s ease 1s backwards}
+@keyframes spFade{from{opacity:0}to{opacity:1}}
+.splash-rule{width:120px;height:1px;background:linear-gradient(90deg,transparent,#d4af37,transparent);margin-top:16px;transform-origin:center;animation:spRule .55s cubic-bezier(.22,1,.36,1) 1.05s backwards}
+@keyframes spRule{from{transform:scaleX(0)}to{transform:scaleX(1)}}
+.splash-tag{letter-spacing:.22em;text-transform:uppercase;font-size:.78rem;font-weight:600;color:rgba(247,242,231,.75);margin:14px 0 0;animation:spTagQuiet .55s cubic-bezier(.22,1,.36,1) 1.2s backwards}
+@keyframes spTagQuiet{from{opacity:0;transform:translateY(8px)}to{opacity:1;transform:none}}
+.splash-skip{position:absolute;left:0;right:0;bottom:calc(18px + env(safe-area-inset-bottom));color:rgba(247,242,231,.45);font-size:.8rem;letter-spacing:.4px;margin:0;animation:spFade .45s ease 1.35s backwards}
+@media(max-height:620px){.splash-logo{width:128px;height:128px;border-radius:26px}.splash-shine{border-radius:26px}.splash-name{margin-top:14px}}
+@media(prefers-reduced-motion:reduce){.splash{display:none !important}}
+</style>
+<script src="splash-boot.js"></script>
+<link rel="preload" as="image" href="logo.png" fetchpriority="high">
 <link rel="stylesheet" href="style.css">
 </head>
 <body>
+<div class="splash" id="appSplash" aria-hidden="true" role="presentation"><div class="splash-inner"><div class="splash-logo-wrap"><img class="splash-logo" src="logo.png" srcset="icons/icon-512.png 512w, logo.png 1024w" sizes="168px" alt="" width="168" height="168" fetchpriority="high"><span class="splash-shine"></span></div><p class="splash-name"><i>M</i><i>U</i><i>D</i><i>I</i><i>Z</i><i>O</i></p><div class="splash-rule"></div><p class="splash-tag">Your style, your way</p></div><p class="splash-skip">Tap anywhere to skip</p></div>
 
 <header class="header">
   <div class="container header-in">

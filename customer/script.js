@@ -12,33 +12,22 @@
 
 
 /* ---------- Splash intro (once per session, skippable) ----------
-  JS-injected overlay only: no-JS = no splash, and page init below
+  Inline in index.html so it paints first on app open; page init
   proceeds underneath it. Reduced-motion users never see it.
   Tap / click / any key skips instantly. CSS also auto-hides it
   (splashFailsafe) if anything here ever fails mid-flight. */
 (function splashIntro() {
   try {
-  if (window.matchMedia('(prefers-reduced-motion: reduce)').matches) return;
+  const dropSplash = () => { const s = document.getElementById('appSplash'); if (s) s.remove(); };
+  if (window.matchMedia('(prefers-reduced-motion: reduce)').matches) { dropSplash(); return; }
   try {
-  if (sessionStorage.getItem('hgp_splash_seen') === '1') return;
+  if (sessionStorage.getItem('hgp_splash_seen') === '1') { dropSplash(); return; }
   sessionStorage.setItem('hgp_splash_seen', '1');
   } catch (e) { /* privacy mode: splash still shows, just not remembered */ }
-  if (!document.body) return;
-  const el = document.createElement('div');
-  el.className = 'splash';
-  el.setAttribute('aria-hidden', 'true');
-  el.setAttribute('role', 'presentation');
-  el.innerHTML = `
-  
-  <div class="splash-inner">
-  
-  <div class="splash-logo-wrap"><img class="splash-logo" src="logo.png" srcset="icons/icon-512.png 512w, logo.png 1024w" sizes="168px" alt="" width="168" height="168"><span class="splash-shine"></span></div>
-  <p class="splash-name"><i>M</i><i>U</i><i>D</i><i>I</i><i>Z</i><i>O</i></p>
-  <div class="splash-rule"></div>
-  <p class="splash-tag">Your style, your way</p>
-  </div>
-  <p class="splash-skip">Tap anywhere to skip</p>`;
-  document.body.appendChild(el);
+  /* Splash markup is inline in index.html (first paint on app open);
+     splash-boot.js already hid it if seen/reduced-motion. */
+  const el = document.getElementById('appSplash');
+  if (!el || document.documentElement.classList.contains('splash-off')) { if (el) el.remove(); return; }
 
   let done = false;
   let leaveTimer = null;
