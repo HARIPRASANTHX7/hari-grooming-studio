@@ -4904,8 +4904,7 @@ window.addEventListener('error', () => {
   const KURAL_POOLS = [
     { chapters: [40, 42, 43], stride: 7 },
     { chapters: [79, 80, 81], stride: 11 },
-    { chapters: [60, 61, 62, 63, 66, 67, 68], stride: 17 },
-    { chapters: [8, 9, 10, 11, 22, 25], stride: 13 }
+    { chapters: [60, 61, 62, 63, 66, 67, 68], stride: 17 }
   ].map((pool) => {
     const idxs = [];
     pool.chapters.forEach((ch) => { for (let i = 0; i < 10; i++) idxs.push((ch - 1) * 10 + i); });
