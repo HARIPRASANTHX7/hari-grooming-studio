@@ -891,7 +891,9 @@ function watchReveal(root = document) {
 function watchHeaderShadow() {
   const h = document.querySelector('.header');
   if (!h) return;
-  const onScroll = () => h.classList.toggle('is-scrolled', window.scrollY > 8);
+  /* Shadow only — is-scrolled (three-dot collapse) is owned solely by
+     headerScroll below; two handlers toggling it fought and snapped. */
+  const onScroll = () => h.classList.toggle('has-shadow', window.scrollY > 8);
   onScroll();
   window.addEventListener('scroll', onScroll, { passive: true });
 }
@@ -4826,10 +4828,21 @@ window.addEventListener('error', () => {
   const header = document.querySelector('.header');
   if (!header) return;
   let scrolled = false;
+  let ticking = false;
   function onScroll() {
+    if (ticking) return;
+    ticking = true;
+    requestAnimationFrame(() => {
+      ticking = false;
+      apply();
+    });
+  }
+  function apply() {
     const y = window.scrollY || document.documentElement.scrollTop || 0;
+    let changed = false;
     if (!scrolled && y > 48) {
       scrolled = true;
+      changed = true;
       header.classList.add('is-scrolled');
       const nav = document.getElementById('mobileNav');
       if (nav && !nav.hidden) {
@@ -4839,9 +4852,14 @@ window.addEventListener('error', () => {
       }
     } else if (scrolled && y < 12) {
       scrolled = false;
+      changed = true;
       header.classList.remove('is-scrolled');
     }
-    if (window.__mudizoFitKural) window.__mudizoFitKural();
+    /* Refit once per state change (after the symmetric transition),
+       not on every scroll event — that forced reflow and jank. */
+    if (changed && window.__mudizoFitKural) {
+      setTimeout(() => window.__mudizoFitKural(), 470);
+    }
   }
   window.addEventListener('scroll', onScroll, { passive: true });
   onScroll();

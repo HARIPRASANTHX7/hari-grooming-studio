@@ -1165,3 +1165,136 @@ html[data-reduce-motion="1"] .hamburger,html[data-reduce-motion="1"] .auth-area,
 .footer-kural-source{flex-basis:100%;font-size:.72rem;color:var(--on-dark-muted);opacity:.75}
 @media(max-width:860px){.footer-grid{grid-template-columns:1fr 1fr}.footer-brand{grid-column:1/-1}}
 @media(max-width:420px){.footer-grid{gap:20px 16px}}
+
+/* ===== Psychology-informed polish (2027-01-01) =====
+   Colour roles, kept disciplined so the eye trusts the page:
+   charcoal+gold = premium brand & the ONE primary action;
+   teal (from the logo) = trust/verified/info, used sparingly;
+   green = available/success only; red = SOLD/danger only;
+   warm cream = calm background, white cards = content.
+   One easing + three durations everywhere = motion feels like
+   one product, not many. Transform/opacity only, no jump. */
+:root{
+  --teal:#0f766e;            /* trust / verified / info */
+  --teal-ink:#0b5a54;
+  --teal-soft:#e0f2f0;
+  --ease:cubic-bezier(.22,1,.36,1);
+  --dur-fast:.18s; --dur:.28s; --dur-slow:.45s;
+  --space-section:28px;
+}
+html[data-theme="dark"]{--teal:#2dd4bf;--teal-ink:#5eead4;--teal-soft:#123b37}
+
+/* Contrast fixes (measured): taken-slot text was 2.39:1 */
+.slot.is-taken{color:#6f6755}
+html[data-theme="dark"] .slot.is-taken{background:#2a261e;color:#a89f8a}
+/* Dark theme: hardcoded light patches became glaring white blocks */
+html[data-theme="dark"] .sold-notice{background:var(--red-soft)}
+html[data-theme="dark"] .waitlist-card.notified{background:#173527;border-color:#2c5c43}
+html[data-theme="dark"] .waitlist-open-note{color:var(--green)}
+html[data-theme="dark"] .status.waiting{background:#3a3018;color:#e3c565}
+html[data-theme="dark"] .status.expired,html[data-theme="dark"] .status.cancelled{background:var(--red-soft);color:var(--red)}
+html[data-theme="dark"] .slot.is-sold,html[data-theme="dark"] .today-slot.is-sold{border-color:#6e3530}
+html[data-theme="dark"] .slot:hover,html[data-theme="dark"] .today-slot.is-free:hover{background:#1f4633}
+html[data-theme="dark"] .skel{background:#2c2820}
+html[data-theme="dark"] .skel::after{background:linear-gradient(90deg,transparent,rgba(255,255,255,.09),transparent)}
+html[data-theme="dark"] .studio-photo,html[data-theme="dark"] .gallery-strip img{background:#2c2820}
+html[data-theme="dark"] .review-star{color:#6b6350}
+html[data-theme="dark"] .booking-card.completed{border-color:#2c5c43}
+html[data-theme="dark"] .search-clear{background:var(--dark-2)}
+
+/* Teal = trust: verified badge + info accents (gold stays the action) */
+.verified-badge{color:var(--teal-ink);background:var(--teal-soft)}
+.saved-customer.verified{border-color:var(--teal);background:var(--teal-soft)}
+.review-done{background:var(--teal-soft);color:var(--teal-ink)}
+/* Focus ring teal: clearly "you are here", never confused with CTA gold */
+:focus-visible{outline:3px solid var(--teal);outline-offset:2px}
+.searchbar:focus-within{box-shadow:0 0 0 3px rgba(15,118,110,.4)}
+.searchbar:focus-within .search-ico{color:var(--teal)}
+input:focus,select:focus,.review-text:focus{box-shadow:0 0 0 3px rgba(15,118,110,.25)}
+
+/* Neatness: one spacing rhythm, one radius family, calm hierarchy */
+.toolbar{margin:var(--space-section) 0 14px}
+.home-section,.offers-strip{margin:0 0 var(--space-section)}
+.home-section h3,.offers-strip h3{font-size:1.02rem;font-weight:800;letter-spacing:.01em;margin:0 0 10px}
+.mini-card,.testimonial-card{border-radius:var(--radius);padding:10px}
+.testimonial-card{padding:14px}
+.studio-grid{gap:16px}
+.studio-body{padding:14px 16px 16px;gap:4px}
+.panel{padding:22px}
+.booking-card,.app-card{padding:18px;margin-bottom:12px}
+.chip{font-size:.87rem}
+.btn{letter-spacing:.01em}
+.section-title{letter-spacing:1px}
+.hero{padding:40px 0 32px}
+.hero-sub{line-height:1.6}
+.footer-grid{padding-top:32px}
+@media(max-width:560px){
+  :root{--space-section:22px}
+  .panel{padding:18px}
+  .hero{padding:32px 0 26px}
+}
+
+/* Animation: one easing/duration language, purposeful only */
+.btn,.chip,.option,.slot,.today-slot,.date-btn,.combo-chip,.suggest-chip,
+.family-chip,.assistant-chip,.offer-card,.suggest-item,.mini-card,
+.testimonial-card,.studio-card,.booking-card,.app-card,.nav-link{
+  transition:transform var(--dur-fast) var(--ease),background var(--dur-fast) ease,
+    border-color var(--dur-fast) ease,color var(--dur-fast) ease,box-shadow var(--dur) ease}
+.btn:not(:disabled):active,.chip:active,.option:active,.date-btn:active,
+.combo-chip:active,.suggest-chip:active,.family-chip:active,
+.assistant-chip:active,.offer-card:active{transform:scale(.97)}
+.slot:not(.is-taken):active,.today-slot.is-free:active{transform:scale(.95)}
+@media(hover:hover){
+  .mini-card:hover,.testimonial-card:hover{transform:translateY(-2px);box-shadow:var(--shadow)}
+  .studio-card:hover{transform:translateY(-3px)}
+}
+/* Search suggestions: slide+fade in, items stagger lightly */
+@keyframes suggestIn{from{opacity:0;transform:translateY(-6px)}to{opacity:1;transform:none}}
+.search-suggest{animation:suggestIn var(--dur) var(--ease) both;transform-origin:top center}
+.search-suggest .suggest-item{animation:suggestIn var(--dur) var(--ease) backwards}
+.search-suggest .suggest-item:nth-child(2){animation-delay:.03s}
+.search-suggest .suggest-item:nth-child(3){animation-delay:.06s}
+.search-suggest .suggest-item:nth-child(4){animation-delay:.09s}
+.search-suggest .suggest-item:nth-child(n+5){animation-delay:.12s}
+/* Modals/sheets: same entrance language */
+.settings-card,.onboard-card,.kural-modal{animation:riseIn var(--dur) var(--ease) both}
+.assistant-sheet{animation:riseIn var(--dur) var(--ease) both}
+.view.is-active{animation:viewIn var(--dur) var(--ease) both}
+/* Favourite heart: pop when it becomes favourite */
+@keyframes favPop{0%{transform:scale(.7)}55%{transform:scale(1.25)}100%{transform:scale(1)}}
+.fav-btn.is-fav{animation:favPop .32s var(--ease)}
+.fav-btn{transition:transform var(--dur-fast) var(--ease),background var(--dur-fast) ease,color var(--dur-fast) ease}
+/* Selected slot/option: gentle settle, no bounce excess */
+.slot.is-selected,.option.is-selected{animation:slotPop var(--dur) var(--ease)}
+
+/* Header scroll: SYMMETRIC both directions.
+   Every animated property shares one duration+easing and the
+   transition lives on the base state (not .is-scrolled), so
+   scrolling back to top reverses with identical smoothness.
+   min-width is included — it was missing and snapped. */
+.header{transition:box-shadow var(--dur) ease}
+.header.has-shadow,.header.is-scrolled{box-shadow:0 8px 24px rgba(10,8,2,.35)}
+.hamburger{
+  transition:max-width var(--dur-slow) var(--ease),min-width var(--dur-slow) var(--ease),
+    padding var(--dur-slow) var(--ease),margin var(--dur-slow) var(--ease),
+    opacity var(--dur-slow) var(--ease),transform var(--dur-slow) var(--ease)}
+.auth-area{transition:transform var(--dur-slow) var(--ease)}
+.header-kural{transition:transform var(--dur-slow) var(--ease),opacity var(--dur-slow) var(--ease)}
+.brand-logo{transition:transform var(--dur-slow) var(--ease)}
+@media(max-width:900px){
+  .header.is-scrolled .hamburger{max-width:0;min-width:0;padding-left:0;padding-right:0;
+    margin-left:0;opacity:0;transform:translateX(10px) scale(.85);pointer-events:none}
+  .header.is-scrolled .header-kural{transform:scale(1.1)}
+}
+@media(max-width:420px){.header.is-scrolled .header-kural{transform:scale(1.12)}}
+
+/* Reduced motion (OS or Settings toggle): everything still, nothing hidden */
+@media(prefers-reduced-motion:reduce){
+  .search-suggest,.search-suggest .suggest-item,.settings-card,.onboard-card,
+  .kural-modal,.assistant-sheet,.fav-btn.is-fav,.slot.is-selected,
+  .option.is-selected{animation:none !important}
+  .hamburger,.auth-area,.header-kural,.brand-logo,.mini-card,.testimonial-card{transition:none !important}
+}
+html[data-reduce-motion="1"] .search-suggest,
+html[data-reduce-motion="1"] .search-suggest .suggest-item,
+html[data-reduce-motion="1"] .fav-btn.is-fav{animation:none !important}

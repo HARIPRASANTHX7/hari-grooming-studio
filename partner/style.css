@@ -912,3 +912,21 @@ input,select,textarea{min-width:0;max-width:100%}
   .admin-tab{font-size:.84rem;min-height:46px}
   .admin-add-row .btn{flex:1 1 100%}
 }
+
+/* Psychology polish (light touch, shared with customer):
+   gold = primary action, teal = trust/verified, green = success,
+   red = danger. One easing/duration language, symmetric header. */
+:root{--teal:#0f766e;--teal-ink:#0b5a54;--teal-soft:#e0f2f0;
+  --ease:cubic-bezier(.22,1,.36,1);--dur-fast:.18s;--dur:.28s;--dur-slow:.45s}
+.header{transition:box-shadow var(--dur) ease}
+.brand-logo{transition:transform var(--dur-slow) var(--ease)}
+.btn,.chip,.admin-tab,.booking-card,.app-card,.admin-stat{
+  transition:transform var(--dur-fast) var(--ease),background var(--dur-fast) ease,
+    border-color var(--dur-fast) ease,box-shadow var(--dur) ease}
+.btn:not(:disabled):active,.chip:active,.admin-tab:active{transform:scale(.97)}
+@media(hover:hover){.booking-card:hover,.app-card:hover{transform:translateY(-2px)}}
+:focus-visible{outline:3px solid var(--teal);outline-offset:2px}
+.verify-checks li.is-ok{color:var(--teal-ink);background:var(--teal-soft);border-color:transparent}
+@media(prefers-reduced-motion:reduce){
+  .header,.brand-logo,.btn,.chip,.admin-tab,.booking-card,.app-card,.admin-stat{transition:none !important}
+}
