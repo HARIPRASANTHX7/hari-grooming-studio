@@ -267,6 +267,7 @@ const writeLS = (k, v) => { try { localStorage.setItem(k, JSON.stringify(v)); } 
 const sb = (window.HGP_SUPABASE && window.supabase)
  ? window.supabase.createClient(window.HGP_SUPABASE.url, window.HGP_SUPABASE.publishableKey)
   : null;
+DEMO_STUDIOS.forEach(s => { s.isDemo = true; });
 let STUDIOS = DEMO_STUDIOS; // replaced by DB rows on load
 let demoMode = true; // until Supabase data arrives
 const getAllStudios = () => STUDIOS;
@@ -477,6 +478,7 @@ function mapStudio(row, services, barbers, reviews) {
   closeHour: hourOf(row.close_time, 21),
   hoursLabel: row.hours_label || `${fmtTime((row.open_time || '10:00').slice(0, 5))} – ${fmtTime((row.close_time || '21:00').slice(0, 5))}`,
   closedManually: row.is_open === false,
+  isDemo: row.is_demo === true,
   startingPrice: row.starting_price!= null? Number(row.starting_price) : null,
   tags: Array.isArray(row.tags)? row.tags : [],
   photo: safeImg(row.image_url, IMG('1585747860715-2ba37e788b70')),
@@ -511,8 +513,18 @@ async function loadStudios() {
   try {
   const [studios, services, barbers, reviews] = await Promise.all([
   sb.from('studios')
+ .select('id, slug, name, area, city, address, pincode, maps_url, latitude, longitude, image_url, gallery_urls, about, tags, rating, review_count, distance_km, offer_text, open_time, close_time, hours_label, weekly_off, is_open, status, starting_price, created_at, is_demo')
+ .eq('status', 'approved')
+ .then(async (r) => {
+  /* is_demo arrives with demo-studios.sql; retry without it so
+  studios still load before the migration runs. */
+  if (r.error && /is_demo|column|schema cache/i.test(String(r.error.message || ''))) {
+  return sb.from('studios')
  .select('id, slug, name, area, city, address, pincode, maps_url, latitude, longitude, image_url, gallery_urls, about, tags, rating, review_count, distance_km, offer_text, open_time, close_time, hours_label, weekly_off, is_open, status, starting_price, created_at')
- .eq('status', 'approved'),
+ .eq('status', 'approved');
+  }
+  return r;
+  }),
   sb.from('services').select('id, studio_id, slug, name, description, price, duration_min, is_active').eq('is_active', true),
   sb.from('barbers').select('id, studio_id, slug, name, role, experience_label, rating, image_url, is_active').eq('is_active', true),
   sb.from('reviews').select('id, studio_id, customer_name, rating, review_text, partner_reply, created_at')
@@ -689,6 +701,7 @@ const isOpenNow = (studio) => {
   const mins = istNowSeconds() / 60;
   return mins >= studio.openHour * 60 && mins < studio.closeHour * 60;
 };
+const demoBadge = (s) => s && s.isDemo ? '<span class="demo-badge" title="Demo studio — for testing">DEMO</span>' : '';
 const stars = (r) => '★★★★★'.slice(0, Math.round(r)) + '☆☆☆☆☆'.slice(0, 5 - Math.round(r));
 const reducedMotion = () => window.matchMedia('(prefers-reduced-motion: reduce)').matches;
 
@@ -1085,7 +1098,7 @@ function renderStudios(immediate = false) {
   aria-pressed="${String(!!(s.dbId && favouriteIds.has(s.dbId)))}">${s.dbId && favouriteIds.has(s.dbId)? '♥' : '♡'}</button>
   <div class="studio-body">
   <div class="studio-top">
-  <button class="studio-name" data-open="${esc(s.id)}">${esc(s.name)} <span class="verified-badge" title="Approved by Mudizo">✓ Verified</span></button>
+  <button class="studio-name" data-open="${esc(s.id)}">${esc(s.name)} ${demoBadge(s)} <span class="verified-badge" title="Approved by Mudizo">✓ Verified</span></button>
   <span class="rating">${s.rating.toFixed(1)} ★</span>
   </div>
   <p class="studio-meta">${esc(s.area)}${distanceLabel(s)? ' · ' + esc(distanceLabel(s)) : ''} · <span class="${open? 'open-now' : 'closed-now'}">${open? 'Open now' : 'Closed'}</span></p>
@@ -1304,10 +1317,11 @@ function openStudio(id) {
   <img src="${esc(imgAt(s.photo, 1400))}" srcset="${esc(imgSrcset(s.photo, [900, 1400, 1800]))}" sizes="(max-width: 1100px) 100vw, 1100px" alt="${esc(s.name)}" loading="eager" decoding="async" fetchpriority="high">
   <div class="shade"></div>
   <div class="detail-hero-text">
-  <h2>${esc(s.name)} <span class="verified-badge">✓ Verified</span></h2>
+  <h2>${esc(s.name)} ${demoBadge(s)} <span class="verified-badge">✓ Verified</span></h2>
   <p><span class="rating">${s.rating.toFixed(1)} ★</span> ${s.reviews.toLocaleString('en-IN')} reviews · ${esc(s.area)}${distanceLabel(s)? ' · ' + esc(distanceLabel(s)) : ''} · ${open? 'Open now' : 'Closed now'}</p>
   </div>
   </div>
+  ${s.isDemo ? '<p class="demo-note">Demo studio — for testing. Details, ratings and reviews shown here are sample data.</p>' : ''}
   <div class="detail-grid">
   <div>
   <div class="panel today-slots-panel" id="todaySlotsPanel">${todaySlotsHtml(s)}</div>
@@ -1337,6 +1351,7 @@ function openStudio(id) {
   </div>`).join('')
   : '<p class="about">Barber details coming soon.</p>'}
   <h3>Reviews</h3>
+  ${s.isDemo ? '<p class="demo-note">Demo studio — ratings and reviews are sample data for testing.</p>' : ''}
   ${s.reviewsList.length? s.reviewsList.map(r => `
   <div class="review"><strong>${esc(r.name)}</strong> <span class="stars">${stars(r.rating)}</span>${r.date? ` <span class="review-date">${esc(fmtReviewDate(r.date))}</span>` : ''}${r.text? `<p>${esc(r.text)}</p>` : ''}${r.reply? `<p class="review-reply">Studio reply: ${esc(r.reply)}</p>` : ''}</div>`).join('')
   : '<p class="about">No reviews yet — be the first to visit.</p>'}
@@ -1926,11 +1941,11 @@ function renderSheet(direction = 'next') {
 
   document.querySelectorAll('#sheetProgress span').forEach((seg, i) =>
   seg.classList.toggle('is-done', i < Math.min(sheetStep, 4)));
-  $('sheetStepLabel').textContent = booking.reschedule
+  $('sheetStepLabel').textContent = (booking.reschedule
  ? 'Pick a new date & time · same services, same booking ID'
  : sheetStep <= 4
  ? `Step ${sheetStep} of 4 · ${STEP_LABELS[sheetStep]}`
-  : STEP_LABELS[5];
+  : STEP_LABELS[5]) + (s.isDemo ? ' · DEMO studio — for testing' : '');
   $('sheetTitle').textContent = sheetStep === 5? 'Booking confirmed'
  : booking.reschedule? 'Reschedule booking' : 'Book a slot';
 
@@ -2080,7 +2095,7 @@ function stepHtml(s) {
   </label>
   </div>
   <div class="summary">
-  <div><span>Studio</span><strong>${esc(s.name)}, ${esc(s.area)}</strong></div>
+  <div><span>Studio</span><strong>${esc(s.name)}, ${esc(s.area)} ${demoBadge(s)}</strong></div>
   <div><span>Services</span><strong>${esc(servicesLabel())}</strong></div>
   <div><span>Total time</span><strong>${totalDuration()} mins</strong></div>
   <div><span>Barber</span><strong>${esc(selectedBarberName())}</strong></div>
@@ -3885,7 +3900,7 @@ function rememberRecentStudio(id) {
 function miniStudioCard(s) {
   return `<button class="mini-card" data-mini-open="${esc(s.id)}" type="button">
   <img src="${esc(imgAt(s.photo, 600))}" srcset="${esc(imgSrcset(s.photo, [400, 600]))}" sizes="200px" alt="" loading="lazy" decoding="async">
-  <span class="mini-card-body"><strong>${esc(s.name)}</strong>
+  <span class="mini-card-body"><strong>${esc(s.name)} ${demoBadge(s)}</strong>
   <small>${esc(s.area)} · ${s.rating.toFixed(1)} ★ · From ${esc(priceLabel(s))}</small></span>
   </button>`;
 }

@@ -213,6 +213,9 @@ function toast(msg) {
   toastTimer = setTimeout(() => { el.hidden = true; }, 4200);
 }
 
+const demoBadge = (s) => s && s.is_demo === true
+  ? '<span class="demo-badge" title="Demo studio — for testing">DEMO</span>' : '';
+
 /* ---------- Migration-missing friendly handling ---------- */
 function isMissingBackend(error) {
   if (!error) return false;
@@ -1625,7 +1628,7 @@ function renderDashboard() {
   <div class="panel studio-status-card">
   <img src="${esc(imgAt(safeImg(studio.image_url, DEFAULT_PHOTO), 1400))}" srcset="${esc(imgSrcset(safeImg(studio.image_url, DEFAULT_PHOTO), [800, 1200, 1600]))}" sizes="(max-width: 900px) 100vw, 900px" alt="${esc(studio.name)}" loading="eager" decoding="async" fetchpriority="high">
   <div>
-  <h3>${esc(studio.name)} <span class="status ${st.cls}">${st.label}</span></h3>
+  <h3>${esc(studio.name)} ${demoBadge(studio)} <span class="status ${st.cls}">${st.label}</span></h3>
   <p>${esc(studio.area)}${studio.city? ', ' + esc(studio.city) : ''}${studio.pincode? ' – ' + esc(studio.pincode) : ''} · ${esc(studio.hours_label || (fmtTime(studio.open_time) + ' – ' + fmtTime(studio.close_time)))}</p>
   <p><span class="rating">${Number(studio.rating || 0).toFixed(1)} ★</span> ${(studio.review_count || 0).toLocaleString('en-IN')} reviews · From ${inr(studio.starting_price)}</p>
   <p class="${live && studio.is_open? 'open-now' : 'closed-now'}">${live
@@ -1897,6 +1900,7 @@ function adminActionButtons(s, small = true) {
   } else if (s.status === 'rejected') {
   btns.push(`<button class="btn btn-gold ${cls}" data-admin-status="approved" data-studio="${s.id}">Approve</button>`);
   }
+  btns.push(`<button class="btn btn-ghost ${cls}" data-admin-demo="${s.id}" data-demo-next="${s.is_demo === true ? '0' : '1'}">${s.is_demo === true ? 'Mark real' : 'Mark demo'}</button>`);
   if (small) btns.push(`<button class="btn btn-ghost ${cls}" data-admin-edit-btn="${s.id}">Edit</button>`);
   return btns.join('');
 }
@@ -1908,6 +1912,8 @@ function bindAdminButtons(root) {
   btn.addEventListener('click', () => setStatus(btn.dataset.studio, btn.dataset.adminStatus, btn)));
   root.querySelectorAll('[data-admin-edit-btn]').forEach(btn =>
   btn.addEventListener('click', () => openAdminEdit(btn.dataset.adminEditBtn)));
+  root.querySelectorAll('[data-admin-demo]').forEach(btn =>
+  btn.addEventListener('click', () => setStudioDemo(btn.dataset.adminDemo, btn.dataset.demoNext === '1', btn)));
 }
 /* ----- Tabs ----- */
 function setAdminTab(tab, opts = {}) {
@@ -2030,7 +2036,7 @@ function adminShopCard(s) {
   <img class="admin-shop-photo" src="${esc(imgAt(safeImg(s.image_url, DEFAULT_PHOTO), 500))}" srcset="${esc(imgSrcset(safeImg(s.image_url, DEFAULT_PHOTO), [300, 500, 800]))}" sizes="120px" alt="${esc(s.name)}" loading="lazy" decoding="async">
   <div class="admin-shop-main">
   <div class="booking-head" style="margin-bottom:2px">
-  <strong class="admin-shop-name">${esc(s.name)}</strong>
+  <strong class="admin-shop-name">${esc(s.name)} ${demoBadge(s)}</strong>
   <span class="status ${st.cls}">${st.label}</span>
   </div>
   <p class="booking-meta">${esc(s.area)}${s.city? ', ' + esc(s.city) : ''} ·
@@ -2811,6 +2817,21 @@ function startAdminPoll() {
   }, 45000);
 }
 
+async function setStudioDemo(studioId, isDemo, btn) {
+  const done = busy(btn, 'Updating…');
+  const { error } = await sb.rpc('admin_set_studio_demo',
+    { p_studio_id: studioId, p_is_demo: isDemo });
+  done();
+  if (error) {
+    toast(isMissingBackend(error) ? MIGRATION_MSG
+      : /admin_only/.test(String(error.message || ''))
+        ? 'Admin access only.' : 'Could not update — please try again.');
+    return;
+  }
+  closeModal();
+  await refreshAdmin();
+  toast(isDemo ? 'Marked as DEMO studio.' : 'Marked as real studio — DEMO badge removed.');
+}
 async function setStatus(studioId, status, btn) {
   const labels = { approved: 'Approving…', rejected: 'Rejecting…', suspended: 'Suspending…' };
   const done = busy(btn, labels[status] || 'Updating…');
@@ -2848,7 +2869,7 @@ function openAdminStudio(studioId) {
     .some(r => r.studio_id === s.id && r.status === 'pending');
   openModal(`
   <div class="modal-head">
-  <div><h3>${esc(s.name)} <span class="status ${st.cls}">${st.label}</span></h3>
+  <div><h3>${esc(s.name)} ${demoBadge(s)} <span class="status ${st.cls}">${st.label}</span></h3>
   <p>${esc(s.area)}${s.city? ', ' + esc(s.city) : ''} · ${Number(s.rating || 0).toFixed(1)} ★ · ${(s.review_count || 0).toLocaleString('en-IN')} reviews · From ${inr(s.starting_price)}</p></div>
   <button class="sheet-close" data-close-modal aria-label="Close">✕</button>
   </div>

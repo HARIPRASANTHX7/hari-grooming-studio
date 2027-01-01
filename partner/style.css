@@ -1395,3 +1395,6 @@ input:focus,select:focus,textarea:focus{border-color:var(--gold);box-shadow:0 0 
   .about-cta .btn{width:100%;min-height:50px}
 }
 @media(prefers-reduced-motion:reduce){.trust-card{transition:none}.trust-card:hover{transform:none}}
+
+/* DEMO studio badge — neat gold outline, clear but not loud. */
+.demo-badge{display:inline-block;vertical-align:middle;font-size:.68rem;font-weight:800;letter-spacing:.08em;color:var(--gold-text,#7a5c07);background:transparent;border:1.5px solid var(--gold,#c9a227);border-radius:999px;padding:.1rem .5rem;white-space:nowrap}
