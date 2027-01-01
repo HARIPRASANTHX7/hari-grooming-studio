@@ -1098,7 +1098,6 @@ function renderStudios(immediate = false) {
   el.addEventListener('click', () => toggleFavourite(el.dataset.fav)));
   initStudioSliders(grid);
   renderHomeSections();
-  renderOffersStrip();
   renderReminderBanners();
   grid.classList.remove('is-updating');
   };
@@ -4159,22 +4158,6 @@ async function confirmReschedule() {
   closeSheet(() => { showView('bookings'); });
 }
 
-function renderOffersStrip() {
-  const wrap = $('offersStrip');
-  if (!wrap) return;
-  const offers = getAllStudios().filter(s => s.offer && bookable(s)).slice(0, 8);
-  if (!offers.length) { wrap.innerHTML = ''; return; }
-  wrap.innerHTML = `<div class="offers-strip">
-  <h3>Offers near you</h3>
-  <div class="offers-row">${offers.map(s => `
-  <button class="offer-card" data-offer-open="${esc(s.id)}" type="button">
-  <strong>${esc(s.offer)}</strong>
-  <span>${esc(s.name)} · ${esc(s.area)}</span>
-  </button>`).join('')}</div>
-  </div>`;
-  wrap.querySelectorAll('[data-offer-open]').forEach(btn =>
-  btn.addEventListener('click', () => openStudio(btn.dataset.offerOpen)));
-}
 const mudizoUrl = () => window.location.origin + window.location.pathname;
 function shareWhatsApp(text) {
   window.open('https://wa.me/?text=' + encodeURIComponent(text),
