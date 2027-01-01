@@ -114,30 +114,13 @@ html.splash-off .splash{display:none !important}
   <span class="header-kural-line" id="headerKuralLine1" lang="ta"></span>
   <span class="header-kural-line" id="headerKuralLine2" lang="ta"></span>
   </div>
-  <nav class="nav" aria-label="Main">
-  <button class="nav-link is-active" data-nav="home">Studios</button>
-  <button class="nav-link" data-nav="bookings">My Bookings <span class="nav-badge" id="bookingCount" hidden>0</span></button>
-  <button class="nav-link" type="button" data-feedback-open>Feedback</button>
-  <button class="nav-link" type="button" id="updatesBtn">Updates <span class="nav-badge" id="updatesBadge" hidden>0</span></button>
-  <button class="nav-link" type="button" id="settingsBtn">Settings</button>
-  </nav>
   <div class="auth-area" id="authArea">
-  <button class="btn btn-gold btn-sm auth-login-btn" id="authLoginBtn" type="button">Login</button>
-  <button class="auth-profile-btn" id="authProfileBtn" type="button" hidden aria-label="My account">
-  <span class="auth-avatar" id="authAvatar" aria-hidden="true">✓</span>
+  <button class="auth-profile-btn" id="authProfileBtn" type="button" aria-label="My account">
+  <span class="auth-avatar" id="authAvatar" aria-hidden="true">M</span>
   <span class="auth-profile-name" id="authProfileName">Account</span>
+  <span class="nav-badge auth-badge" id="accountBadge" hidden>0</span>
   </button>
   </div>
-  <button class="hamburger" id="hamburger" aria-label="Open menu" aria-expanded="false">⋮</button>
-  </div>
-  <div class="mobile-nav" id="mobileNav" hidden>
-  <button data-nav="home">Studios</button>
-  <button data-nav="bookings">My Bookings</button>
-  <button type="button" data-feedback-open>Feedback</button>
-  <button type="button" id="mobileUpdatesBtn">Updates</button>
-  <button type="button" id="howItWorksBtn">How Mudizo works</button>
-  <button type="button" id="mobileSettingsBtn">Settings</button>
-  <button id="mobileAuthBtn" type="button">Login with Google</button>
   </div>
 </header>
 <div class="offline-banner" id="offlineBanner" role="status" aria-live="polite" hidden></div>
@@ -293,13 +276,7 @@ html.splash-off .splash{display:none !important}
   <div>
   <h4>Explore</h4>
   <button data-nav="home">All studios</button>
-  <button data-nav="bookings">My bookings</button>
   <button type="button" id="howItWorksBtnFooter">How Mudizo works</button>
-  </div>
-  <div>
-  <h4>Feedback</h4>
-  <p class="fine">Tell us what you think.</p>
-  <button type="button" class="btn btn-gold feedback-footer-btn" data-feedback-open>Share your feedback</button>
   </div>
   <div class="footer-connect-col">
   <h4>Connect with us</h4>
@@ -380,7 +357,7 @@ html.splash-off .splash{display:none !important}
 </div>
 
 
-<!-- ============ SETTINGS (three-dot menu) ============ -->
+<!-- ============ SETTINGS ============ -->
 <div class="settings-backdrop" id="settingsModal" hidden>
   <div class="settings-card" role="dialog" aria-modal="true" aria-labelledby="settingsTitle">
   <button type="button" class="kural-modal-close" id="settingsClose" aria-label="Close settings">✕</button>

@@ -1607,3 +1607,13 @@ html[data-reduce-motion="1"] .skel::after{animation:none}
 .offline-banner{bottom:calc(78px + env(safe-area-inset-bottom))}
 html[data-theme="dark"] ::placeholder{color:#a89f8a}
 html[data-theme="dark"] .review-star{color:#a89f8a}
+
+/* Account-only header (no three-dot menu): logo | kural | account */
+.header-in{gap:10px}
+.auth-area{margin-left:auto}
+.auth-profile-btn{position:relative}
+.auth-badge{position:absolute;top:-6px;right:-6px;min-width:20px;height:20px;padding:0 5px;border-radius:99px;display:inline-flex;align-items:center;justify-content:center;font-size:.72rem;font-weight:800}
+.auth-badge[hidden]{display:none}
+.footer-grid{grid-template-columns:1.6fr .8fr 1.2fr}
+@media(max-width:860px){.footer-grid{grid-template-columns:1fr 1fr}.footer-brand{grid-column:1/-1}}
+@media(max-width:420px){.footer-grid{grid-template-columns:1fr}.footer-connect-col{grid-column:1/-1}}

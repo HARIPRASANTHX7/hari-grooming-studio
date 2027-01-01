@@ -355,22 +355,18 @@ async function loadProfile() {
 }
 
 function renderAuthChrome() {
-  const loginBtn = $('authLoginBtn');
   const profileBtn = $('authProfileBtn');
-  const mobileBtn = $('mobileAuthBtn');
-  if (!loginBtn ||!profileBtn) return;
-  if (currentUser) {
-  loginBtn.hidden = true;
+  if (!profileBtn) return;
   profileBtn.hidden = false;
-  const name = profileName() || 'Account';
-  $('authProfileName').textContent = name.split(' ')[0];
-  $('authAvatar').textContent = (name.trim()[0] || '✓').toUpperCase();
-  if (mobileBtn) mobileBtn.textContent = 'My account · ' + name.split(' ')[0];
+  if (currentUser) {
+    const name = profileName() || 'Account';
+    $('authProfileName').textContent = name.split(' ')[0];
+    $('authAvatar').textContent = (name.trim()[0] || 'M').toUpperCase();
   } else {
-  loginBtn.hidden = false;
-  profileBtn.hidden = true;
-  if (mobileBtn) mobileBtn.textContent = 'Login with Google';
+    $('authProfileName').textContent = 'Account';
+    $('authAvatar').textContent = 'M';
   }
+  if (currentView === 'profile') renderProfilePage();
 }
 
 async function loginWithGoogle() {
@@ -874,7 +870,7 @@ function watchReveal(root = document) {
 function watchHeaderShadow() {
   const h = document.querySelector('.header');
   if (!h) return;
-  /* Shadow only — is-scrolled (three-dot collapse) is owned solely by
+  /* Shadow only — is-scrolled (bar expand) is owned solely by
      headerScroll below; two handlers toggling it fought and snapped. */
   const onScroll = () => h.classList.toggle('has-shadow', window.scrollY > 8);
   onScroll();
@@ -887,7 +883,7 @@ function watchHeaderShadow() {
   Small interactions (filter, select, approve) never touch scroll. */
 /* ---------- Mobile back-button / history layers ----------
   Every open layer (view, studio, booking step, assistant,
-  feedback, menu) pushes one history entry, so Android/PWA
+  feedback) pushes one history entry, so Android/PWA
   Back closes the top layer instead of exiting the app.
   At the root nothing is pushed, so Back exits normally. */
 const navStack = [];
@@ -946,16 +942,11 @@ function navReplaceUrl(url) {
 const VIEWS = ['home', 'studio', 'bookings', 'profile'];
 let currentView = 'home';
 const viewScroll = { home: 0, studio: 0, bookings: 0, profile: 0 };
-function closeMenuInternal() {
-  $('mobileNav').hidden = true;
-  $('hamburger').setAttribute('aria-expanded', 'false');
-}
 function showViewInternal(name, restoreScroll) {
   viewScroll[currentView] = window.scrollY;
   currentView = name;
   VIEWS.forEach(v => $('view-' + v).classList.toggle('is-active', v === name));
   document.querySelectorAll('.nav-link').forEach(b => b.classList.toggle('is-active', b.dataset.nav === name));
-  closeMenuInternal();
   if (restoreScroll != null) window.scrollTo({ top: restoreScroll, behavior: 'auto' });
   else if (window.scrollY > 10) window.scrollTo({ top: 0, behavior: reducedMotion()? 'auto' : 'smooth' });
   if (name === 'bookings') renderMyBookings();
@@ -964,8 +955,7 @@ function showViewInternal(name, restoreScroll) {
 }
 function showView(name, opts = {}) {
   if (navRestoring || opts.noPush) { showViewInternal(name, opts.restoreScroll); return; }
-  if (navHas('menu')) { navCloseType('menu', () => showView(name, opts)); return; }
-  if (name === currentView) { closeMenuInternal(); return; }
+  if (name === currentView) return;
   if (name === 'home') {
     /* Going home unwinds view/studio layers instead of stacking. */
     const idx = navStack.findIndex(e => e.type === 'view' || e.type === 'studio');
@@ -989,13 +979,13 @@ function refreshBadges() {
   });
   const waitlistOpen = (myWaitlist || [])
   .filter(w => w.status === 'notified').length;
-  $('bookingCount').hidden = active + waitlistOpen === 0;
-  $('bookingCount').textContent = active + waitlistOpen;
-  const ub = $('updatesBadge');
-  if (ub && typeof unreadNotificationCount === 'function') {
-    const unread = currentUser ? unreadNotificationCount() : 0;
-    ub.hidden = unread === 0;
-    ub.textContent = unread;
+  const unread = (currentUser && typeof unreadNotificationCount === 'function')
+    ? unreadNotificationCount() : 0;
+  const ab = $('accountBadge');
+  if (ab) {
+    const total = active + waitlistOpen + unread;
+    ab.hidden = total === 0;
+    ab.textContent = total;
   }
 }
 
@@ -2624,7 +2614,7 @@ function renderProfilePage() {
   const row = (icon,label,sub,action) => `<button class="profile-row" type="button" data-profile-action="${action}"><span class="profile-row-icon" aria-hidden="true">${icon}</span><span class="profile-row-text"><strong>${label}</strong>${sub?`<small>${sub}</small>`:''}</span><span class="profile-chev" aria-hidden="true">›</span></button>`;
   if (!currentUser) {
     wrap.innerHTML = `<div class="profile-hero"><span class="auth-avatar large">M</span><div><h2>Welcome to Mudizo</h2><p>Your style, your way</p></div></div>
-    <div class="profile-section">${row('◷','Your bookings','Login to see your appointments','bookings')}${row('♡','Favourites','Studios you love','favourites')}${row('⚙','Settings','Language, theme, sound','settings')}${row('i','About Mudizo','Your style, your way','about')}</div>
+    <div class="profile-section">${row('◷','Your bookings','Login to see your appointments','bookings')}${row('♡','Favourites','Studios you love','favourites')}${row('⚙','Settings','Language, theme, sound','settings')}${row('✎','Send feedback','Tell us what you think','feedback')}${row('?','How Mudizo works','Find, book, pay at shop','how')}${row('i','About Mudizo','Your style, your way','about')}</div>
     <button class="btn btn-google profile-login" id="profileLogin" type="button"><span class="google-g" aria-hidden="true">G</span> Continue with Google</button>`;
   } else {
     const name = profileName() || 'Account';
@@ -2661,6 +2651,7 @@ function renderProfilePage() {
     else if(a==='updates') openUpdates();
     else if(a==='settings'&&window.__mudizoOpenSettings) window.__mudizoOpenSettings();
     else if(a==='feedback') openFeedback();
+    else if(a==='how') openOnboarding();
     else if(a==='about') toast('Mudizo — Your style, your way. Book grooming studios near you.');
     else if(a==='logout'){logoutCustomer();showView('home');}
   }));
@@ -2959,10 +2950,6 @@ async function submitFeedback() {
 /* Footer / header / menu entry: jump to My Bookings with the
   feedback form already open. */
 function openFeedback(prefill) {
-  if (!navRestoring && navHas('menu')) {
-    navCloseType('menu', () => openFeedback(prefill));
-    return;
-  }
   const wasOpen = feedbackFormOpen;
   feedbackFormOpen = true;
   if (prefill) feedbackPrefill = prefill;
@@ -3950,8 +3937,7 @@ function bindOnboarding() {
   ['howItWorksBtn', 'howItWorksBtnFooter'].forEach(id => {
     const b = $(id);
     if (b) b.addEventListener('click', () => {
-      if (navHas('menu')) navCloseType('menu', openOnboarding);
-      else openOnboarding();
+      openOnboarding();
     });
   });
 }
@@ -4090,7 +4076,6 @@ function renderNotificationSection() {
   });
 }
 function openUpdates() {
-  if (navHas('menu')) { navCloseType('menu', openUpdates); return; }
   showView('bookings');
   setTimeout(() => {
     const el = $('notificationSection');
@@ -4585,22 +4570,7 @@ function init() {
   both are ready (Google redirect lands back here). */
   Promise.all([loadStudios(), initAuth()]).then(restorePendingBooking);
 
-  $('authLoginBtn').addEventListener('click', loginWithGoogle);
   $('authProfileBtn').addEventListener('click', () => showView('profile'));
-  $('mobileAuthBtn').addEventListener('click', () => {
-  const go = () => { if (currentUser) showView('profile'); else loginWithGoogle(); };
-  if (navHas('menu')) navCloseType('menu', go); else go();
-  });
-  $('hamburger').addEventListener('click', () => {
-  const nav = $('mobileNav');
-  if (!nav.hidden) {
-    if (navHas('menu')) navCloseType('menu'); else closeMenuInternal();
-    return;
-  }
-  nav.hidden = false;
-  $('hamburger').setAttribute('aria-expanded', 'true');
-  if (!navRestoring && !navHas('menu')) navPush('menu', closeMenuInternal);
-  });
 
   /* Filtering updates the grid in place — the page never moves. */
   $('searchInput').addEventListener('input', (e) => { filters.query = e.target.value; syncSearchClear(); renderStudios(); renderSuggestions(); });
@@ -4628,10 +4598,6 @@ function init() {
     filters.availableToday = e.target.checked;
     if (filters.availableToday && !todayAvailLoaded) fetchTodayAvailability();
     renderStudios();
-  });
-  ['updatesBtn', 'mobileUpdatesBtn'].forEach(id => {
-    const b = $(id);
-    if (b) b.addEventListener('click', openUpdates);
   });
   $('sortSelect').addEventListener('change', (e) => { filters.sort = e.target.value; renderStudios(); });
   $('clearFilters').addEventListener('click', clearAllFilters);
@@ -4816,7 +4782,7 @@ window.addEventListener('error', () => {
   catch (e) { /* toast not ready yet */ }
 });
 
-/* ---- Settings (three-dot menu) ----
+/* ---- Settings ----
    Meaning language, theme, text size, sound, reminders, reduce
    animation. Saved on this device (hg-settings). */
 (function mudizoSettings() {
@@ -4870,14 +4836,6 @@ window.addEventListener('error', () => {
   function open() { syncForm(); modal.hidden = false; }
   function close() { modal.hidden = true; }
   window.__mudizoOpenSettings = open;
-  ['settingsBtn', 'mobileSettingsBtn'].forEach((id) => {
-    const btn = $id(id);
-    if (btn) btn.addEventListener('click', () => {
-      const nav = $id('mobileNav');
-      if (nav && !nav.hidden) { nav.hidden = true; const hb = $id('hamburger'); if (hb) hb.setAttribute('aria-expanded', 'false'); }
-      open();
-    });
-  });
   $id('settingsClose').addEventListener('click', close);
   modal.addEventListener('click', (e) => { if (e.target === modal) close(); });
   document.addEventListener('keydown', (e) => { if (e.key === 'Escape' && !modal.hidden) close(); });
@@ -4894,51 +4852,26 @@ window.addEventListener('error', () => {
   });
 })();
 
-/* ---- Header scroll: three-dot leaves, account slides into its
-   place, kural grows into the freed space. Reverse at the top. */
+/* ---- Header scroll: whole bar expands, account slides/scales,
+   kural grows. Reverse at the top. ---- */
 (function headerScroll() {
   const header = document.querySelector('.header');
   if (!header) return;
   let scrolled = false;
   let ticking = false;
-  function onScroll() {
-    if (ticking) return;
-    ticking = true;
-    requestAnimationFrame(() => {
-      ticking = false;
-      apply();
-    });
-  }
   function apply() {
     const y = window.scrollY || document.documentElement.scrollTop || 0;
     let changed = false;
-    if (!scrolled && y > 48) {
-      scrolled = true;
-      changed = true;
-      header.classList.add('is-scrolled');
-      const hb0 = document.getElementById('hamburger');
-      if (hb0) hb0.tabIndex = -1;
-      const nav = document.getElementById('mobileNav');
-      if (nav && !nav.hidden) {
-        nav.hidden = true;
-        const hb = document.getElementById('hamburger');
-        if (hb) hb.setAttribute('aria-expanded', 'false');
-      }
-    } else if (scrolled && y < 12) {
-      scrolled = false;
-      changed = true;
-      header.classList.remove('is-scrolled');
-      const hb1 = document.getElementById('hamburger');
-      if (hb1) hb1.removeAttribute('tabindex');
-    }
-    /* Refit once per state change (after the symmetric transition),
-       not on every scroll event — that forced reflow and jank. */
-    if (changed && window.__mudizoFitKural) {
-      setTimeout(() => window.__mudizoFitKural(), 470);
-    }
+    if (!scrolled && y > 48) { scrolled = true; changed = true; header.classList.add('is-scrolled'); }
+    else if (scrolled && y < 12) { scrolled = false; changed = true; header.classList.remove('is-scrolled'); }
+    if (changed && window.__mudizoFitKural) setTimeout(() => window.__mudizoFitKural(), 470);
   }
-  window.addEventListener('scroll', onScroll, { passive: true });
-  onScroll();
+  window.addEventListener('scroll', () => {
+    if (ticking) return;
+    ticking = true;
+    requestAnimationFrame(() => { ticking = false; apply(); });
+  }, { passive: true });
+  apply();
 })();
 
 /* ---- Daily Thirukkural (header centre) ----
