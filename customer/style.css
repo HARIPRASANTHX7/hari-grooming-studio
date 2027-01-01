@@ -854,9 +854,9 @@ img,svg,video{max-width:100%}
 .feedback-footer-btn{margin-top:12px;min-height:48px}
 
 /* Mudizo Assistant help chat */
-.assistant-fab{position:fixed;right:16px;bottom:calc(16px + env(safe-area-inset-bottom));z-index:80;display:inline-flex;align-items:center;gap:7px;background:var(--dark);color:var(--on-dark);border:1.5px solid var(--gold);border-radius:99px;padding:12px 18px;font-weight:800;box-shadow:var(--shadow-lg);min-height:52px}
+.assistant-fab{position:fixed;right:14px;bottom:calc(10px + env(safe-area-inset-bottom));z-index:80;display:inline-flex;align-items:center;gap:7px;background:var(--dark);color:var(--on-dark);border:1.5px solid var(--gold);border-radius:99px;padding:12px 18px;font-weight:800;box-shadow:var(--shadow-lg);min-height:52px}
 .assistant-fab:hover{background:var(--dark-2)}
-.assistant-sheet{position:fixed;right:12px;bottom:calc(80px + env(safe-area-inset-bottom));z-index:85;width:min(380px,calc(100vw - 24px));max-width:calc(100vw - 24px);max-height:min(560px,calc(100dvh - 110px));display:flex;flex-direction:column;background:var(--surface);border:1px solid var(--line);border-radius:20px;box-shadow:var(--shadow-lg);overflow:hidden;animation:viewIn .25s ease both}
+.assistant-sheet{position:fixed;right:12px;bottom:calc(72px + env(safe-area-inset-bottom));z-index:85;width:min(380px,calc(100vw - 24px));max-width:calc(100vw - 24px);max-height:min(560px,calc(100dvh - 110px));display:flex;flex-direction:column;background:var(--surface);border:1px solid var(--line);border-radius:20px;box-shadow:var(--shadow-lg);overflow:hidden;animation:viewIn .25s ease both}
 .assistant-head{display:flex;align-items:flex-start;justify-content:space-between;gap:12px;background:var(--dark);color:var(--on-dark);padding:14px 16px}
 .assistant-head>div{min-width:0}
 .assistant-head p{color:var(--on-dark-muted);font-size:.85rem;margin-top:2px}
@@ -876,8 +876,10 @@ img,svg,video{max-width:100%}
 .assistant-input-row .btn{flex:none}
 /* Keep the help button clear of the sticky mobile Book bar */
 @media(max-width:760px){
-  .assistant-fab{bottom:calc(92px + env(safe-area-inset-bottom));right:12px;padding:11px 15px}
-  .assistant-sheet{bottom:calc(156px + env(safe-area-inset-bottom));max-height:calc(100dvh - 176px)}
+  .assistant-fab{bottom:calc(12px + env(safe-area-inset-bottom));right:12px;padding:11px 15px}
+  .assistant-sheet{bottom:calc(74px + env(safe-area-inset-bottom));max-height:calc(100dvh - 94px)}
+  body:has(.mobile-book-bar) .assistant-fab{bottom:calc(92px + env(safe-area-inset-bottom))}
+  body:has(.mobile-book-bar) .assistant-sheet{bottom:calc(156px + env(safe-area-inset-bottom));max-height:calc(100dvh - 176px)}
 }
 
 /* Features batch 1 */
