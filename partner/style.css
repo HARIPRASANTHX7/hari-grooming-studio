@@ -653,7 +653,7 @@ details.edit-panel[open]>summary::after{content:'▴'}
 .booking-services-detail{color:var(--muted);font-size:.9rem;line-height:1.55;margin:2px 0 7px;overflow-wrap:anywhere}
 
 /* ============ Admin redesign: overview + tabs (app style) ============
-   Zomato Partner stat cards + BookMyShow ticket bookings.
+   partner stat cards + ticket ticket bookings.
    Shops / Bookings / Blocked are separate sticky tabs. */
 .admin-title-row{display:flex;justify-content:space-between;align-items:flex-start;gap:14px;flex-wrap:wrap;margin-bottom:20px}
 .admin-title-row .btn{min-height:44px}
@@ -684,7 +684,7 @@ details.edit-panel[open]>summary::after{content:'▴'}
 .count-pill.has{background:var(--green-soft);border-color:var(--green);color:var(--green)}
 .admin-contact-btn{display:inline-flex;align-items:center;min-height:32px;padding:3px 11px;border:1.5px solid var(--gold);border-radius:99px;color:var(--gold-text);font-weight:700;font-size:.82rem;text-decoration:none;margin-left:6px;vertical-align:middle;background:var(--surface)}
 .admin-contact-btn:hover{background:var(--gold-soft)}
-/* Booking tickets (BookMyShow style): date stub + details */
+/* Booking tickets (ticket style): date stub + details */
 .admin-day-head{font-size:1.05rem;margin:22px 0 12px}
 .admin-day-head:first-child{margin-top:6px}
 .admin-day-head span{color:var(--muted);font-weight:600;font-size:.9rem}

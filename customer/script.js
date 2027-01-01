@@ -943,9 +943,9 @@ function navReplaceUrl(url) {
   } catch (e) { /* ignore */ }
 }
 
-const VIEWS = ['home', 'studio', 'bookings'];
+const VIEWS = ['home', 'studio', 'bookings', 'profile'];
 let currentView = 'home';
-const viewScroll = { home: 0, studio: 0, bookings: 0 };
+const viewScroll = { home: 0, studio: 0, bookings: 0, profile: 0 };
 function closeMenuInternal() {
   $('mobileNav').hidden = true;
   $('hamburger').setAttribute('aria-expanded', 'false');
@@ -959,6 +959,7 @@ function showViewInternal(name, restoreScroll) {
   if (restoreScroll != null) window.scrollTo({ top: restoreScroll, behavior: 'auto' });
   else if (window.scrollY > 10) window.scrollTo({ top: 0, behavior: reducedMotion()? 'auto' : 'smooth' });
   if (name === 'bookings') renderMyBookings();
+  if (name === 'profile') renderProfilePage();
   refreshBadges();
 }
 function showView(name, opts = {}) {
@@ -2126,7 +2127,7 @@ function slotsHtml(s) {
   const stateOf = (t) =>
   slotTaken(s.id, booking.date, t, booking.barberId, dur)? 'sold' : 'free';
   const anyFree = times.some(t => stateOf(t) === 'free');
-  /* Future SOLD times stay visible (BookMyShow style); past times
+  /* Future SOLD times stay visible (ticket style); past times
   are gone, so a sold-out evening reads short and clear. */
   const note = anyFree? ''
   : `<p class="no-slots sold-out-note">Sold out on this date — please pick another day.</p>${nextDayBtnHtml(s)}`;
@@ -2602,6 +2603,57 @@ function renderAccountCard() {
   changeBtn.textContent = 'Change';
   }
   });
+}
+
+
+/* ---------- Profile page ---------- */
+function renderProfilePage() {
+  const wrap = $('profilePage'); if (!wrap) return;
+  const settings = window.__mudizoSettings ? window.__mudizoSettings() : {};
+  const langNames = { ta:'Tamil', en:'English', hi:'Hindi', te:'Telugu', ml:'Malayalam', kn:'Kannada' };
+  const row = (icon,label,sub,action) => `<button class="profile-row" type="button" data-profile-action="${action}"><span class="profile-row-icon" aria-hidden="true">${icon}</span><span class="profile-row-text"><strong>${label}</strong>${sub?`<small>${sub}</small>`:''}</span><span class="profile-chev" aria-hidden="true">›</span></button>`;
+  if (!currentUser) {
+    wrap.innerHTML = `<div class="profile-hero"><span class="auth-avatar large">M</span><div><h2>Welcome to Mudizo</h2><p>Your style, your way</p></div></div>
+    <div class="profile-section">${row('◷','Your bookings','Login to see your appointments','bookings')}${row('♡','Favourites','Studios you love','favourites')}${row('⚙','Settings','Language, theme, sound','settings')}${row('i','About Mudizo','Your style, your way','about')}</div>
+    <button class="btn btn-google profile-login" id="profileLogin" type="button"><span class="google-g" aria-hidden="true">G</span> Continue with Google</button>`;
+  } else {
+    const name = profileName() || 'Account';
+    wrap.innerHTML = `<div class="profile-hero"><span class="auth-avatar large">${esc((name.trim()[0]||'M').toUpperCase())}</span><div><h2>${esc(name)}</h2><p>${esc(currentUser.email||'')}${emailVerified()?' · verified':''}</p><button class="profile-edit-link" id="profileEditToggle" type="button">Edit profile ›</button></div></div>
+    <form class="profile-edit" id="profileEditForm" hidden>
+      <label>Name<input id="profileNameInput" type="text" maxlength="60" value="${esc(name)}"></label>
+      <label>Mobile<input id="profileMobileInput" type="tel" inputmode="numeric" maxlength="10" value="${esc(profileMobile()||'')}" placeholder="10-digit mobile"></label>
+      <p class="fine">Mobile is linked to your account. Changing it is allowed once in 30 days.</p>
+      <small class="err" id="profileEditErr"></small>
+      <button class="btn btn-gold" type="submit">Save profile</button>
+    </form>
+    <div class="profile-section"><h3>Your Mudizo</h3>
+    ${row('◷','Your bookings','Upcoming and past appointments','bookings')}
+    ${row('♡','Favourites', favouriteIds.size ? favouriteIds.size+' favourite studio'+(favouriteIds.size>1?'s':'') : 'Studios you love','favourites')}
+    ${row('🔔'.replace('🔔','◉'),'Updates','Booking and feedback updates','updates')}</div>
+    <div class="profile-section"><h3>Your preferences</h3>
+    ${row('文','Meaning language', langNames[settings.language]||'Tamil','settings')}
+    ${row('◐','Appearance', (settings.theme||'system').replace(/^./,c=>c.toUpperCase()),'settings')}
+    ${row('♪','Sound', settings.sound===false?'Off':'On','settings')}
+    ${row('◷','Booking reminders', remindersEnabled()?'On':'Off','settings')}</div>
+    <div class="profile-section"><h3>More</h3>
+    ${row('✎','Send feedback','Tell us what you think','feedback')}
+    ${row('i','About Mudizo','Your style, your way','about')}
+    ${row('⚙','Settings','Language, theme, sound and more','settings')}
+    ${row('⏻','Log out','','logout')}</div>`;
+  }
+  const login=$('profileLogin'); if(login) login.addEventListener('click',loginWithGoogle);
+  const toggle=$('profileEditToggle'); if(toggle) toggle.addEventListener('click',()=>{const f=$('profileEditForm');f.hidden=!f.hidden;});
+  const form=$('profileEditForm'); if(form) form.addEventListener('submit',async(e)=>{e.preventDefault();const err=$('profileEditErr');const nm=$('profileNameInput').value.trim();const mob=$('profileMobileInput').value.trim();if(!nm){err.textContent='Enter your name';return;}if(!/^[6-9]\d{9}$/.test(mob)){err.textContent='Enter a valid 10-digit mobile number';return;}try{await saveProfileMobile(mob,nm);toast('Profile updated');renderAuthChrome();renderProfilePage();}catch(ex){err.textContent=friendlyVerifyError(ex);}});
+  wrap.querySelectorAll('[data-profile-action]').forEach(b=>b.addEventListener('click',()=>{
+    const a=b.dataset.profileAction;
+    if(a==='bookings') showView('bookings');
+    else if(a==='favourites'){filters.favouritesOnly=true;showView('home');renderStudios();}
+    else if(a==='updates') openUpdates();
+    else if(a==='settings'&&window.__mudizoOpenSettings) window.__mudizoOpenSettings();
+    else if(a==='feedback') openFeedback();
+    else if(a==='about') toast('Mudizo — Your style, your way. Book grooming studios near you.');
+    else if(a==='logout'){logoutCustomer();showView('home');}
+  }));
 }
 
 let accountBookingsAt = 0;
@@ -3730,7 +3782,7 @@ function wireMiniCards(wrap) {
     btn.addEventListener('click', () => openStudio(btn.dataset.miniOpen)));
 }
 function renderHomeSections() {
-  if (window.__renderZomatoHome) window.__renderZomatoHome();
+  if (window.__renderMarketplaceHome) window.__renderMarketplaceHome();
   const studios = getAllStudios();
   /* Popular services: most-offered real service names. */
   const popWrap = $('popularServices');
@@ -4517,9 +4569,9 @@ function init() {
   Promise.all([loadStudios(), initAuth()]).then(restorePendingBooking);
 
   $('authLoginBtn').addEventListener('click', loginWithGoogle);
-  $('authProfileBtn').addEventListener('click', () => showView('bookings'));
+  $('authProfileBtn').addEventListener('click', () => showView('profile'));
   $('mobileAuthBtn').addEventListener('click', () => {
-  const go = () => { if (currentUser) showView('bookings'); else loginWithGoogle(); };
+  const go = () => { if (currentUser) showView('profile'); else loginWithGoogle(); };
   if (navHas('menu')) navCloseType('menu', go); else go();
   });
   $('hamburger').addEventListener('click', () => {
@@ -4975,14 +5027,14 @@ window.addEventListener('error', () => {
   document.addEventListener('keydown', (e) => { if (e.key === 'Escape') close(); });
 })();
 
-/* ---------- Zomato-style home (Mudizo-adapted) ----------
+/* ---------- Marketplace-style home (Mudizo-adapted) ----------
    Location selector, rotating search placeholder + voice,
    banner carousel, service category circles, quick filter
    chips, Recommended grid. Real data only: categories and
    recommendations come from loaded studios/services; offer
    and rating badges show only when the studio really has
    them. Rows scroll internally — page never scrolls sideways. */
-(function zomatoHome() {
+(function marketplaceHome() {
   const AREA_KEY = 'hg-area';
   let savedAreaApplied = false;
   let bannerIdx = 0, bannerTimer = null;
@@ -5194,7 +5246,7 @@ window.addEventListener('error', () => {
       btn.addEventListener('click', () => openStudio(btn.dataset.recOpen)));
   }
 
-  window.__renderZomatoHome = function () {
+  window.__renderMarketplaceHome = function () {
     applySavedArea();
     renderBanners();
     renderServiceCats();
@@ -5206,8 +5258,8 @@ window.addEventListener('error', () => {
   /* Rotating placeholder + voice search. */
   function initSearchExtras() {
     const input = $('searchInput');
-    if (!input || input.dataset.zomatoBound) return;
-    input.dataset.zomatoBound = '1';
+    if (!input || input.dataset.marketplaceBound) return;
+    input.dataset.marketplaceBound = '1';
     const phrases = ['Search "haircut"', 'Search "beard trim"', 'Search "facial"',
       'Search "hair colour"', 'Search studio or area'];
     let pi = 0;
@@ -5241,7 +5293,7 @@ window.addEventListener('error', () => {
     });
   }
 
-  function initZomatoHome() {
+  function initMarketplaceHome() {
     const locBtn = $('locationBtn');
     if (locBtn && !locBtn.dataset.bound) {
       locBtn.dataset.bound = '1';
@@ -5258,8 +5310,8 @@ window.addEventListener('error', () => {
       document.addEventListener('keydown', (e) => { if (e.key === 'Escape') closeLocationSheet(); });
     }
     initSearchExtras();
-    if (window.__renderZomatoHome) window.__renderZomatoHome();
+    if (window.__renderMarketplaceHome) window.__renderMarketplaceHome();
   }
-  if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', initZomatoHome);
-  else initZomatoHome();
+  if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', initMarketplaceHome);
+  else initMarketplaceHome();
 })();

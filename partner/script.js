@@ -36,7 +36,7 @@
 
   Upgrade round: full registration (photos, services, barbers,
   timings, location), dashboard edit + photo manager, partner
-  booking cancel (max 3/day), account delete, Zomato-style admin.
+  booking cancel (max 3/day), account delete, Marketplace-style admin.
   New backend pieces (pincode/maps_url/lat/lng/weekly_off columns,
   cancel/delete/admin RPCs, studio-photos bucket) come from a
   migration that may not be run yet — every new feature degrades
@@ -1805,8 +1805,8 @@ async function removeRow(table, id, btn, msg) {
 }
 
 /* ---------- Admin only — app-style overview + tabs ----------
-  Reference style: Zomato Partner (stat cards, status chips,
-  prominent pending approvals) + BookMyShow (ticket-style
+  Reference style: partner (stat cards, status chips,
+  prominent pending approvals) + ticket (ticket-style
   booking cards, date grouping). Shops, bookings and blocked
   customers live in separate tabs — never one mixed list. */
 const ADMIN_FILTERS = [
@@ -1916,7 +1916,7 @@ function adminGo(tab, opts = {}) {
   const tabs = document.querySelector('.admin-tabs');
   if (tabs) tabs.scrollIntoView({ behavior: reducedMotion()? 'auto' : 'smooth', block: 'start' });
 }
-/* ----- Overview stat cards (Zomato Partner style) ----- */
+/* ----- Overview stat cards (partner style) ----- */
 function adminOverview() {
   const today = adminToday();
   const { studios, pending, bookings } = adminData;
@@ -2056,7 +2056,7 @@ function renderAdminChips() {
   renderAdminShopsTab();
   }));
 }
-/* ----- Bookings tab (BookMyShow ticket style) ----- */
+/* ----- Bookings tab (ticket ticket style) ----- */
 function adminBookingInFilter(b, filter) {
   const today = adminToday();
   if (filter === 'today') return b.booking_date === today;
@@ -2144,7 +2144,7 @@ function renderAdminBookingsTab() {
   $('adminBookings').innerHTML =
   `<div class="empty"><div class="empty-ico">M</div><h3>${q? 'No bookings found' : emptyText[0]}</h3><p>${q? 'Try a different search.' : emptyText[1]}</p></div>`;
   } else if (asc) {
-  /* Group by day: Today / Tomorrow / date (BookMyShow style). */
+  /* Group by day: Today / Tomorrow / date (ticket style). */
   const groups = [];
   list.forEach(b => {
   const last = groups[groups.length - 1];

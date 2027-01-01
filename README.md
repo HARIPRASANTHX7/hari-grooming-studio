@@ -1,7 +1,6 @@
 # Mudizo — Multi-Shop Grooming Booking Platform
 
-Mudizo (book your chair, no waiting) — Hari's grooming platform, split into **two separate sites** like Zomato and
-Zomato Partner:
+Mudizo — Your style, your way. Hari's grooming platform, split into **two separate sites**:
 
 | Site | Folder | Who it's for |
 |---|---|---|
