@@ -1122,3 +1122,15 @@ html[data-reduce-motion="1"] *,html[data-reduce-motion="1"] *::before,html[data-
 @media(prefers-reduced-motion:reduce){.hamburger,.header-kural{transition:none}}
 @media(max-width:900px){.header-in{gap:6px}.hamburger{min-width:40px}}
 @media(min-width:901px){.header-kural{max-width:300px;font-size:.78rem}.header-in{gap:12px}.nav-link{padding:9px 10px}}
+
+/* Smooth header scroll animation (transform-based, no jump) */
+.hamburger{transition:max-width .5s cubic-bezier(.22,1,.36,1),opacity .35s ease,padding .5s cubic-bezier(.22,1,.36,1),margin .5s cubic-bezier(.22,1,.36,1),transform .5s cubic-bezier(.22,1,.36,1);will-change:max-width,opacity,transform}
+.auth-area{transition:transform .5s cubic-bezier(.22,1,.36,1);will-change:transform}
+.header-kural{transition:transform .5s cubic-bezier(.22,1,.36,1),opacity .35s ease;transform-origin:center;will-change:transform}
+@media(max-width:900px){
+  .header.is-scrolled .hamburger{transform:translateX(14px) scale(.85)}
+  .header.is-scrolled .header-kural{font-size:.64rem;transform:scale(1.1)}
+}
+@media(max-width:420px){.header.is-scrolled .header-kural{font-size:.58rem;transform:scale(1.12)}}
+html[data-reduce-motion="1"] .hamburger,html[data-reduce-motion="1"] .auth-area,html[data-reduce-motion="1"] .header-kural{transition:none !important}
+@media(prefers-reduced-motion:reduce){.hamburger,.auth-area,.header-kural{transition:none !important}}

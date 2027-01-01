@@ -4612,6 +4612,7 @@ window.addEventListener('error', () => {
   let prefs = { ...defaults };
   try { const saved = JSON.parse(localStorage.getItem(KEY) || 'null'); if (saved && typeof saved === 'object') prefs = { ...defaults, ...saved }; } catch (e) { /* defaults */ }
   if (!['ta', 'en'].includes(prefs.language)) prefs.language = 'ta';
+  try { if (!localStorage.getItem('hg-lang-ta-v1')) { prefs.language = 'ta'; localStorage.setItem('hg-lang-ta-v1', '1'); save(); } } catch (e) { prefs.language = 'ta'; }
   const save = () => { try { localStorage.setItem(KEY, JSON.stringify(prefs)); } catch (e) { /* ignore */ } };
   const mq = window.matchMedia ? window.matchMedia('(prefers-color-scheme: dark)') : null;
   function apply() {
