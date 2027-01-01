@@ -4882,7 +4882,7 @@ window.addEventListener('error', () => {
    daily kural never depends on a third-party API. Rotation is
    deterministic by IST date: same kural all day for everyone,
    next kural at IST midnight. Mostly curated chapters Hari chose
-   — education, friendship, motivation and quality of service
+   — education, friendship and motivation only
    (4 of every 5 days, categories rotating equally) — with every
    5th day mixed from all 1330. Trusted embedded sources only. */
 (function dailyKural() {
@@ -4897,9 +4897,7 @@ window.addEventListener('error', () => {
   /* Curated chapters (1-based): education Kalvi/Kelvi/Arivudaimai,
      friendship Natpu/Natparaydal/Pazhamai, motivation Ookkam/
      Madiyinmai/Aalvinai/Idumban Azhiyamai/Vinai Thooimai/
-     Vinai Thitpam/Vinai Seyal Vagai, quality of service
-     Anbudaimai/Virundhombal/Iniyavai Kooral/Sei Nandri/
-     Oppuravarithal/Aruludaimai. Strides are coprime to each pool
+     Vinai Thitpam/Vinai Seyal Vagai. Strides are coprime to each pool
      size, so kurals do not repeat on nearby days. */
   const KURAL_POOLS = [
     { chapters: [40, 42, 43], stride: 7 },
@@ -4919,8 +4917,8 @@ window.addEventListener('error', () => {
       return idx;
     }
     const ordinal = cycle * 4 + (rem - 1);
-    const pool = KURAL_POOLS[((ordinal % 4) + 4) % 4];
-    const n = Math.floor(ordinal / 4);
+    const pool = KURAL_POOLS[((ordinal % 3) + 3) % 3];
+    const n = Math.floor(ordinal / 3);
     return pool.idxs[((n * pool.stride + 3) % pool.idxs.length + pool.idxs.length) % pool.idxs.length];
   }
   window.__mudizoKuralIndexForDay = kuralIndexForDay;
