@@ -379,6 +379,22 @@ later file after it, in order):
    unchanged — no partner accept/reject step. Idempotent.
    Run BEFORE pushing the matching frontend.
 
+16. `admin-roles.sql` — super admin + admin access control:
+   Hari (hariprasanthx7@gmail.com) becomes `super_admin`;
+   `is_admin()` covers admin + super admin so all existing
+   admin RPCs keep working for both. Only the super admin can
+   give/remove admin access (`admin_set_role` by email; the
+   person must already have an account; studio owners cannot
+   become admin). Admin/super accounts cannot own a studio
+   (studio creation blocked server-side; existing studios are
+   NOT deleted). Studio delete: a normal admin creates a
+   delete REQUEST (`admin_request_studio_delete`, one pending
+   per studio, studio stays live); only the super admin
+   approves (studio removed, future bookings cancelled) or
+   rejects (`super_admin_decide_delete_request`), or deletes
+   directly. All role/delete actions are audit-logged.
+   Idempotent. Run BEFORE pushing the matching frontend.
+
 Deploy order: run migrations 3 and 4 first, then push the
 frontend. The mobile number itself is **not OTP-verified**
 (needs a paid SMS/WhatsApp provider — future); Google identity
