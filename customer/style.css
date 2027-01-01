@@ -1483,3 +1483,67 @@ html[data-reduce-motion="1"] .splash{display:none !important}
 @media(max-height:620px){.splash-logo{width:128px;height:128px;border-radius:26px}.splash-shine{border-radius:26px}.splash-name{margin-top:14px}}
 @media(prefers-reduced-motion:reduce){.splash{display:none !important}}
 html[data-reduce-motion="1"] .splash{display:none !important}
+
+/* ===== Zomato-style home, Mudizo black/gold premium ===== */
+.location-row{display:flex;align-items:center;gap:10px;max-width:100%;text-align:left;color:var(--on-dark);padding:2px 0 14px;min-height:48px}
+.location-pin{color:var(--gold);display:inline-flex;flex:none}
+.location-text{display:flex;flex-direction:column;min-width:0;line-height:1.25}
+.location-text strong{font-size:1.02rem;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.location-text small{color:var(--on-dark-muted);font-size:.78rem;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.location-chev{color:var(--gold);font-size:1rem;flex:none}
+.location-sheet{background:var(--surface);color:var(--ink);border:1px solid var(--line);border-radius:16px;padding:14px;margin:0 0 18px;max-width:520px;box-shadow:var(--shadow-lg);animation:viewIn .22s ease both}
+.location-sheet-head{display:flex;align-items:center;justify-content:space-between;margin-bottom:10px}
+.location-sheet-head button{min-width:40px;min-height:40px;color:var(--muted)}
+.location-near{width:100%;text-align:left;font-weight:800;color:var(--gold-text);background:var(--gold-soft);border-radius:12px;padding:12px 14px;min-height:48px;margin-bottom:8px}
+.location-list{display:flex;flex-direction:column;max-height:300px;overflow-y:auto}
+.location-item{display:flex;align-items:center;justify-content:space-between;gap:12px;text-align:left;padding:12px 10px;border-bottom:1px solid var(--line);min-height:48px;font-weight:600}
+.location-item:last-child{border-bottom:none}
+.location-item small{color:var(--muted);font-weight:500;white-space:nowrap}
+.location-item.is-active{color:var(--gold-text)}
+.search-mic{flex:none;display:inline-flex;align-items:center;justify-content:center;width:42px;height:42px;border-radius:50%;color:var(--gold-text);background:var(--gold-soft)}
+.search-mic.is-listening{background:var(--gold);color:var(--gold-ink);animation:micPulse 1s ease-in-out infinite}
+@keyframes micPulse{0%,100%{transform:scale(1)}50%{transform:scale(1.12)}}
+#searchInput{transition:opacity .22s ease}
+#searchInput.ph-fade{opacity:.35}
+.area-chips-hidden{display:none !important}
+#bannerCarousel{max-width:760px;margin:4px 0 14px}
+.banner-viewport{overflow:hidden;border-radius:18px;border:1px solid var(--line-dark)}
+.banner-track{display:flex;transition:transform .5s cubic-bezier(.22,1,.36,1);touch-action:pan-y}
+.banner-slide{flex:0 0 100%;min-width:0;display:flex;align-items:center;gap:16px;padding:20px 22px;color:#f7f2e7;background:linear-gradient(120deg,#211c10,#16140f 60%)}
+.banner-slide.is-teal{background:linear-gradient(120deg,#0d2b28,#16140f 65%)}
+.banner-slide.is-dark{background:linear-gradient(120deg,#26221a,#0d0c09 65%)}
+.banner-logo{flex:none;border-radius:14px}
+.banner-text{display:flex;flex-direction:column;gap:2px;min-width:0}
+.banner-text small{color:var(--gold);font-weight:800;letter-spacing:.16em;font-size:.66rem}
+.banner-text strong{font-family:'Bebas Neue',sans-serif;font-size:clamp(1.5rem,5vw,2.1rem);letter-spacing:1.2px;line-height:1.05}
+.banner-text span{color:var(--on-dark-muted);font-size:.88rem}
+.banner-dots{display:flex;gap:7px;justify-content:center;padding-top:10px}
+.banner-dots button{width:8px;height:8px;border-radius:99px;background:var(--line-dark);padding:0;transition:width .3s ease,background .3s ease}
+.banner-dots button.is-active{width:22px;background:var(--gold)}
+.cat-row{display:flex;gap:16px;overflow-x:auto;max-width:100%;padding:4px 2px 12px;scrollbar-width:none;overscroll-behavior-x:contain}
+.cat-row::-webkit-scrollbar{display:none}
+.cat-item{flex:0 0 auto;display:flex;flex-direction:column;align-items:center;gap:7px;color:var(--on-dark-muted);min-width:72px}
+.cat-circle{width:72px;height:72px;border-radius:50%;overflow:hidden;border:2px solid var(--line-dark);background:var(--dark-2);transition:border-color .2s ease,transform .2s ease}
+.cat-circle img{width:100%;height:100%;object-fit:cover;display:block}
+.cat-item:hover .cat-circle,.cat-item.is-active .cat-circle{border-color:var(--gold);transform:translateY(-2px)}
+.cat-item.is-active{color:var(--gold)}
+.cat-label{font-size:.8rem;font-weight:700;white-space:nowrap}
+.quick-chips{display:flex;gap:8px;overflow-x:auto;max-width:100%;padding-bottom:8px;scrollbar-width:none;overscroll-behavior-x:contain}
+.quick-chips::-webkit-scrollbar{display:none}
+.quick-chip{flex:0 0 auto;border:1.5px solid var(--line-dark);background:var(--dark-2);color:var(--on-dark-muted);padding:9px 16px;border-radius:99px;font-weight:700;font-size:.88rem;min-height:44px;transition:.18s ease}
+.quick-chip:hover{color:var(--on-dark);border-color:var(--gold)}
+.quick-chip.is-active{background:var(--gold);color:var(--gold-ink);border-color:var(--gold)}
+.recommended{margin-top:26px}
+.rec-grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:14px}
+@media(min-width:900px){.rec-grid{grid-template-columns:repeat(3,minmax(0,1fr))}}
+.rec-card{display:flex;flex-direction:column;text-align:left;background:var(--surface);border:1px solid var(--line);border-radius:var(--radius);overflow:hidden;padding:0;min-width:0;transition:box-shadow .2s ease,transform .2s ease}
+.rec-card:hover{box-shadow:var(--shadow);transform:translateY(-3px)}
+.rec-photo{position:relative;display:block;height:128px}
+.rec-photo img{width:100%;height:100%;object-fit:cover;display:block}
+.rec-body{display:flex;flex-direction:column;gap:3px;padding:12px;min-width:0}
+.rec-top{display:flex;align-items:flex-start;justify-content:space-between;gap:8px}
+.rec-top strong{white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.rec-body small{color:var(--muted);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+@media(max-width:420px){.banner-slide{padding:16px}.banner-logo{width:44px;height:44px}.cat-circle{width:64px;height:64px}.rec-photo{height:108px}}
+@media(prefers-reduced-motion:reduce){.banner-track,.cat-circle,.rec-card,.search-mic.is-listening{transition:none;animation:none}}
+html[data-reduce-motion="1"] .banner-track{transition:none}

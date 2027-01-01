@@ -1009,6 +1009,7 @@ function renderAreaChips() {
   $('areaChips').querySelectorAll('[data-area]').forEach(btn => {
   btn.addEventListener('click', () => { filters.area = btn.dataset.area; renderAreaChips(); renderStudios(); });
   });
+  if (window.__syncLocationLabel) window.__syncLocationLabel();
 }
 
 function studioMatches(s) {
@@ -3729,6 +3730,7 @@ function wireMiniCards(wrap) {
     btn.addEventListener('click', () => openStudio(btn.dataset.miniOpen)));
 }
 function renderHomeSections() {
+  if (window.__renderZomatoHome) window.__renderZomatoHome();
   const studios = getAllStudios();
   /* Popular services: most-offered real service names. */
   const popWrap = $('popularServices');
@@ -4971,4 +4973,293 @@ window.addEventListener('error', () => {
   if (closeBtn) closeBtn.addEventListener('click', close);
   if (modal) modal.addEventListener('click', (e) => { if (e.target === modal) close(); });
   document.addEventListener('keydown', (e) => { if (e.key === 'Escape') close(); });
+})();
+
+/* ---------- Zomato-style home (Mudizo-adapted) ----------
+   Location selector, rotating search placeholder + voice,
+   banner carousel, service category circles, quick filter
+   chips, Recommended grid. Real data only: categories and
+   recommendations come from loaded studios/services; offer
+   and rating badges show only when the studio really has
+   them. Rows scroll internally — page never scrolls sideways. */
+(function zomatoHome() {
+  const AREA_KEY = 'hg-area';
+  let savedAreaApplied = false;
+  let bannerIdx = 0, bannerTimer = null;
+
+  const areasWithCounts = () => {
+    const map = new Map();
+    getAllStudios().forEach(s => { if (s.area) map.set(s.area, (map.get(s.area) || 0) + 1); });
+    return [...map.entries()].sort((a, b) => a[0].localeCompare(b[0]));
+  };
+
+  window.__syncLocationLabel = function () {
+    const label = $('locationLabel'), sub = $('locationSub');
+    if (!label) return;
+    label.textContent = filters.area === 'All' ? 'All areas' : filters.area;
+    if (sub) sub.textContent = (filters.area === 'All' ? 'Coimbatore' : filters.area + ', Coimbatore') + ' · Tap to change area';
+  };
+
+  function applySavedArea() {
+    if (savedAreaApplied) return;
+    let saved = null;
+    try { saved = localStorage.getItem(AREA_KEY); } catch (e) { /* private mode */ }
+    if (!saved || saved === 'All') { savedAreaApplied = true; return; }
+    if (areasWithCounts().some(([a]) => a === saved)) {
+      savedAreaApplied = true;
+      if (filters.area !== saved) { filters.area = saved; renderAreaChips(); renderStudios(true); }
+    }
+  }
+
+  function setArea(area) {
+    filters.area = area;
+    savedAreaApplied = true;
+    try { localStorage.setItem(AREA_KEY, area); } catch (e) { /* ignore */ }
+    renderAreaChips();
+    renderStudios(true);
+  }
+
+  function renderLocationList() {
+    const list = $('locationList');
+    if (!list) return;
+    const total = getAllStudios().length;
+    const row = (area, count) => `<button type="button" class="location-item ${filters.area === area ? 'is-active' : ''}" data-loc-area="${esc(area)}">
+      <span>${area === 'All' ? 'All areas' : esc(area)}</span><small>${count} studio${count === 1 ? '' : 's'}</small></button>`;
+    list.innerHTML = row('All', total) + areasWithCounts().map(([a, n]) => row(a, n)).join('');
+    list.querySelectorAll('[data-loc-area]').forEach(btn =>
+      btn.addEventListener('click', () => { setArea(btn.dataset.locArea); closeLocationSheet(); }));
+  }
+  function openLocationSheet() {
+    const sheet = $('locationSheet'); if (!sheet) return;
+    renderLocationList();
+    sheet.hidden = false;
+    $('locationBtn').setAttribute('aria-expanded', 'true');
+  }
+  function closeLocationSheet() {
+    const sheet = $('locationSheet'); if (!sheet) return;
+    sheet.hidden = true;
+    const btn = $('locationBtn'); if (btn) btn.setAttribute('aria-expanded', 'false');
+  }
+
+  /* Banner carousel — brand banners only, no fake offers. */
+  const BANNERS = [
+    { kicker: 'MUDIZO', title: 'Your style, your way', sub: 'Book your chair in seconds. Pay at the shop.', cls: 'is-gold' },
+    { kicker: 'NO WAITING', title: 'Book your chair, no waiting', sub: 'Live slots — SOLD means all barbers are busy.', cls: 'is-teal' },
+    { kicker: 'COMING SOON', title: 'Unisex grooming', sub: 'Opens when real unisex partners join.', cls: 'is-dark' }
+  ];
+  function renderBanners() {
+    const wrap = $('bannerCarousel');
+    if (!wrap || wrap.dataset.built) return;
+    wrap.dataset.built = '1';
+    wrap.innerHTML = `<div class="banner-viewport"><div class="banner-track" id="bannerTrack">${BANNERS.map(b => `
+      <div class="banner-slide ${b.cls}">
+        <img class="banner-logo" src="logo.png" alt="" width="54" height="54" loading="lazy">
+        <div class="banner-text"><small>${b.kicker}</small><strong>${b.title}</strong><span>${b.sub}</span></div>
+      </div>`).join('')}</div></div>
+      <div class="banner-dots" id="bannerDots">${BANNERS.map((_, i) =>
+        `<button type="button" data-banner-dot="${i}" aria-label="Banner ${i + 1}" class="${i === 0 ? 'is-active' : ''}"></button>`).join('')}</div>`;
+    const track = $('bannerTrack');
+    const go = (i) => {
+      bannerIdx = (i + BANNERS.length) % BANNERS.length;
+      track.style.transform = `translateX(-${bannerIdx * 100}%)`;
+      wrap.querySelectorAll('[data-banner-dot]').forEach((d, j) => d.classList.toggle('is-active', j === bannerIdx));
+    };
+    wrap.querySelectorAll('[data-banner-dot]').forEach(d =>
+      d.addEventListener('click', () => { go(Number(d.dataset.bannerDot)); restartBanner(); }));
+    let startX = null;
+    track.addEventListener('pointerdown', (e) => { startX = e.clientX; });
+    track.addEventListener('pointerup', (e) => {
+      if (startX === null) return;
+      const dx = e.clientX - startX; startX = null;
+      if (Math.abs(dx) > 40) { go(bannerIdx + (dx < 0 ? 1 : -1)); restartBanner(); }
+    });
+    function restartBanner() {
+      clearInterval(bannerTimer);
+      if (reducedMotion()) return;
+      bannerTimer = setInterval(() => { if (!document.hidden) go(bannerIdx + 1); }, 4000);
+    }
+    restartBanner();
+  }
+
+  /* Service category circles from real services. */
+  const CATS = [
+    ['Haircut', 'haircut'], ['Beard', 'beard'], ['Shave', 'shave'],
+    ['Facial', 'facial'], ['Hair colour', 'colour'], ['Massage', 'massage'],
+    ['Styling', 'styling'], ['Kids', 'kids']
+  ];
+  function renderServiceCats() {
+    const wrap = $('serviceCats');
+    if (!wrap) return;
+    const studios = getAllStudios();
+    const cats = CATS.map(([label, term]) => {
+      const offering = studios.filter(s => (s.services || []).some(x =>
+        String(x.name || '').toLowerCase().includes(term) ||
+        (term === 'colour' && /color/.test(String(x.name || '').toLowerCase()))));
+      return { label, term, count: offering.length, photo: offering[0] && offering[0].photo };
+    }).filter(c => c.count > 0);
+    if (!cats.length) { wrap.innerHTML = ''; return; }
+    wrap.innerHTML = `<div class="cat-row" role="list" aria-label="Service categories">${cats.map(c => `
+      <button type="button" class="cat-item ${filters.query.trim().toLowerCase() === c.term ? 'is-active' : ''}" data-cat="${esc(c.term)}" role="listitem">
+        <span class="cat-circle">${c.photo ? `<img src="${esc(imgAt(c.photo, 300))}" srcset="${esc(imgSrcset(c.photo, [200, 300]))}" sizes="72px" alt="" loading="lazy" decoding="async">` : ''}</span>
+        <span class="cat-label">${esc(c.label)}</span>
+      </button>`).join('')}</div>`;
+    wrap.querySelectorAll('[data-cat]').forEach(btn =>
+      btn.addEventListener('click', () => {
+        const term = btn.dataset.cat;
+        filters.query = filters.query.trim().toLowerCase() === term ? '' : term;
+        $('searchInput').value = filters.query;
+        syncSearchClear();
+        renderStudios(true);
+        $('studioGrid').scrollIntoView({ behavior: reducedMotion() ? 'auto' : 'smooth', block: 'start' });
+      }));
+  }
+
+  /* Quick filter chips row. */
+  function renderQuickChips() {
+    const wrap = $('quickChips');
+    if (!wrap) return;
+    const nearFast = filters.availableToday && filters.sort === 'distance';
+    wrap.innerHTML = `
+      <button type="button" class="quick-chip" data-quick="filters">Filters</button>
+      <button type="button" class="quick-chip ${nearFast ? 'is-active' : ''}" data-quick="nearfast" aria-pressed="${nearFast}">Near &amp; Fast</button>
+      <button type="button" class="quick-chip ${filters.openNow ? 'is-active' : ''}" data-quick="open" aria-pressed="${filters.openNow}">Open now</button>
+      <button type="button" class="quick-chip ${filters.sort === 'rating' && filters.rating >= 4.5 ? 'is-active' : ''}" data-quick="top" aria-pressed="${filters.sort === 'rating' && filters.rating >= 4.5}">Top rated</button>
+      <button type="button" class="quick-chip ${filters.availableToday ? 'is-active' : ''}" data-quick="today" aria-pressed="${filters.availableToday}">Available today</button>`;
+    wrap.querySelectorAll('[data-quick]').forEach(btn =>
+      btn.addEventListener('click', () => {
+        const k = btn.dataset.quick;
+        if (k === 'filters') { $('filtersToggle').click(); $('filtersPanel').scrollIntoView({ behavior: reducedMotion() ? 'auto' : 'smooth', block: 'center' }); return; }
+        if (k === 'nearfast') {
+          const on = !(filters.availableToday && filters.sort === 'distance');
+          filters.availableToday = on;
+          filters.sort = on ? 'distance' : 'rating';
+          $('availableTodayFilter').checked = on;
+          $('sortSelect').value = filters.sort;
+          if (on && !todayAvailLoaded) fetchTodayAvailability();
+          if (on && !userLocation) useNearMe($('nearMeBtn'));
+        } else if (k === 'open') {
+          filters.openNow = !filters.openNow;
+          $('openFilter').checked = filters.openNow;
+        } else if (k === 'top') {
+          const on = !(filters.sort === 'rating' && filters.rating >= 4.5);
+          filters.sort = 'rating';
+          filters.rating = on ? 4.5 : 0;
+          $('sortSelect').value = 'rating';
+          $('ratingFilter').value = on ? '4.5' : '0';
+        } else if (k === 'today') {
+          filters.availableToday = !filters.availableToday;
+          $('availableTodayFilter').checked = filters.availableToday;
+          if (filters.availableToday && !todayAvailLoaded) fetchTodayAvailability();
+        }
+        renderStudios(true);
+      }));
+  }
+
+  /* Recommended for you — 2-column grid, real fields only. */
+  function renderRecommended() {
+    const wrap = $('recommendedStudios');
+    if (!wrap) return;
+    let list = getAllStudios().filter(s => bookable(s) &&
+      (filters.area === 'All' || s.area === filters.area));
+    list.sort((a, b) =>
+      ((b.rating * Math.log10(b.reviews + 1)) + (isOpenNow(b) ? 0.3 : 0)) -
+      ((a.rating * Math.log10(a.reviews + 1)) + (isOpenNow(a) ? 0.3 : 0)));
+    if (list.length < 4) { /* small area: top up with best elsewhere */
+      const ids = new Set(list.map(s => s.id));
+      getAllStudios().filter(s => bookable(s) && !ids.has(s.id))
+        .sort((a, b) => b.rating - a.rating || b.reviews - a.reviews)
+        .forEach(s => { if (list.length < 6) list.push(s); });
+    }
+    list = list.slice(0, 6);
+    if (list.length < 2) { wrap.innerHTML = ''; return; }
+    wrap.innerHTML = `<div class="home-section recommended">
+      <h3>Recommended for you</h3>
+      <div class="rec-grid">${list.map(s => {
+        let meta = s.area;
+        if (todayAvailLoaded || demoMode) {
+          const a = todayAvailability(s);
+          if (a.next) meta += ' · Next ' + fmtTime(a.next);
+          else if (a.closed) meta += ' · Closed today';
+        }
+        if (userLocation && distanceLabel(s)) meta += ' · ' + distanceLabel(s);
+        return `<button type="button" class="rec-card" data-rec-open="${esc(s.id)}">
+          <span class="rec-photo"><img src="${esc(imgAt(s.photo, 600))}" srcset="${esc(imgSrcset(s.photo, [400, 600]))}" sizes="(max-width:640px) 50vw, 260px" alt="${esc(s.name)} interior" loading="lazy" decoding="async">
+          ${s.offer ? `<span class="offer-badge">${esc(s.offer)}</span>` : ''}</span>
+          <span class="rec-body"><span class="rec-top"><strong>${esc(s.name)}</strong>
+          ${s.rating > 0 ? `<span class="rating">${s.rating.toFixed(1)} ★</span>` : ''}</span>
+          <small>${esc(meta)} · From ${esc(priceLabel(s))}</small></span>
+        </button>`;
+      }).join('')}</div></div>`;
+    wrap.querySelectorAll('[data-rec-open]').forEach(btn =>
+      btn.addEventListener('click', () => openStudio(btn.dataset.recOpen)));
+  }
+
+  window.__renderZomatoHome = function () {
+    applySavedArea();
+    renderBanners();
+    renderServiceCats();
+    renderQuickChips();
+    renderRecommended();
+    window.__syncLocationLabel();
+  };
+
+  /* Rotating placeholder + voice search. */
+  function initSearchExtras() {
+    const input = $('searchInput');
+    if (!input || input.dataset.zomatoBound) return;
+    input.dataset.zomatoBound = '1';
+    const phrases = ['Search "haircut"', 'Search "beard trim"', 'Search "facial"',
+      'Search "hair colour"', 'Search studio or area'];
+    let pi = 0;
+    if (!reducedMotion()) setInterval(() => {
+      if (input.value || document.activeElement === input || document.hidden) return;
+      pi = (pi + 1) % phrases.length;
+      input.classList.add('ph-fade');
+      setTimeout(() => { input.placeholder = phrases[pi]; input.classList.remove('ph-fade'); }, 220);
+    }, 2800);
+    const SR = window.SpeechRecognition || window.webkitSpeechRecognition;
+    const mic = $('searchMic');
+    if (!SR || !mic) return;
+    mic.hidden = false;
+    mic.addEventListener('click', () => {
+      try {
+        const rec = new SR();
+        rec.lang = 'en-IN';
+        rec.interimResults = false;
+        mic.classList.add('is-listening');
+        rec.onresult = (e) => {
+          const text = e.results[0][0].transcript.trim();
+          if (text) {
+            input.value = text;
+            input.dispatchEvent(new Event('input', { bubbles: true }));
+          }
+        };
+        rec.onend = () => mic.classList.remove('is-listening');
+        rec.onerror = () => { mic.classList.remove('is-listening'); toast('Voice search could not hear you — please type.'); };
+        rec.start();
+      } catch (e) { mic.hidden = true; }
+    });
+  }
+
+  function initZomatoHome() {
+    const locBtn = $('locationBtn');
+    if (locBtn && !locBtn.dataset.bound) {
+      locBtn.dataset.bound = '1';
+      locBtn.addEventListener('click', () => {
+        const sheet = $('locationSheet');
+        if (sheet.hidden) openLocationSheet(); else closeLocationSheet();
+      });
+      $('locationClose').addEventListener('click', closeLocationSheet);
+      $('locationNearBtn').addEventListener('click', () => { closeLocationSheet(); useNearMe($('nearMeBtn')); });
+      document.addEventListener('click', (e) => {
+        const sheet = $('locationSheet');
+        if (sheet && !sheet.hidden && !sheet.contains(e.target) && !locBtn.contains(e.target)) closeLocationSheet();
+      });
+      document.addEventListener('keydown', (e) => { if (e.key === 'Escape') closeLocationSheet(); });
+    }
+    initSearchExtras();
+    if (window.__renderZomatoHome) window.__renderZomatoHome();
+  }
+  if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', initZomatoHome);
+  else initZomatoHome();
 })();
