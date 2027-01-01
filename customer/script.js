@@ -2162,7 +2162,7 @@ function wireSlotArea(s) {
   booking.time = btn.dataset.time;
   grid.querySelectorAll('[data-time]').forEach(b => b.classList.toggle('is-selected', b === btn));
   $('sheetNext').disabled = false;
-  autoAdvance(4);
+  if (!booking.reschedule) autoAdvance(4);
   }));
   grid.querySelectorAll('[data-waitlist-time]').forEach(btn =>
   btn.addEventListener('click', () => joinWaitlist(s, btn.dataset.waitlistTime, btn)));
@@ -2319,10 +2319,11 @@ function sheetNextAction() {
   goStep(sheetStep + 1, 'next');
   return;
   }
-  if (sheetStep === 4) confirmBooking();
+  if (sheetStep === 4) { if (booking.reschedule) confirmReschedule(); else confirmBooking(); }
 }
 
 async function confirmBooking() {
+  if (booking.reschedule) { confirmReschedule(); return; }
   const s = findStudio(booking.studioId);
   if (!s) return;
   if (isClosedDay(s, booking.date)) { toast(closedDayMessage(s, booking.date)); booking.time = null; goStep(3, 'prev'); return; }
