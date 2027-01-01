@@ -4611,7 +4611,7 @@ window.addEventListener('error', () => {
   const defaults = { language: 'ta', theme: 'system', textSize: 'normal', sound: true, reduceMotion: false };
   let prefs = { ...defaults };
   try { const saved = JSON.parse(localStorage.getItem(KEY) || 'null'); if (saved && typeof saved === 'object') prefs = { ...defaults, ...saved }; } catch (e) { /* defaults */ }
-  if (!['ta', 'en'].includes(prefs.language)) prefs.language = 'ta';
+  if (!['ta', 'en', 'hi', 'te', 'ml', 'kn'].includes(prefs.language)) prefs.language = 'ta';
   try { if (!localStorage.getItem('hg-lang-ta-v1')) { prefs.language = 'ta'; localStorage.setItem('hg-lang-ta-v1', '1'); save(); } } catch (e) { prefs.language = 'ta'; }
   const save = () => { try { localStorage.setItem(KEY, JSON.stringify(prefs)); } catch (e) { /* ignore */ } };
   const mq = window.matchMedia ? window.matchMedia('(prefers-color-scheme: dark)') : null;
@@ -4769,23 +4769,50 @@ window.addEventListener('error', () => {
   else setTimeout(load, 600);
   setInterval(render, 60 * 60 * 1000); /* picks up IST midnight if app stays open */
   const modal = document.getElementById('kuralModal');
-  function openMeaning() {
+  /* Other-state meaning languages (CICT, CC BY 4.0) load on demand
+     only — kural-hi.js / kural-te.js / kural-ml.js / kural-kn.js. */
+  const meaningLoads = {};
+  function loadMeaning(lang) {
+    if (window.MUDIZO_KURAL_MEANING && window.MUDIZO_KURAL_MEANING[lang]) return Promise.resolve(window.MUDIZO_KURAL_MEANING[lang]);
+    if (!meaningLoads[lang]) {
+      meaningLoads[lang] = new Promise((resolve) => {
+        const s = document.createElement('script');
+        s.src = 'kural-' + lang + '.js';
+        s.async = true;
+        s.onload = () => resolve((window.MUDIZO_KURAL_MEANING || {})[lang] || null);
+        s.onerror = () => resolve(null);
+        document.head.appendChild(s);
+      });
+    }
+    return meaningLoads[lang];
+  }
+  async function openMeaning() {
     if (!current || !modal) return;
     const lang = (window.__mudizoSettings ? window.__mudizoSettings().language : 'ta');
-    document.getElementById('kuralModalTitle').textContent = 'Thirukkural · Kural ' + current.number;
     const textEl = document.getElementById('kuralModalText');
     textEl.textContent = current.line1 + '\n' + current.line2;
     textEl.style.whiteSpace = 'pre-line';
-    document.getElementById('kuralModalChapter').textContent = current.chapterTa + (current.chapterEn ? ' (' + current.chapterEn + ')' : '');
     const meaningEl = document.getElementById('kuralModalMeaning');
-    if (lang === 'en') {
+    const sourceEl = document.getElementById('kuralModalSource');
+    if (['hi', 'te', 'ml', 'kn'].includes(lang)) {
+      const arr = await loadMeaning(lang);
+      if (arr && arr[current.number - 1]) {
+        meaningEl.textContent = arr[current.number - 1];
+        meaningEl.setAttribute('lang', lang);
+        sourceEl.textContent = 'Source: CICT, Govt. of India (CC BY 4.0)';
+      } else { /* load failed — fall back to Tamil meaning */
+        meaningEl.textContent = current.meaningTa || current.meaningEn;
+        meaningEl.setAttribute('lang', 'ta');
+        sourceEl.textContent = 'Source: Marabugal (CC-BY-SA 4.0)';
+      }
+    } else if (lang === 'en') {
       meaningEl.textContent = current.meaningEn;
       meaningEl.setAttribute('lang', 'en');
-      document.getElementById('kuralModalSource').textContent = 'A new kural every day. Kural: public domain (Thiruvalluvar). English meaning: Drew–Lazarus (public domain). Change meaning language in Settings.';
+      sourceEl.textContent = 'Source: Drew–Lazarus (public domain)';
     } else {
       meaningEl.textContent = current.meaningTa || current.meaningEn;
       meaningEl.setAttribute('lang', 'ta');
-      document.getElementById('kuralModalSource').textContent = 'A new kural every day. Kural: public domain (Thiruvalluvar). Tamil meaning: Marabugal Open Tamil Corpus (CC-BY-SA 4.0, marabugal.com). Change meaning language in Settings.';
+      sourceEl.textContent = 'Source: Marabugal (CC-BY-SA 4.0)';
     }
     modal.hidden = false;
   }

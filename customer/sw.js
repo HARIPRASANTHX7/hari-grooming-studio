@@ -1,7 +1,7 @@
 /* Mudizo customer app shell service worker.
    Cache ONLY the static shell for fast/offline open.
    Live data (Supabase API/auth, any cross-origin) is never cached. */
-const CACHE = 'hg-customer-v29';
+const CACHE = 'hg-customer-v30';
 const SHELL = [
   './',
   './index.html',
@@ -55,7 +55,9 @@ self.addEventListener('fetch', (event) => {
     return;
   }
 
-  /* Static shell assets: stale-while-revalidate. */
+  /* Static shell assets: stale-while-revalidate. This also runtime-
+     caches the on-demand kural meaning files (kural-hi/te/ml/kn.js)
+     after first use, without bloating the install shell. */
   event.respondWith(
     caches.match(request, { ignoreSearch: true }).then((cached) => {
       const network = fetch(request).then((res) => {
