@@ -731,8 +731,17 @@ async function submitLogin(ev) {
 
 async function afterLogin() {
   if (!currentUser) { currentProfile = null; return; }
-  const { data } = await sb.from('profiles').select('id, role, name, mobile, mobile_changed_at, booking_blocked_until, no_show_cleared_at').eq('id', currentUser.id).maybeSingle();
-  currentProfile = data || { id: currentUser.id, role: 'customer' };
+  /* Role decides partner vs admin routing: a transient profile
+     fetch error must not silently demote an admin to customer.
+     Retry once before falling back. */
+  let profile = null;
+  for (let attempt = 0; attempt < 2 && !profile; attempt++) {
+    if (attempt) await new Promise(r => setTimeout(r, 800));
+    const { data, error } = await sb.from('profiles').select('id, role, name, mobile, mobile_changed_at, booking_blocked_until, no_show_cleared_at').eq('id', currentUser.id).maybeSingle();
+    if (!error && data) profile = data;
+    else if (!error && !data) break; /* no profile row yet */
+  }
+  currentProfile = profile || { id: currentUser.id, role: 'customer' };
   await loadMyData();
   if (isAdmin()) await loadAdminData();
   refreshChrome();
@@ -748,7 +757,9 @@ function clearSessionState() {
 
 async function logout() {
   window.__hgLoggingOut = true;
-  if (sb) await sb.auth.signOut();
+  /* Even if the sign-out request fails (offline), clear local
+     state so the dashboard/admin data never stays on screen. */
+  try { if (sb) await sb.auth.signOut(); } catch (e) { /* local clear below still runs */ }
   clearSessionState();
   showLoginStep('email', { noPush: true });
   showAuth('login', { noPush: true });
@@ -1602,9 +1613,12 @@ function renderDashboard() {
   const today = localToday();
   body.innerHTML = alertPanelHtml() + myStudios.map(studio => {
   const services = myServices[studio.id] || [];
-  const mine = myBookings.filter(b => b.studio_id === studio.id && b.status === 'confirmed');
   const dayLists = partnerDayLists(studio.id).lists;
-  const earnings = mine.reduce((sum, b) => sum + b.price, 0);
+  /* Upcoming = still in the future (today later + tomorrow +
+     after). Past confirmed bookings awaiting Complete/No-show
+     are shown separately and must not inflate these stats. */
+  const mine = [...dayLists.today, ...dayLists.tomorrow, ...dayLists.upcoming];
+  const earnings = mine.reduce((sum, b) => sum + (Number(b.price) || 0), 0);
   const live = studio.status === 'approved';
   const st = studioStatus(studio);
   return `
@@ -3032,7 +3046,8 @@ function earningsPanelHtml(studio) {
   const monthStart = today.slice(0, 8) + '01';
   const monthDone = done.filter(b => b.booking_date >= monthStart && b.booking_date <= today);
   const monthAll = myBookings.filter(b => b.studio_id === studio.id &&
-    b.booking_date >= monthStart && b.booking_date <= today && b.status !== 'cancelled');
+    b.booking_date >= monthStart && b.booking_date <= today &&
+    (b.status === 'confirmed' || b.status === 'completed'));
   const periods = [
   ['Today', sum(today)],
   ['Last 7 days', sum(datePlusStr(today, -6))],
@@ -3083,18 +3098,25 @@ function playAlertSound() {
   const Ctx = window.AudioContext || window.webkitAudioContext;
   if (!Ctx) return;
   const ctx = playAlertSound._ctx || (playAlertSound._ctx = new Ctx());
-  if (ctx.state === 'suspended') ctx.resume();
-  [880, 1174, 880, 1174, 1318].forEach((freq, i) => {
-  const osc = ctx.createOscillator();
-  const gain = ctx.createGain();
-  osc.frequency.value = freq;
-  osc.type = 'sine';
-  gain.gain.setValueAtTime(0.35, ctx.currentTime + i * 0.18);
-  gain.gain.exponentialRampToValueAtTime(0.001, ctx.currentTime + i * 0.18 + 0.16);
-  osc.connect(gain); gain.connect(ctx.destination);
-  osc.start(ctx.currentTime + i * 0.18);
-  osc.stop(ctx.currentTime + i * 0.18 + 0.17);
-  });
+  const beep = () => {
+    /* Browsers may keep the context suspended until a tap.
+       Scheduling while suspended would fire the beeps late,
+       on some later tap — only beep once actually running. */
+    if (ctx.state !== 'running') return;
+    [880, 1174, 880, 1174, 1318].forEach((freq, i) => {
+    const osc = ctx.createOscillator();
+    const gain = ctx.createGain();
+    osc.frequency.value = freq;
+    osc.type = 'sine';
+    gain.gain.setValueAtTime(0.35, ctx.currentTime + i * 0.18);
+    gain.gain.exponentialRampToValueAtTime(0.001, ctx.currentTime + i * 0.18 + 0.16);
+    osc.connect(gain); gain.connect(ctx.destination);
+    osc.start(ctx.currentTime + i * 0.18);
+    osc.stop(ctx.currentTime + i * 0.18 + 0.17);
+    });
+  };
+  if (ctx.state === 'suspended') ctx.resume().then(beep).catch(() => {});
+  else beep();
   } catch (e) { /* sound blocked until user taps — toast still shows */ }
 }
 function detectNewBookings() {
@@ -3399,15 +3421,29 @@ async function addWalkIn(studioId, btn) {
 }
 
 function showNewBookingPopup(fresh) {
-  const root = $('modalRoot'); if (!root || root.innerHTML) return;
-  const b = fresh[0];
-  root.innerHTML = `<div class="modal-backdrop"><div class="modal-card" role="alertdialog" aria-label="New booking">
+  /* Never replace a modal the partner is already using. Go
+     through openModal so the popup gets the scroll lock,
+     backdrop/Escape close and the Back-button layer. */
+  if (modalIsOpen()) return;
+  const rows = fresh.slice(0, 3).map(b => `<p><strong>${esc(b.customer_name)}</strong>${b.booked_for_name ? ' for ' + esc(b.booked_for_name) : ''}<br>
+  ${esc(fmtDate(b.booking_date))} · ${esc(fmtTime(b.slot_time))}<br>${esc(bookingServiceNames(b))}</p>`).join('');
+  openModal(`
+  <div role="alertdialog" aria-label="New booking">
   <h3>New booking${fresh.length > 1 ? 's (' + fresh.length + ')' : ''}!</h3>
-  <p><strong>${esc(b.customer_name)}</strong>${b.booked_for_name ? ' for ' + esc(b.booked_for_name) : ''}<br>
-  ${esc(fmtDate(b.booking_date))} · ${esc(fmtTime(b.slot_time))}<br>${esc(bookingServiceNames(b))}</p>
-  <button class="btn btn-gold" id="newBookingOk" type="button">View bookings</button></div></div>`;
+  ${rows}
+  ${fresh.length > 3 ? `<p>+ ${fresh.length - 3} more in your bookings list.</p>` : ''}
+  <div class="modal-actions">
+  <button class="btn btn-gold" id="newBookingOk" type="button">View bookings</button>
+  </div></div>`);
   const ok = $('newBookingOk');
-  if (ok) { ok.focus(); ok.addEventListener('click', () => { root.innerHTML = ''; }); }
+  if (ok) ok.addEventListener('click', () => {
+    newBookingBadge = 0;
+    closeModal(() => {
+      renderDashboard();
+      const target = document.querySelector('.partner-day-tabs');
+      if (target && target.scrollIntoView) target.scrollIntoView({ behavior: reducedMotion() ? 'auto' : 'smooth', block: 'start' });
+    });
+  });
 }
 async function quickBlock(studioId, minutes, btn) {
   const done = busy(btn, 'Blocking…');
@@ -3421,6 +3457,8 @@ async function quickBlock(studioId, minutes, btn) {
     const msg = String((e && e.message) || '');
     if (isMissingBackend(e)) toast(MIGRATION_MSG);
     else if (msg.includes('slot_full')) toast('All barbers are busy right now — nothing to block.');
+    else if (msg.includes('service_not_found')) toast('Add at least one service first, then the walk-in block can work.');
+    else if (msg.includes('login_required')) toast('Please login again and try.');
     else if (msg.includes('not_your_studio')) toast('This studio does not belong to your account.');
     else toast('Could not block the slot — please try again.');
   } finally { done(); }

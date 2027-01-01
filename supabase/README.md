@@ -394,6 +394,15 @@ later file after it, in order):
    rejects (`super_admin_decide_delete_request`), or deletes
    directly. All role/delete actions are audit-logged.
    Idempotent. Run BEFORE pushing the matching frontend.
+17. `fix-active-booking-limit.sql` — expired earlier-today
+   confirmed bookings no longer count toward max 2 upcoming.
+18. `launch-quick-block.sql` — partner 1-tap walk-in quick
+   block (`partner_quick_block`, 30/60 min, authenticated
+   owner/admin only).
+19. `fix-booking-limit-race.sql` — per-account advisory lock
+   before the active/daily booking-limit counts, so parallel
+   booking calls cannot race past the anti-fake limits.
+   Idempotent; run after 18.
 
 Deploy order: run migrations 3 and 4 first, then push the
 frontend. The mobile number itself is **not OTP-verified**
