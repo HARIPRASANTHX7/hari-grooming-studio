@@ -1015,3 +1015,21 @@ img,svg,video{max-width:100%}
 .sold-notice p{margin:4px 0;font-size:.92rem}
 .sold-notice .btn-row{margin-top:8px;flex-wrap:wrap}
 .waitlist-fine{grid-column:1/-1;margin:0 0 8px}
+
+/* Audit improvements: home sections + unisex coming soon */
+.home-section{max-width:100%;margin:.6rem 0 1rem}
+.home-section h3{margin:.2rem 0 .5rem}
+.mini-row{display:flex;gap:.6rem;overflow-x:auto;max-width:100%;padding-bottom:.3rem;scrollbar-width:none;overscroll-behavior-x:contain}
+.mini-card{flex:0 0 210px;max-width:78vw;display:flex;gap:.6rem;align-items:center;text-align:left;background:var(--surface);border:1px solid var(--line);border-radius:14px;padding:.55rem;cursor:pointer;min-width:0}
+.mini-card img{width:52px;height:52px;flex:none;border-radius:10px;object-fit:cover}
+.mini-card-body{min-width:0;display:flex;flex-direction:column;gap:2px}
+.mini-card-body strong{white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.mini-card-body small{color:var(--muted);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.testimonial-card{flex:0 0 260px;max-width:82vw;display:flex;flex-direction:column;gap:.35rem;text-align:left;background:var(--surface);border:1px solid var(--line);border-radius:14px;padding:.8rem;cursor:pointer;min-width:0}
+.testimonial-text{overflow-wrap:anywhere}
+.testimonial-card small{color:var(--muted)}
+.unisex-soon{display:flex;align-items:center;justify-content:space-between;gap:1rem;max-width:100%;margin:1rem 0;padding:1rem;border:1.5px dashed var(--gold);border-radius:16px;background:var(--gold-soft)}
+.unisex-soon h3{margin:0 0 .25rem}
+.unisex-soon p{margin:0;color:var(--muted);overflow-wrap:anywhere}
+.soon-badge{flex:none;font-weight:800;border:1.5px solid var(--gold);border-radius:99px;padding:.4rem .8rem;background:var(--surface)}
+@media(max-width:560px){.unisex-soon{flex-direction:column;align-items:flex-start}}

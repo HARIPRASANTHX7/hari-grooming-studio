@@ -409,6 +409,7 @@ async function loginWithGoogle() {
 }
 
 async function logoutCustomer() {
+  window.__hgLoggingOut = true;
   if (sb) { try { await sb.auth.signOut(); } catch (e) { /* already gone */ } }
   currentUser = null;
   currentProfile = null;
@@ -1096,6 +1097,7 @@ function renderStudios(immediate = false) {
   grid.querySelectorAll('[data-fav]').forEach(el =>
   el.addEventListener('click', () => toggleFavourite(el.dataset.fav)));
   initStudioSliders(grid);
+  renderHomeSections();
   renderOffersStrip();
   renderReminderBanners();
   grid.classList.remove('is-updating');
@@ -1130,6 +1132,7 @@ let currentStudioId = null;
 function openStudio(id) {
   const s = findStudio(id);
   if (!s) { toast('Studio not found'); return; }
+  rememberRecentStudio(id);
   if (!navRestoring && currentView !== 'studio') {
     const prev = currentView;
     const prevScroll = window.scrollY;
@@ -1235,7 +1238,7 @@ function openStudio(id) {
   slides in within the same sheet. Selecting auto-advances. */
 /* Multi-service: serviceIds is the selection (1..5); serviceId
   stays as the first/primary service for older code paths. */
-const booking = { studioId: null, serviceId: null, serviceIds: [], barberId: 'any', date: null, time: null, note: '', bookedForMode: 'myself', bookedForName: '', waitlistId: null };
+const booking = { studioId: null, serviceId: null, serviceIds: [], barberId: 'any', date: null, time: null, note: '', bookedForMode: 'myself', bookedForName: '', waitlistId: null, reschedule: null };
 const MAX_SERVICES = 5;
 let sheetStep = 1; // 1 Service · 2 Barber · 3 Date & time · 4 Details · 5 Done
 let sheetOpen = false;
@@ -1638,6 +1641,7 @@ function startBooking(studioId, serviceId = null, opts = {}) {
  ? serviceId : s.services[0].id]);
   booking.barberId = (opts.barberId && s.barbers.some(b => b.id === opts.barberId)) ? opts.barberId : 'any';
   booking.waitlistId = opts.waitlistId || null;
+  booking.reschedule = null;
   soldNotice = null;
   booking.note = '';
   booking.bookedForMode = 'myself';
@@ -1676,7 +1680,7 @@ function openSheet() {
   sheetClosing = false;
   if (!navRestoring && !navHas('booking')) {
     navPush('booking', () => closeSheetInternal());
-    for (let st = 2; st <= Math.min(sheetStep, 4); st++) {
+    for (let st = (booking.reschedule ? 4 : 2); st <= Math.min(sheetStep, 4); st++) {
       const prevStep = st - 1;
       navPush('booking-step', () => {
         if (!sheetClosing && sheetOpen) { sheetStep = prevStep; renderSheet('prev'); }
@@ -1770,10 +1774,13 @@ function renderSheet(direction = 'next') {
 
   document.querySelectorAll('#sheetProgress span').forEach((seg, i) =>
   seg.classList.toggle('is-done', i < Math.min(sheetStep, 4)));
-  $('sheetStepLabel').textContent = sheetStep <= 4
+  $('sheetStepLabel').textContent = booking.reschedule
+ ? 'Pick a new date & time · same services, same booking ID'
+ : sheetStep <= 4
  ? `Step ${sheetStep} of 4 · ${STEP_LABELS[sheetStep]}`
   : STEP_LABELS[5];
-  $('sheetTitle').textContent = sheetStep === 5? 'Booking confirmed' : 'Book a slot';
+  $('sheetTitle').textContent = sheetStep === 5? 'Booking confirmed'
+ : booking.reschedule? 'Reschedule booking' : 'Book a slot';
 
   const body = $('sheetBody');
   body.innerHTML = `<div class="sheet-step ${direction === 'prev'? 'enter-prev' : 'enter-next'}">${stepHtml(s)}</div>`;
@@ -1783,12 +1790,13 @@ function renderSheet(direction = 'next') {
   /* Footer stays fixed in the same place for every step. */
   const foot = $('sheetFoot');
   foot.style.display = sheetStep === 5? 'none' : 'flex';
-  $('sheetBack').style.visibility = sheetStep === 1? 'hidden' : 'visible';
+  $('sheetBack').style.visibility = (sheetStep === 1 || booking.reschedule)? 'hidden' : 'visible';
   const picked = selectedServices();
   $('sheetTotal').innerHTML = picked.length
  ? `Pay at shop · ${picked.length} service${picked.length === 1? '' : 's'} · ${totalDuration()} mins<strong>${inr(totalPrice())}</strong>` : '';
   const next = $('sheetNext');
-  next.textContent = sheetStep === 4
+  next.textContent = booking.reschedule? 'Confirm new time ✓'
+ : sheetStep === 4
  ? (!currentUser? 'Login to confirm' : 'Confirm booking ✓') : 'Next →';
   next.disabled = (sheetStep === 1 &&!picked.length) ||
   (sheetStep === 3 && (!booking.time || isPastSlot(booking.date, booking.time) || isClosedDay(s, booking.date))) ||
@@ -2171,6 +2179,7 @@ function sheetNextAction() {
   slotTaken(booking.studioId, booking.date, booking.time, booking.barberId, totalDuration())) {
   handleSlotJustBooked(findStudio(booking.studioId), booking.time); return;
   }
+  if (booking.reschedule && sheetStep === 3) { confirmReschedule(); return; }
   goStep(sheetStep + 1, 'next');
   return;
   }
@@ -2514,7 +2523,8 @@ async function loadAccountBookings(force = false) {
   customerNote: row.customer_note || null,
   partnerMessage: row.partner_message || null,
   bookedForName: row.booked_for_name || null,
-  serviceDbIds: Array.isArray(row.service_ids)? row.service_ids : null
+  serviceDbIds: Array.isArray(row.service_ids)? row.service_ids : null,
+  rescheduleCount: Number(row.reschedule_count) || 0
   }
   }));
   accountBookingsLoadedFor = currentUser.id;
@@ -2778,8 +2788,12 @@ const ASSISTANT_TOPICS = [
   actions: [['bookings', 'Open My Bookings']] },
   { id: 'reschedule', label: 'Change my time',
   keys: ['reschedule', 'change time', 'time change', 'vera time', 'postpone', 'maathanum', 'shift'],
-  answer: 'To change your time: cancel the current booking in My Bookings, then book the new slot you want. It takes less than a minute, and your old slot is freed instantly.',
+  answer: 'Open My Bookings and tap Reschedule on your upcoming booking. Pick a new date and time — same services, same booking ID. You can reschedule up to 3 times.',
   actions: [['bookings', 'Open My Bookings'], ['browse', 'Book a new slot']] },
+  { id: 'unisex', label: 'Unisex salon',
+  keys: ['unisex', 'ladies', 'women', 'female', 'girls'],
+  answer: 'Unisex grooming is coming soon on Mudizo. It is not bookable yet — we will open it only when real unisex studios join. For now, browse the grooming studios on the home page.',
+  actions: [['browse', 'Browse studios']] },
   { id: 'pay', label: 'How to pay?',
   keys: ['pay', 'payment', 'price', 'cost', 'evlo', 'upi', 'cash', 'refund', 'money back', 'advance'],
   answer: 'No advance payment in the app right now. You pay directly at the shop after your service — the exact amount is shown while booking ("Pay at shop"). If a shop asks for extra money beyond the booked amount, tell us through feedback.',
@@ -3115,6 +3129,7 @@ function bookingCardHtml(e) {
   ${status === 'completed'? reviewBoxHtml(e, b) : ''}
   ${upcoming? `<div class="booking-actions">
   <button class="btn btn-ghost btn-sm" data-wa-confirm="${esc(e.code)}">WhatsApp confirmation</button>
+  ${e.dbId && (b.rescheduleCount || 0) < 3? `<button class="btn btn-ghost btn-sm" data-reschedule="${esc(e.code)}">Reschedule</button>` : ''}
   <button class="btn btn-danger btn-sm" data-cancel="${esc(e.code)}">Cancel booking</button>
   ${b.studioId? `<button class="btn btn-ghost btn-sm" data-rebook="${esc(e.code)}">Book again</button>` : ''}
   </div>` : (b.studioId? `<div class="booking-actions">
@@ -3181,6 +3196,8 @@ function renderMyBookings() {
   btn.addEventListener('click', () => cancelBooking(btn.dataset.cancel, btn)));
   $('myBookings').querySelectorAll('[data-rebook]').forEach(btn =>
   btn.addEventListener('click', () => bookAgain(btn.dataset.rebook)));
+  $('myBookings').querySelectorAll('[data-reschedule]').forEach(btn =>
+  btn.addEventListener('click', () => startReschedule(btn.dataset.reschedule)));
   $('myBookings').querySelectorAll('[data-wa-confirm]').forEach(btn =>
   btn.addEventListener('click', () => {
   const entry = mergedBookings().find(x => x.code === btn.dataset.waConfirm);
@@ -3536,6 +3553,245 @@ function useNearMe(btn) {
   show('Location permission denied — no problem, browse by area instead.');
   }, { timeout: 10000, maximumAge: 300000 });
 }
+
+/* ---------- Home sections (audit improvements) ----------
+  Popular services, featured studios, recently viewed and
+  testimonials are all built from REAL loaded data only.
+  Testimonials are hidden in demo mode and when no real
+  review text exists — never fake reviews. */
+const RECENT_KEY = 'hg-recent-studios';
+function recentStudioIds() {
+  try {
+    const v = JSON.parse(localStorage.getItem(RECENT_KEY) || '[]');
+    return Array.isArray(v) ? v.filter(x => typeof x === 'string') : [];
+  } catch (e) { return []; }
+}
+function rememberRecentStudio(id) {
+  try {
+    const ids = [id, ...recentStudioIds().filter(x => x !== id)].slice(0, 6);
+    localStorage.setItem(RECENT_KEY, JSON.stringify(ids));
+  } catch (e) { /* private mode */ }
+}
+function miniStudioCard(s) {
+  return `<button class="mini-card" data-mini-open="${esc(s.id)}" type="button">
+  <img src="${esc(s.photo)}" alt="" loading="lazy" decoding="async">
+  <span class="mini-card-body"><strong>${esc(s.name)}</strong>
+  <small>${esc(s.area)} · ${s.rating.toFixed(1)} ★ · From ${esc(priceLabel(s))}</small></span>
+  </button>`;
+}
+function wireMiniCards(wrap) {
+  wrap.querySelectorAll('[data-mini-open]').forEach(btn =>
+    btn.addEventListener('click', () => openStudio(btn.dataset.miniOpen)));
+}
+function renderHomeSections() {
+  const studios = getAllStudios();
+  /* Popular services: most-offered real service names. */
+  const popWrap = $('popularServices');
+  if (popWrap) {
+    const counts = new Map();
+    studios.forEach(s => (s.services || []).forEach(x => {
+      const name = String(x.name || '').trim();
+      if (name) counts.set(name, (counts.get(name) || 0) + 1);
+    }));
+    const popular = [...counts.entries()]
+      .filter(([, n]) => n >= 2)
+      .sort((a, b) => b[1] - a[1]).slice(0, 8);
+    popWrap.innerHTML = popular.length ? `<div class="home-section">
+      <h3>Popular services</h3>
+      <div class="chips">${popular.map(([name]) =>
+        `<button class="chip" data-popular-service="${esc(name)}" type="button">${esc(name)}</button>`).join('')}</div>
+      </div>` : '';
+    popWrap.querySelectorAll('[data-popular-service]').forEach(btn =>
+      btn.addEventListener('click', () => {
+        filters.query = btn.dataset.popularService;
+        $('searchInput').value = filters.query;
+        syncSearchClear();
+        renderStudios(true);
+        $('studioGrid').scrollIntoView({ behavior: reducedMotion() ? 'auto' : 'smooth', block: 'start' });
+      }));
+  }
+  /* Featured: highest rated real studios with real review counts. */
+  const featWrap = $('featuredStudios');
+  if (featWrap) {
+    const featured = studios
+      .filter(s => bookable(s) && s.rating > 0 && s.reviews > 0)
+      .sort((a, b) => (b.rating * Math.log10(b.reviews + 1)) -
+                      (a.rating * Math.log10(a.reviews + 1)))
+      .slice(0, 6);
+    featWrap.innerHTML = featured.length >= 3 ? `<div class="home-section">
+      <h3>Featured studios</h3>
+      <div class="mini-row">${featured.map(miniStudioCard).join('')}</div>
+      </div>` : '';
+    wireMiniCards(featWrap);
+  }
+  /* Recently viewed: this device only. */
+  const recentWrap = $('recentlyViewed');
+  if (recentWrap) {
+    const recent = recentStudioIds()
+      .map(id => studios.find(s => s.id === id)).filter(Boolean).slice(0, 6);
+    recentWrap.innerHTML = recent.length ? `<div class="home-section">
+      <h3>Recently viewed</h3>
+      <div class="mini-row">${recent.map(miniStudioCard).join('')}</div>
+      </div>` : '';
+    wireMiniCards(recentWrap);
+  }
+  /* Testimonials: real review text only; hidden in demo mode. */
+  const testiWrap = $('testimonials');
+  if (testiWrap) {
+    /* Seeded demo reviews exist in the DB (same texts as
+       DEMO_STUDIOS) — they are placeholders, never testimonials. */
+    const seededTexts = new Set(DEMO_STUDIOS.flatMap(s =>
+      (s.reviewsList || []).map(r => String(r.text || '').trim())));
+    const real = demoMode ? [] : studios.flatMap(s =>
+      (s.reviewsList || [])
+        .filter(r => r.rating >= 4 && String(r.text || '').trim().length >= 12 &&
+          !seededTexts.has(String(r.text || '').trim()))
+        .map(r => ({ ...r, studioName: s.name, studioId: s.id })))
+      .slice(0, 6);
+    testiWrap.innerHTML = real.length ? `<div class="home-section">
+      <h3>What customers say</h3>
+      <div class="mini-row">${real.map(r => `
+        <button class="testimonial-card" data-mini-open="${esc(r.studioId)}" type="button">
+        <span class="rating">${'★'.repeat(Math.min(5, Math.round(r.rating)))}</span>
+        <span class="testimonial-text">${esc(String(r.text).trim())}</span>
+        <small>${esc(r.name || 'Mudizo customer')} · ${esc(r.studioName)}</small>
+        </button>`).join('')}</div>
+      </div>` : '';
+    wireMiniCards(testiWrap);
+  }
+}
+
+/* ---------- Reschedule booking ----------
+  Same services/barber choice, new date/time. Server rules in
+  reschedule_booking() (audit-improvements.sql): own confirmed
+  future booking, max 3 changes, overlap/weekly-off/holiday
+  checks, old slot promotes the waiting list. */
+function startReschedule(code) {
+  const entry = mergedBookings().find(e => e.code === code);
+  const b = (entry && entry.snapshot) || {};
+  if (!entry || !entry.dbId) {
+    toast('Reschedule is available for account bookings. Please login with Google.');
+    return;
+  }
+  if ((b.rescheduleCount || 0) >= 3) {
+    toast('This booking has already been rescheduled 3 times.');
+    return;
+  }
+  const s = findStudio(b.studioId) ||
+    STUDIOS.find(x => x.dbId && x.dbId === b.studioDbId);
+  if (!s) { toast('This studio is not available right now.'); return; }
+  let ids = [];
+  if (Array.isArray(b.serviceDbIds) && b.serviceDbIds.length) {
+    ids = b.serviceDbIds
+      .map(dbId => (s.services.find(x => x.dbId === dbId) || {}).id)
+      .filter(Boolean);
+  }
+  if (!ids.length && b.serviceNames) {
+    const names = String(b.serviceNames).split(' + ').map(x => x.trim().toLowerCase());
+    ids = s.services.filter(x => names.includes(x.name.toLowerCase())).map(x => x.id);
+  }
+  if (!ids.length && s.services.length) ids = [s.services[0].id];
+  booking.studioId = s.id;
+  setSelectedServices(ids);
+  const barber = s.barbers.find(x => x.name === b.barberName);
+  booking.barberId = barber ? barber.id : 'any';
+  booking.waitlistId = null;
+  booking.note = '';
+  booking.bookedForMode = b.bookedForName ? 'other' : 'myself';
+  booking.bookedForName = b.bookedForName || '';
+  booking.reschedule = {
+    id: entry.dbId, code: entry.code,
+    oldDate: b.date, oldTime: b.time
+  };
+  soldNotice = null;
+  booking.date = (b.date && nextDays(7).includes(b.date) &&
+    !isClosedDay(s, b.date)) ? b.date : nextDays(7)[0];
+  booking.time = null;
+  editingCustomer = false;
+  lastBooking = null;
+  sheetStep = 3;
+  openSheet();
+  toast('Pick a new date and time. Same services, same booking ID.');
+}
+async function confirmReschedule() {
+  const s = findStudio(booking.studioId);
+  const r = booking.reschedule;
+  if (!s || !r) return;
+  if (!booking.time || isPastSlot(booking.date, booking.time)) {
+    toast('Please pick a future time slot.');
+    return;
+  }
+  if (!sb || demoMode || !currentUser) {
+    toast('Please login with Google to reschedule.');
+    return;
+  }
+  const next = $('sheetNext');
+  next.disabled = true;
+  next.textContent = 'Rescheduling…';
+  const barber = booking.barberId === 'any' ? null
+    : s.barbers.find(x => x.id === booking.barberId);
+  const { data, error } = await sb.rpc('reschedule_booking', {
+    p_booking_id: r.id,
+    p_date: booking.date,
+    p_slot: booking.time,
+    p_barber_id: barber ? barber.dbId : null
+  });
+  if (error) {
+    const msg = String(error.message || '');
+    next.disabled = false;
+    next.textContent = 'Confirm new time ✓';
+    if (/function|schema cache|does not exist/i.test(msg)) {
+      toast('Reschedule is not live yet — please try again shortly.');
+    } else if (msg.includes('slot_full')) {
+      const takenTime = booking.time;
+      await fetchBookedSlots(s, booking.date, true);
+      handleSlotJustBooked(s, takenTime);
+    } else if (msg.includes('reschedule_limit')) {
+      toast('This booking has already been rescheduled 3 times.');
+      closeSheet();
+    } else if (msg.includes('studio_holiday') || msg.includes('studio_closed_day')) {
+      toast(closedDayMessage(s, booking.date));
+      booking.time = null;
+      renderSheet('next');
+    } else if (msg.includes('slot_in_past')) {
+      toast('That time has passed. Pick another slot.');
+      booking.time = null;
+      renderSheet('next');
+    } else if (msg.includes('slot_outside_hours')) {
+      toast('Please choose a slot that finishes before closing time.');
+      booking.time = null;
+      renderSheet('next');
+    } else if (msg.includes('booking_not_reschedulable') ||
+               msg.includes('booking_not_found')) {
+      toast('This booking can no longer be rescheduled.');
+      closeSheet(() => renderMyBookings());
+    } else {
+      toast('Reschedule failed — please try again.');
+    }
+    return;
+  }
+  const row = Array.isArray(data) ? data[0] : data;
+  const newDate = row ? row.booking_date : booking.date;
+  const newTime = row ? String(row.slot_time).slice(0, 5) : booking.time;
+  /* Update local copies so My Bookings is correct immediately. */
+  const mine = getMyBookings().map(e => {
+    if (e.code === r.code && e.snapshot) {
+      e.snapshot.date = newDate;
+      e.snapshot.time = newTime;
+      e.snapshot.rescheduleCount = (e.snapshot.rescheduleCount || 0) + 1;
+    }
+    return e;
+  });
+  saveMyBookings(mine);
+  accountBookingsLoadedFor = null;
+  delete bookedCache[bookedKey(s, r.oldDate)];
+  delete bookedCache[bookedKey(s, newDate)];
+  fetchTodayAvailability(true);
+  booking.reschedule = null;
+  toast(`Rescheduled to ${fmtDate(newDate)} at ${fmtTime(newTime)}. Same booking ID ${r.code}.`);
+  closeSheet(() => { showView('bookings'); });
+}
+
 function renderOffersStrip() {
   const wrap = $('offersStrip');
   if (!wrap) return;
@@ -3815,12 +4071,16 @@ async function initAuth() {
   sb.auth.onAuthStateChange(async (event, session) => {
   const nextUser = session? session.user : null;
   const changed = (nextUser && nextUser.id)!== (currentUser && currentUser.id);
+  if (event === 'SIGNED_OUT' && changed && !window.__hgLoggingOut) {
+  toast('Your session has expired. Please login again to continue.');
+  }
+  window.__hgLoggingOut = false;
   currentUser = nextUser;
   if (changed) {
   accountBookings = [];
   accountBookingsLoadedFor = null;
   if (currentUser) { await loadProfile(); loadFavourites(); loadAccountBookings().then(renderReminderBanners); }
-  else { currentProfile = null; favouriteIds = new Set(); favouritesLoadedFor = null; renderStudios(true); }
+  else { currentProfile = null; favouriteIds = new Set(); favouritesLoadedFor = null; myReviews = {}; myReviewsLoadedFor = null; myFeedback = []; myFeedbackLoadedFor = null; myWaitlist = []; myWaitlistLoadedFor = null; accountBookings = []; renderStudios(true); }
   }
   authReady = true;
   renderAuthChrome();

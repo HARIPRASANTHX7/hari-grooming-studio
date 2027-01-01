@@ -697,6 +697,7 @@ function clearSessionState() {
 }
 
 async function logout() {
+  window.__hgLoggingOut = true;
   if (sb) await sb.auth.signOut();
   clearSessionState();
   showLoginStep('email', { noPush: true });
@@ -1148,6 +1149,7 @@ async function deleteMyAccount(btn) {
   } catch (e) { /* photos cleanup must not block account delete */ }
   const { error } = await sb.rpc('delete_my_account');
   if (error) throw error;
+  window.__hgLoggingOut = true;
   try { await sb.auth.signOut(); } catch (e) { /* user already gone */ }
   clearSessionState();
   closeModalInternal();
@@ -5469,8 +5471,14 @@ async function init() {
   }
   sb.auth.onAuthStateChange(async (event, session) => {
   if (event === 'SIGNED_OUT') {
-  currentUser = null; currentProfile = null; adminData = null;
+  const wasLoggedIn = !!currentUser;
+  clearSessionState();
   refreshChrome();
+  if (wasLoggedIn && !window.__hgLoggingOut) {
+  toast('Your session has expired. Please login again to continue.');
+  showView('landing', { root: true });
+  }
+  window.__hgLoggingOut = false;
   } else if (session && (!currentUser || currentUser.id!== session.user.id)) {
   currentUser = session.user;
   await afterLogin();
