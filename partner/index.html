@@ -41,14 +41,14 @@
   <span class="brand-text">MUDI<span>ZO</span><small class="partner-tag">PARTNER</small></span>
   </a>
   <nav class="nav" id="partnerNav" aria-label="Partner" hidden>
-  <button class="nav-link is-active" data-nav="dashboard">My Studio</button>
+  <button class="nav-link is-active partner-only" data-nav="dashboard">My Studio</button>
   <button class="nav-link admin-only" data-nav="admin" hidden>Admin <span class="nav-badge" id="pendingCount" hidden>0</span></button>
   <button class="nav-link" id="logoutBtn">Logout</button>
   </nav>
   <button class="hamburger" id="hamburger" aria-label="Open menu" aria-expanded="false" hidden>☰</button>
   </div>
   <div class="mobile-nav" id="mobileNav" hidden>
-  <button data-nav="dashboard">My Studio</button>
+  <button data-nav="dashboard" class="partner-only">My Studio</button>
   <button data-nav="admin" class="admin-only" hidden>Admin</button>
   <button id="logoutBtnMobile">Logout</button>
   </div>
@@ -196,7 +196,7 @@
   <div class="admin-title-row">
   <div>
   <h2 class="page-title">Admin</h2>
-  <p class="page-sub" style="margin-bottom:0">Shops, bookings, feedback and blocked customers — each in its own tab.</p>
+  <p class="page-sub" style="margin-bottom:0" id="adminSub">Shops, bookings and customers — each in its own tab.</p>
   </div>
   <button class="btn btn-ghost" id="adminRefreshBtn" type="button">↻ Refresh</button>
   </div>
@@ -206,14 +206,16 @@
   <button class="admin-tab is-active" role="tab" aria-selected="true" data-admin-tab="shops" id="adminTabShops">Shops <span class="admin-tab-badge" id="adminShopsBadge" hidden>0</span></button>
   <button class="admin-tab" role="tab" aria-selected="false" data-admin-tab="bookings" id="adminTabBookings">Bookings <span class="admin-tab-badge" id="adminBookingsBadge" hidden>0</span></button>
   <button class="admin-tab" role="tab" aria-selected="false" data-admin-tab="feedback" id="adminTabFeedback">Feedback <span class="admin-tab-badge" id="adminFeedbackBadge" hidden>0</span></button>
-  <button class="admin-tab" role="tab" aria-selected="false" data-admin-tab="report" id="adminTabReport">Daily report</button>
+  <button class="admin-tab" role="tab" aria-selected="false" data-admin-tab="report" id="adminTabReport">Report</button>
   <button class="admin-tab" role="tab" aria-selected="false" data-admin-tab="blocked" id="adminTabBlocked">Blocked <span class="admin-tab-badge" id="adminBlockedBadge" hidden>0</span></button>
   <button class="admin-tab" role="tab" aria-selected="false" data-admin-tab="customers" id="adminTabCustomers">Customers</button>
   <button class="admin-tab" role="tab" aria-selected="false" data-admin-tab="reviews" id="adminTabReviews">Reviews</button>
-  <button class="admin-tab" role="tab" aria-selected="false" data-admin-tab="audit" id="adminTabAudit">Audit log</button>
+  <button class="admin-tab" role="tab" aria-selected="false" data-admin-tab="audit" id="adminTabAudit">Audit</button>
+  <button class="admin-tab super-only" role="tab" aria-selected="false" data-admin-tab="admins" id="adminTabAdmins" hidden>Admins <span class="admin-tab-badge" id="adminAdminsBadge" hidden>0</span></button>
   </div>
 
   <div class="admin-panel" id="adminPanelShops" role="tabpanel" aria-labelledby="adminTabShops">
+  <div id="adminOwnDeleteRequests"></div>
   <div id="pendingSection">
   <h3 class="admin-head">Pending studio applications</h3>
   <div id="pendingList"></div>
@@ -275,6 +277,18 @@
   <h3 class="admin-head">Audit log</h3>
   <p class="fine" style="margin-bottom:12px">Recent admin actions: shop status changes, customer blocks, feedback updates and review moderation.</p>
   <div id="adminAudit"></div>
+  </div>
+  <div class="admin-panel" id="adminPanelAdmins" role="tabpanel" aria-labelledby="adminTabAdmins" hidden>
+  <h3 class="admin-head">Admin access</h3>
+  <p class="fine" style="margin-bottom:14px">Only you (super admin) can give or remove admin access. The person must first sign in to Mudizo once with that email. Admins can approve and edit studios, but deleting a studio needs your approval below. A studio owner cannot become admin.</p>
+  <div class="admin-add-row">
+  <input type="email" id="adminAddEmail" placeholder="Person's login email" autocomplete="off" aria-label="Email to give admin access">
+  <button class="btn btn-gold" id="adminAddBtn" type="button">Give admin access</button>
+  </div>
+  <div id="adminAdmins"></div>
+  <h3 class="admin-head">Studio delete requests</h3>
+  <p class="fine" style="margin-bottom:14px">Admins cannot delete a studio directly. Approve to remove the studio (future bookings are cancelled), or reject to keep it.</p>
+  <div id="adminDeleteRequests"></div>
   </div>
   </div>
 </section>

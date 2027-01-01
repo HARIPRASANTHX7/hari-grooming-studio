@@ -76,7 +76,8 @@ const safeImg = (u, fb) => { try { const x = new URL(String(u || '')); return x.
 const safeHttps = (u) => { try { const x = new URL(String(u || '')); return x.protocol === 'https:'? x.href : ''; } catch (e) { return ''; } };
 const inr = (n) => '₹' + Number(n || 0).toLocaleString('en-IN');
 const reducedMotion = () => window.matchMedia('(prefers-reduced-motion: reduce)').matches;
-const isAdmin = () =>!!(currentProfile && currentProfile.role === 'admin');
+const isAdmin = () =>!!(currentProfile && (currentProfile.role === 'admin' || currentProfile.role === 'super_admin'));
+const isSuperAdmin = () =>!!(currentProfile && currentProfile.role === 'super_admin');
 const digits10 = (s) => String(s || '').replace(/\D/g, '').replace(/^91(?=\d{10}$)/, '').slice(-10);
 const cap = (s) => s? s.charAt(0).toUpperCase() + s.slice(1) : '';
 /* In-app only contact: free text must not carry a phone number,
@@ -522,6 +523,8 @@ function showView(name, opts = {}) {
   toast('Admin access only');
   name = 'dashboard';
   }
+  /* Admin accounts have no studio: no partner dashboard. */
+  if (name === 'dashboard' && currentUser && isAdmin()) name = 'admin';
   if (navRestoring || opts.noPush || opts.root) {
     if (opts.root) {
       /* Login/logout landing view is the new root: Back exits. */
@@ -543,7 +546,13 @@ function refreshChrome() {
   $('partnerNav').hidden =!loggedIn;
   $('hamburger').hidden =!loggedIn;
   document.querySelectorAll('.admin-only').forEach(el => { el.hidden =!isAdmin(); });
-  const pending = adminData? adminData.pending.length : 0;
+  document.querySelectorAll('.super-only').forEach(el => { el.hidden =!isSuperAdmin(); });
+  document.querySelectorAll('.partner-only').forEach(el => { el.hidden = isAdmin(); });
+  const regTab = $('tabRegister');
+  if (regTab) regTab.hidden = isAdmin();
+  const pending = (adminData? adminData.pending.length : 0)
+    + (isSuperAdmin() && adminData
+      ? (adminData.deleteRequests || []).filter(r => r.status === 'pending').length : 0);
   $('pendingCount').hidden = pending === 0;
   $('pendingCount').textContent = pending;
 }
@@ -557,6 +566,7 @@ function refreshChrome() {
   the redirect URL (detectSessionInUrl). */
 let currentAuthTab = 'login';
 function showAuth(which, opts = {}) {
+  if (which === 'register' && isAdmin()) which = 'login';
   if (!navRestoring && !opts.noPush && which !== currentAuthTab) {
     const prev = currentAuthTab;
     navPush('auth-tab', () => showAuth(prev, { noPush: true }));
@@ -719,7 +729,7 @@ async function logout() {
 async function loadMyData() {
   myStudios = []; myServices = {}; myBarbers = {}; myBookings = [];
   dataLoaded = false;
-  if (!sb ||!currentUser) { dataLoaded = true; return; }
+  if (!sb ||!currentUser || isAdmin()) { dataLoaded = true; return; }
   /* Own studios + bookings come from privacy RPCs: partner
   booking rows contain the booker's name only, never the
   customer mobile (enforced server-side). Fallback keeps the
@@ -839,7 +849,20 @@ async function loadAdminData() {
     if (!r.error) audit = r.data || [];
     else if (isMissingBackend(r.error)) auditMissing = true;
   } catch (e) { auditMissing = true; }
+  let admins = [], adminsMissing = false;
+  let deleteRequests = [], deleteRequestsMissing = false;
+  try {
+    const r = await sb.rpc('admin_list_admins');
+    if (!r.error) admins = r.data || [];
+    else if (isMissingBackend(r.error)) adminsMissing = true;
+  } catch (e) { adminsMissing = true; }
+  try {
+    const r = await sb.rpc('admin_delete_requests');
+    if (!r.error) deleteRequests = r.data || [];
+    else if (isMissingBackend(r.error)) deleteRequestsMissing = true;
+  } catch (e) { deleteRequestsMissing = true; }
   adminData = {
+  admins, adminsMissing, deleteRequests, deleteRequestsMissing,
   customers, customersMissing, reviews, reviewsMissing, audit, auditMissing,
   studios: all,
   pending: all.filter(s => s.status === 'pending'),
@@ -944,6 +967,11 @@ function collectRegBarbers() {
 
 async function submitPartnerForm(ev) {
   ev.preventDefault();
+  if (isAdmin()) {
+  toast('Admin accounts cannot own a studio.');
+  showView('admin');
+  return;
+  }
   if (!currentUser) {
   toast('Please login first, then register your studio — your filled details stay here');
   showAuth('login');
@@ -1813,14 +1841,18 @@ function bindAdminButtons(root) {
 }
 /* ----- Tabs ----- */
 function setAdminTab(tab, opts = {}) {
-  const next = ['shops', 'bookings', 'feedback', 'report', 'blocked', 'customers', 'reviews', 'audit'].includes(tab)? tab : 'shops';
+  let next = ['shops', 'bookings', 'feedback', 'report', 'blocked', 'customers', 'reviews', 'audit', 'admins'].includes(tab)? tab : 'shops';
+  if (next === 'admins' && !isSuperAdmin()) next = 'shops';
   if (!navRestoring && opts.push && next !== adminTab) {
     const prev = adminTab;
     navPush('admin-tab', () => setAdminTab(prev));
   }
   adminTab = next;
   let customerSearchTimer = null;
-  $('adminCustomerSearch').addEventListener('input', (ev) => {
+  const custSearchEl = $('adminCustomerSearch');
+  if (custSearchEl && !custSearchEl.dataset.bound) {
+  custSearchEl.dataset.bound = '1';
+  custSearchEl.addEventListener('input', (ev) => {
   adminCustomerSearch = ev.target.value;
   clearTimeout(customerSearchTimer);
   customerSearchTimer = setTimeout(async () => {
@@ -1831,6 +1863,7 @@ function setAdminTab(tab, opts = {}) {
     if (el && document.activeElement !== el) { el.focus(); }
   }, 450);
   });
+  }
   document.querySelectorAll('[data-admin-tab]').forEach(btn => {
   const active = btn.dataset.adminTab === adminTab;
   btn.classList.toggle('is-active', active);
@@ -1844,12 +1877,14 @@ function setAdminTab(tab, opts = {}) {
   $('adminPanelCustomers').hidden = adminTab!== 'customers';
   $('adminPanelReviews').hidden = adminTab!== 'reviews';
   $('adminPanelAudit').hidden = adminTab!== 'audit';
+  const adminsPanel = $('adminPanelAdmins');
+  if (adminsPanel) adminsPanel.hidden = adminTab!== 'admins';
 }
 function adminGo(tab, opts = {}) {
   if (opts.shopFilter) adminFilter = opts.shopFilter;
   if (opts.bookingFilter) adminBookingFilter = opts.bookingFilter;
   setAdminTab(tab, { push: true });
-  if (adminData) { renderAdminStats(); renderAdminShopsTab(); renderAdminBookingsTab(); renderAdminFeedbackTab(); renderAdminReportTab(); renderAdminCustomersTab(); renderAdminReviewsTab(); renderAdminAuditTab(); }
+  if (adminData) { renderAdminStats(); renderAdminShopsTab(); renderAdminBookingsTab(); renderAdminFeedbackTab(); renderAdminReportTab(); renderAdminCustomersTab(); renderAdminReviewsTab(); renderAdminAuditTab(); renderAdminAdminsTab(); }
   const tabs = document.querySelector('.admin-tabs');
   if (tabs) tabs.scrollIntoView({ behavior: reducedMotion()? 'auto' : 'smooth', block: 'start' });
 }
@@ -1872,7 +1907,8 @@ function adminOverview() {
   completedToday: completedToday.length,
   revenueToday,
   blocked: (adminData.blockedCustomers || []).length,
-  newFeedback: (adminData.feedback || []).filter(f => f.status === 'new').length
+  newFeedback: (adminData.feedback || []).filter(f => f.status === 'new').length,
+  deleteRequests: (adminData.deleteRequests || []).filter(r => r.status === 'pending').length
   };
 }
 function renderAdminStats() {
@@ -1885,14 +1921,21 @@ function renderAdminStats() {
   card(o.totalShops, 'Total shops', `${o.liveShops} live`, 'shops:all') +
   card(o.pending, 'Pending approval', o.pending? 'Tap to review' : 'All caught up', 'shops:pending', o.pending? 'is-alert' : '') +
   card(o.todays, "Today's bookings", 'Tap to see today', 'bookings:today') +
-  card(o.upcoming, 'Current / upcoming', 'Confirmed, today onwards', 'bookings:upcoming') +
-  card(o.completedToday, '✓ Completed today', '', 'bookings:completed') +
+  card(o.upcoming, 'Upcoming', 'Confirmed, today onwards', 'bookings:upcoming') +
+  card(o.completedToday, 'Completed today', '', 'bookings:completed') +
   card(o.newFeedback, 'New feedback', o.newFeedback? 'Tap to read & reply' : 'All caught up', 'feedback:all', o.newFeedback? 'is-alert' : '') +
-  card(inr(o.revenueToday), "Today's value", 'Pay at shop · confirmed + completed', 'bookings:today');
+  card(inr(o.revenueToday), "Today's value", 'Pay at shop', 'bookings:today') +
+  card(o.deleteRequests, 'Delete requests',
+    isSuperAdmin()
+      ? (o.deleteRequests? 'Tap to approve / reject' : 'None waiting')
+      : (o.deleteRequests? 'Waiting for super admin' : 'None'),
+    isSuperAdmin()? 'admins:all' : 'shops:all',
+    o.deleteRequests? 'is-alert' : '');
   $('adminStats').querySelectorAll('[data-admin-go]').forEach(btn =>
   btn.addEventListener('click', () => {
   const [tab, filter] = btn.dataset.adminGo.split(':');
   if (tab === 'shops') adminGo('shops', { shopFilter: filter });
+  else if (tab === 'admins') adminGo('admins');
   else if (tab === 'feedback') adminGo('feedback');
   else if (tab === 'report') adminGo('report');
   else adminGo('bookings', { bookingFilter: filter });
@@ -1902,6 +1945,7 @@ function renderAdminStats() {
   setBadge('adminBookingsBadge', o.todays);
   setBadge('adminBlockedBadge', o.blocked);
   setBadge('adminFeedbackBadge', o.newFeedback);
+  setBadge('adminAdminsBadge', o.deleteRequests);
 }
 /* ----- Shops tab ----- */
 function adminShopCard(s) {
@@ -1940,6 +1984,7 @@ function adminShopMatches(s, q) {
 }
 function renderAdminShopsTab() {
   if (!adminData) return;
+  renderOwnDeleteRequests();
   const q = adminSearch.trim().toLowerCase();
   /* Pending section: prominent at the top on the All view.
   On a specific filter the list itself shows those shops,
@@ -2331,15 +2376,15 @@ function renderAdminCustomersTab() {
     return `<article class="booking-card${blocked ? ' cancelled' : ''}">
       <div class="booking-head">
         <strong>${esc(c.name || 'Customer')}</strong>
-        <span class="status ${blocked ? 'cancelled' : 'confirmed'}">${blocked ? 'Blocked' : esc(c.role || 'customer')}</span>
+        <span class="status ${blocked ? 'cancelled' : 'confirmed'}">${blocked ? 'Blocked' : esc(c.role === 'super_admin' ? 'Super admin' : c.role === 'admin' ? 'Admin' : c.role || 'customer')}</span>
       </div>
       <p class="booking-meta">${esc(c.mobile || 'no mobile saved')} · ${Number(c.bookings_count || 0)} booking(s) · ${Number(c.completed_count || 0)} completed · ${Number(c.no_show_count || 0)} no-show(s)
       ${blocked ? `<br>Blocked until ${esc(fmtDate(String(c.blocked_until).slice(0, 10)))}` : ''}</p>
-      ${c.role !== 'admin' ? `<div class="booking-actions">
+      ${!['admin','super_admin'].includes(c.role) ? `<div class="booking-actions">
         ${blocked
-          ? `<button class="btn btn-gold btn-sm" data-customer-unblock="${esc(c.id)}" data-customer-mobile="${esc(c.mobile || '')}" type="button">Unblock</button>`
-          : `<button class="btn btn-danger btn-sm" data-customer-block="${esc(c.id)}" type="button">Block 30 days</button>`}
-      </div>` : '<p class="fine">Admin account — cannot be blocked.</p>'}
+          ? `<button class="btn btn-gold btn-sm" data-customer-unblock="${esc(c.profile_id || c.id)}" data-customer-mobile="${esc(c.mobile || '')}" type="button">Unblock</button>`
+          : `<button class="btn btn-danger btn-sm" data-customer-block="${esc(c.profile_id || c.id)}" type="button">Block 30 days</button>`}
+      </div>` : '<p class="fine">Admin account — cannot be blocked here.</p>'}
     </article>`;
   }).join('')
   : '<div class="empty"><div class="empty-ico">M</div><h3>No customers found</h3><p>Try another name or mobile search.</p></div>';
@@ -2430,6 +2475,140 @@ function renderAdminAuditTab() {
   : '<div class="empty"><div class="empty-ico">✓</div><h3>No admin actions logged yet</h3><p>Approvals, suspensions, blocks, feedback updates and review moderation will appear here.</p></div>';
 }
 
+
+/* ----- Admins tab (super admin only) + delete requests ----- */
+function deleteRequestCard(r, canDecide) {
+  const when = r.created_at
+    ? new Date(r.created_at).toLocaleString('en-IN',
+      { day: 'numeric', month: 'short', hour: 'numeric', minute: '2-digit' })
+    : '';
+  const statusLabel = r.status === 'pending' ? 'Waiting for super admin'
+    : r.status === 'approved' ? 'Approved — studio removed' : 'Rejected — studio kept';
+  const statusCls = r.status === 'pending' ? 'pending'
+    : r.status === 'approved' ? 'cancelled' : 'confirmed';
+  return `<article class="booking-card${r.status === 'pending' ? '' : ' cancelled'}">
+    <div class="booking-head">
+      <strong>${esc(r.studio_name || 'Studio')}</strong>
+      <span class="status ${statusCls}">${statusLabel}</span>
+    </div>
+    <p class="booking-meta">Requested by ${esc(r.requested_by_name || 'Admin')}${when ? ' · ' + esc(when) : ''}${r.reason ? `<br>Reason: ${esc(r.reason)}` : ''}</p>
+    ${canDecide && r.status === 'pending' ? `<div class="booking-actions">
+      <button class="btn btn-danger btn-sm" data-delete-approve="${esc(r.id)}" data-studio-name="${esc(r.studio_name || '')}" type="button">Approve — remove studio</button>
+      <button class="btn btn-ghost btn-sm" data-delete-reject="${esc(r.id)}" type="button">Reject — keep studio</button>
+    </div>` : ''}
+  </article>`;
+}
+function renderOwnDeleteRequests() {
+  const wrap = $('adminOwnDeleteRequests');
+  if (!wrap || !adminData) return;
+  if (isSuperAdmin()) { wrap.innerHTML = ''; return; }
+  const mine = adminData.deleteRequests || [];
+  wrap.innerHTML = mine.length
+    ? `<h3 class="admin-head">Your studio delete requests</h3>`
+      + mine.map(r => deleteRequestCard(r, false)).join('')
+    : '';
+}
+function renderAdminAdminsTab() {
+  const wrap = $('adminAdmins');
+  const reqWrap = $('adminDeleteRequests');
+  if (!wrap || !adminData) return;
+  if (!isSuperAdmin()) { wrap.innerHTML = ''; if (reqWrap) reqWrap.innerHTML = ''; return; }
+  if (adminData.adminsMissing) {
+    wrap.innerHTML = adminNotLiveHtml('Admin access');
+    if (reqWrap) reqWrap.innerHTML = '';
+    return;
+  }
+  const list = adminData.admins || [];
+  wrap.innerHTML = list.length ? list.map(a => {
+    const isSuper = a.role === 'super_admin';
+    return `<article class="booking-card">
+      <div class="booking-head">
+        <strong>${esc(a.name || 'Admin')}</strong>
+        <span class="status ${isSuper ? 'pending' : 'confirmed'}">${isSuper ? 'Super admin' : 'Admin'}</span>
+      </div>
+      <p class="booking-meta">${esc(a.email || '')}</p>
+      ${isSuper
+        ? '<p class="fine">Super admin access cannot be removed.</p>'
+        : `<div class="booking-actions">
+            <button class="btn btn-danger btn-sm" data-revoke-admin="${esc(a.email || '')}" type="button">Remove admin access</button>
+          </div>`}
+    </article>`;
+  }).join('')
+  : '<div class="empty"><div class="empty-ico">M</div><h3>No admins yet</h3><p>Give admin access using the email box above.</p></div>';
+  wrap.querySelectorAll('[data-revoke-admin]').forEach(btn =>
+    btn.addEventListener('click', async () => {
+      const email = btn.dataset.revokeAdmin;
+      if (!window.confirm(`Remove admin access for ${email}? They become a normal customer account.`)) return;
+      const done = busy(btn, 'Removing…');
+      try {
+        const { error } = await sb.rpc('admin_set_role',
+          { p_email: email, p_role: 'customer' });
+        if (error) throw error;
+        toast('Admin access removed');
+        await refreshAdmin();
+      } catch (e) {
+        toast(isMissingBackend(e) ? MIGRATION_MSG : 'Could not remove access — please try again.');
+      } finally { done(); }
+    }));
+  const addBtn = $('adminAddBtn');
+  if (addBtn && !addBtn.dataset.bound) {
+    addBtn.dataset.bound = '1';
+    addBtn.addEventListener('click', async () => {
+      const email = ($('adminAddEmail').value || '').trim().toLowerCase();
+      if (!/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(email)) {
+        toast('Enter a correct email address'); return;
+      }
+      if (!window.confirm(`Give admin access to ${email}? They can approve and edit studios. Only you can remove this access, and studio deletion will still need your approval.`)) return;
+      const done = busy(addBtn, 'Giving access…');
+      try {
+        const { error } = await sb.rpc('admin_set_role',
+          { p_email: email, p_role: 'admin' });
+        if (error) throw error;
+        $('adminAddEmail').value = '';
+        toast('Admin access given');
+        await refreshAdmin();
+      } catch (e) {
+        const msg = String((e && e.message) || '');
+        if (/user_not_found/.test(msg)) toast('No Mudizo account with that email yet — ask them to sign in once first, then try again.');
+        else if (/user_owns_studio/.test(msg)) toast('This person owns a studio. Admins cannot own a studio — remove or transfer the studio first.');
+        else if (/super_admin_only/.test(msg)) toast('Only the super admin can give admin access.');
+        else toast(isMissingBackend(e) ? MIGRATION_MSG : 'Could not give access — please try again.');
+      } finally { done(); }
+    });
+  }
+  if (!reqWrap) return;
+  if (adminData.deleteRequestsMissing) {
+    reqWrap.innerHTML = adminNotLiveHtml('Studio delete requests');
+    return;
+  }
+  const reqs = adminData.deleteRequests || [];
+  reqWrap.innerHTML = reqs.length
+    ? reqs.map(r => deleteRequestCard(r, true)).join('')
+    : '<div class="empty"><div class="empty-ico">✓</div><h3>No delete requests</h3><p>When an admin asks to delete a studio, it will appear here for your approval.</p></div>';
+  const decide = async (btn, approve) => {
+    const name = btn.dataset.studioName || 'this studio';
+    if (!window.confirm(approve
+      ? `Approve deletion of "${name}"? The studio is removed permanently and future bookings are cancelled.`
+      : 'Reject this delete request? The studio stays as it is.')) return;
+    const done = busy(btn, approve ? 'Removing…' : 'Rejecting…');
+    try {
+      const { error } = await sb.rpc('super_admin_decide_delete_request', {
+        p_request_id: approve ? btn.dataset.deleteApprove : btn.dataset.deleteReject,
+        p_approve: approve
+      });
+      if (error) throw error;
+      toast(approve ? 'Studio removed' : 'Delete request rejected — studio kept');
+      await refreshAdmin();
+    } catch (e) {
+      toast(isMissingBackend(e) ? MIGRATION_MSG : 'Could not update the request — please try again.');
+    } finally { done(); }
+  };
+  reqWrap.querySelectorAll('[data-delete-approve]').forEach(btn =>
+    btn.addEventListener('click', () => decide(btn, true)));
+  reqWrap.querySelectorAll('[data-delete-reject]').forEach(btn =>
+    btn.addEventListener('click', () => decide(btn, false)));
+}
+
 /* ----- Blocked tab ----- */
 function renderAdminBlockedTab() {
   if (!adminData) return;
@@ -2480,6 +2659,8 @@ async function renderAdmin() {
   $('adminCustomers').innerHTML = '';
   $('adminReviews').innerHTML = '';
   $('adminAudit').innerHTML = '';
+  const aw = $('adminAdmins'); if (aw) aw.innerHTML = '';
+  const dw = $('adminDeleteRequests'); if (dw) dw.innerHTML = '';
   return;
   }
   if (!adminData) {
@@ -2502,6 +2683,11 @@ async function renderAdmin() {
   renderAdminCustomersTab();
   renderAdminReviewsTab();
   renderAdminAuditTab();
+  renderAdminAdminsTab();
+  const sub = $('adminSub');
+  if (sub) sub.textContent = isSuperAdmin()
+    ? 'Super admin — shops, bookings, customers and admin access.'
+    : 'Admin — shops, bookings and customers. Studio deletion needs super admin approval.';
   watchReveal($('view-admin'));
   refreshChrome();
 }
@@ -2539,6 +2725,10 @@ function startAdminPoll() {
   renderAdminFeedbackTab();
   }
   renderAdminBlockedTab();
+  if (!document.activeElement || document.activeElement.id !== 'adminAddEmail') {
+  renderAdminAdminsTab();
+  renderOwnDeleteRequests();
+  }
   if (adminTab === 'report' &&
   (!document.activeElement || document.activeElement.id!== 'adminReportDate')) {
   loadAdminReport().then(renderAdminReportTab);
@@ -2583,6 +2773,8 @@ function openAdminStudio(studioId) {
   const phoneDigits = digits10(s.phone);
   const waDigits = digits10(s.whatsapp || s.phone);
   const maps = safeHttps(s.maps_url);
+  const pendingDeleteReq = (adminData.deleteRequests || [])
+    .some(r => r.studio_id === s.id && r.status === 'pending');
   openModal(`
   <div class="modal-head">
   <div><h3>${esc(s.name)} <span class="status ${st.cls}">${st.label}</span></h3>
@@ -2600,7 +2792,7 @@ function openAdminStudio(studioId) {
   ${(s.latitude!= null && s.longitude!= null)? `<p>Location: ${esc(s.latitude)}, ${esc(s.longitude)}</p>` : ''}
   <p>Hours: <strong>${esc(s.hours_label || (fmtTime(s.open_time) + ' – ' + fmtTime(s.close_time)))}</strong>${s.weekly_off? ` · ${esc(cap(s.weekly_off))} off` : ''} · ${s.is_open? 'Open now (toggle on)' : 'Closed (toggle off)'}</p>
   ${s.offer_text? `<p>Offer: <strong>${esc(s.offer_text)}</strong></p>` : ''}
-  ${s.about? `<p>ℹ${esc(s.about)}</p>` : ''}
+  ${s.about? `<p>${esc(s.about)}</p>` : ''}
   <p>Applied: ${fmtDate(String(s.created_at).slice(0, 10))} · Status: <strong>${esc(s.status)}</strong></p>
   </div>
   <h4 class="form-section">Services (${services.length})</h4>
@@ -2624,13 +2816,22 @@ function openAdminStudio(studioId) {
   ${adminActionButtons(s, false).replace(`data-admin-view="${s.id}"`, 'data-close-modal')}
   <button class="btn btn-ghost" id="adminEditBtn">Edit studio</button>
   </div>
+  ${isSuperAdmin() ? `
   <h4 class="form-section" style="color:var(--red)">Remove studio</h4>
   <p style="color:var(--muted);margin-bottom:12px">Permanently removes this studio, its services and barbers. Type the studio name or DELETE to confirm.</p>
   <label>Type "${esc(s.name)}" or DELETE<input type="text" id="adminDeleteInput" autocomplete="off" placeholder="DELETE"></label>
-  <button class="btn btn-danger-solid btn-block" id="adminDeleteBtn" disabled>Remove studio permanently</button>
+  <button class="btn btn-danger-solid btn-block" id="adminDeleteBtn" disabled>Remove studio permanently</button>`
+  : `
+  <h4 class="form-section" style="color:var(--red)">Delete studio</h4>
+  ${pendingDeleteReq
+    ? '<p style="color:var(--muted);margin-bottom:12px">A delete request for this studio is already waiting for super admin approval. The studio stays live until the super admin decides.</p>'
+    : `<p style="color:var(--muted);margin-bottom:12px">Admins cannot delete a studio directly. Send a request — the super admin approves or rejects it. The studio stays live until then.</p>
+  <label>Reason (optional)<input type="text" id="adminDeleteReason" maxlength="300" autocomplete="off" placeholder="Why should this studio be removed?"></label>
+  <button class="btn btn-danger-solid btn-block" id="adminDeleteRequestBtn">Request deletion</button>`}`}
   `, true);
   bindAdminButtons($('modalRoot'));
   $('adminEditBtn').addEventListener('click', () => openAdminEdit(s.id));
+  if (isSuperAdmin()) {
   const delInput = $('adminDeleteInput');
   const delBtn = $('adminDeleteBtn');
   delInput.addEventListener('input', () => {
@@ -2651,6 +2852,28 @@ function openAdminStudio(studioId) {
   else toast('Could not remove studio — please try again.');
   } finally { done(); }
   });
+  } else {
+  const reqBtn = $('adminDeleteRequestBtn');
+  if (reqBtn) reqBtn.addEventListener('click', async () => {
+  if (!window.confirm(`Send a delete request for "${s.name}" to the super admin?`)) return;
+  const done = busy(reqBtn, 'Sending request…');
+  try {
+  const { error } = await sb.rpc('admin_request_studio_delete', {
+    p_studio_id: s.id,
+    p_reason: ($('adminDeleteReason').value || '').trim() || null
+  });
+  if (error) throw error;
+  closeModal();
+  await refreshAdmin();
+  toast('Delete request sent — super admin will approve or reject it');
+  } catch (e) {
+  const msg = String((e && e.message) || '');
+  if (/delete_request_already_pending/.test(msg)) toast('A delete request for this studio is already waiting for super admin approval.');
+  else if (isMissingBackend(e)) toast(MIGRATION_MSG);
+  else toast('Could not send the request — please try again.');
+  } finally { done(); }
+  });
+  }
 }
 
 function openAdminEdit(studioId) {
