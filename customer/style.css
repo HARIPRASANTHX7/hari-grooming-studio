@@ -1924,3 +1924,22 @@ header.site-header,.site-header{box-shadow:0 1px 0 rgba(212,175,55,.18),0 10px 3
   .rec-card:hover,.studio-card:hover,.btn:active,.quick-chip:active{transform:none}
   .rec-photo img,.studio-photo img{transition:none}
 }
+
+/* ---------- Location prompt / nearby-first (2027-01-01) ---------- */
+.location-prompt{display:flex;align-items:center;gap:10px;flex-wrap:wrap;
+  margin:12px 0 4px;padding:10px 12px;border-radius:14px;
+  background:rgba(255,255,255,.06);border:1px solid rgba(212,175,55,.35);
+  color:#f5efe2;font-size:.86rem;line-height:1.35;max-width:640px}
+.location-prompt[hidden]{display:none!important}
+.location-prompt-text{flex:1 1 240px;min-width:0}
+.location-prompt .btn{flex:0 0 auto;min-height:40px}
+.location-prompt-dismiss{flex:0 0 auto;width:36px;height:36px;border-radius:50%;
+  border:1px solid rgba(255,255,255,.25);background:transparent;color:inherit;cursor:pointer}
+.location-prompt.is-active{border-color:rgba(46,160,90,.55)}
+.sort-note{font-size:.82rem;font-weight:600;color:var(--muted,#8a8378);white-space:nowrap}
+.sort-note[hidden]{display:none!important}
+#nearMeBtn.is-active{background:var(--gold,#d4af37);color:#16140f;border-color:transparent;font-weight:700}
+@media(max-width:640px){
+  .location-prompt{padding:10px}
+  .location-prompt .btn{flex:1 1 auto}
+}

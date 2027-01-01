@@ -91,7 +91,7 @@ const DEMO_STUDIOS = [
   {
   id: 'hari-flagship', name: 'Race Course Grooming Co.', area: 'Race Course', city: 'Coimbatore',
   address: '45, Race Course Road, Near Brookefields Mall, Coimbatore 641018',
-  rating: 4.9, reviews: 1284, distanceKm: 1.2,
+  rating: 4.9, reviews: 1284, distanceKm: 1.2, latitude: 11.005, longitude: 76.975,
   offer: '20% OFF first booking', openHour: 10, closeHour: 21, hoursLabel: '10 AM – 9 PM · All days',
   tags: ['Premium', 'Skin fade', 'Hot towel shave'],
   photo: IMG('1622286342621-4bd786c2447c'),
@@ -111,7 +111,7 @@ const DEMO_STUDIOS = [
   {
   id: 'royal-cuts', name: 'Royal Cuts Studio', area: 'RS Puram', city: 'Coimbatore',
   address: '12, DB Road, RS Puram, Coimbatore 641002',
-  rating: 4.8, reviews: 862, distanceKm: 2.4,
+  rating: 4.8, reviews: 862, distanceKm: 2.4, latitude: 11.008, longitude: 76.949,
   offer: 'Flat ₹100 OFF above ₹499', openHour: 9, closeHour: 21, hoursLabel: '9 AM – 9 PM · All days',
   tags: ['Hair colour', 'Beard design', 'Family friendly'],
   photo: IMG('1585747860715-2ba37e788b70'),
@@ -130,7 +130,7 @@ const DEMO_STUDIOS = [
   {
   id: 'fade-factory', name: 'The Fade Factory', area: 'Peelamedu', city: 'Coimbatore',
   address: '88, Avinashi Road, Peelamedu, Coimbatore 641004',
-  rating: 4.7, reviews: 640, distanceKm: 3.8,
+  rating: 4.7, reviews: 640, distanceKm: 3.8, latitude: 11.026, longitude: 77.001,
   offer: 'Student offer 15% OFF', openHour: 10, closeHour: 22, hoursLabel: '10 AM – 10 PM · All days',
   tags: ['Skin fade', 'Trending styles', 'Student friendly'],
   photo: IMG('1503951914875-452162b0f3f1'),
@@ -149,7 +149,7 @@ const DEMO_STUDIOS = [
   {
   id: 'gentlemans-den', name: "Gentleman's Den", area: 'Saibaba Colony', city: 'Coimbatore',
   address: '5, NSR Road, Saibaba Colony, Coimbatore 641011',
-  rating: 4.9, reviews: 431, distanceKm: 4.5,
+  rating: 4.9, reviews: 431, distanceKm: 4.5, latitude: 11.026, longitude: 76.944,
   offer: 'Free head massage on Royal', openHour: 10, closeHour: 20, hoursLabel: '10 AM – 8 PM · Tue closed', weeklyOff: 'tuesday',
   tags: ['Premium', 'Hot towel shave', 'Quiet & calm'],
   photo: IMG('1605497788044-5a32c7078486'),
@@ -168,7 +168,7 @@ const DEMO_STUDIOS = [
   {
   id: 'urban-edge', name: 'Urban Edge Grooming', area: 'Gandhipuram', city: 'Coimbatore',
   address: '210, Cross Cut Road, Gandhipuram, Coimbatore 641012',
-  rating: 4.6, reviews: 918, distanceKm: 2.9,
+  rating: 4.6, reviews: 918, distanceKm: 2.9, latitude: 11.017, longitude: 76.967,
   offer: 'Combo from ₹299', openHour: 9, closeHour: 22, hoursLabel: '9 AM – 10 PM · All days',
   tags: ['Budget friendly', 'Quick service', 'Walk-ins'],
   photo: IMG('1599351431202-1e0f0137899a'),
@@ -188,7 +188,7 @@ const DEMO_STUDIOS = [
   {
   id: 'style-studio-9', name: 'Style Studio 9', area: 'Saravanampatti', city: 'Coimbatore',
   address: '14, Sathy Road, Saravanampatti, Coimbatore 641035',
-  rating: 4.7, reviews: 356, distanceKm: 6.1,
+  rating: 4.7, reviews: 356, distanceKm: 6.1, latitude: 11.078, longitude: 77.017,
   offer: '20% OFF facial', openHour: 10, closeHour: 21, hoursLabel: '10 AM – 9 PM · All days',
   tags: ['Facial', 'Hair spa', 'IT corridor'],
   photo: IMG('1605497788044-5a32c7078486'),
@@ -207,7 +207,7 @@ const DEMO_STUDIOS = [
   {
   id: 'classic-cuts', name: 'Classic Cuts', area: 'Vadavalli', city: 'Coimbatore',
   address: '3, Maruthamalai Road, Vadavalli, Coimbatore 641041',
-  rating: 4.5, reviews: 289, distanceKm: 5.4,
+  rating: 4.5, reviews: 289, distanceKm: 5.4, latitude: 11.009, longitude: 76.899,
   offer: 'Kids cut ₹149', openHour: 9, closeHour: 20, hoursLabel: '9 AM – 8 PM · All days',
   tags: ['Family friendly', 'Kids haircut', 'Classic cuts'],
   photo: IMG('1596728325488-58c87691e9af'),
@@ -226,7 +226,7 @@ const DEMO_STUDIOS = [
   {
   id: 'sharp-look', name: 'Sharp Look Studio', area: 'Singanallur', city: 'Coimbatore',
   address: '67, Trichy Road, Singanallur, Coimbatore 641005',
-  rating: 4.6, reviews: 502, distanceKm: 4.9,
+  rating: 4.6, reviews: 502, distanceKm: 4.9, latitude: 11.001, longitude: 77.026,
   offer: 'Hair + Beard ₹299', openHour: 10, closeHour: 21, hoursLabel: '10 AM – 9 PM · All days',
   tags: ['Beard design', 'Combo offers', 'Quick service'],
   photo: IMG('1621605815971-fbc98d665033'),
@@ -1054,6 +1054,15 @@ function renderStudios(immediate = false) {
   };
   list.sort(sorters[filters.sort] || sorters.rating);
   $('resultCount').textContent = `· ${list.length} studio${list.length === 1? '' : 's'}`;
+  const titleEl = $('studiosTitle');
+  if (titleEl) titleEl.textContent = filters.area !== 'All' ? `Studios in ${filters.area}` : 'Studios near you';
+  const sortNote = $('sortNote');
+  if (sortNote) {
+    const note = userLocation && filters.sort === 'distance' ? '· nearest first'
+      : filters.sort === 'rating' ? '· top rated first' : '';
+    sortNote.textContent = note;
+    sortNote.hidden = !note;
+  }
   grid.removeAttribute('aria-busy');
   /* Only the first real draw animates cards in. Search/filter/sort
   re-renders just cross-fade the grid — no flicker, no re-stagger. */
@@ -1238,14 +1247,14 @@ function syncSearchClear() {
   $('searchClear').hidden =!$('searchInput').value;
 }
 function clearAllFilters() {
-  filters.query = ''; filters.area = 'All'; filters.rating = 0; filters.price = 9999; filters.openNow = false; filters.availableToday = false; filters.sort = 'rating'; filters.favouritesOnly = false;
+  filters.query = ''; filters.area = 'All'; filters.rating = 0; filters.price = 9999; filters.openNow = false; filters.availableToday = false; filters.sort = userLocation ? 'distance' : 'rating'; filters.favouritesOnly = false;
   const favBtn = $('favFilterBtn'); if (favBtn) { favBtn.classList.remove('is-active'); favBtn.setAttribute('aria-pressed', 'false'); }
   $('searchInput').value = '';
   $('ratingFilter').value = '0';
   $('priceFilter').value = '9999';
   $('openFilter').checked = false;
   const atf = $('availableTodayFilter'); if (atf) atf.checked = false;
-  $('sortSelect').value = 'rating';
+  $('sortSelect').value = filters.sort;
   syncSearchClear();
   renderAreaChips();
   renderStudios();
@@ -3729,41 +3738,146 @@ function haversineKm(lat1, lng1, lat2, lng2) {
   return 6371 * 2 * Math.atan2(Math.sqrt(a), Math.sqrt(1 - a));
 }
 function distanceOf(s) {
-  if (userLocation && s.latitude!= null && s.longitude!= null)
-  return haversineKm(userLocation.lat, userLocation.lng,
-  Number(s.latitude), Number(s.longitude));
+  if (userLocation) {
+    if (s.latitude == null || s.longitude == null) return Infinity;
+    return haversineKm(userLocation.lat, userLocation.lng,
+      Number(s.latitude), Number(s.longitude));
+  }
   return Number(s.distanceKm) || 99;
 }
 function distanceLabel(s) {
-  if (!userLocation) return '';
-  if (s.latitude == null || s.longitude == null) return 'distance unknown';
+  if (!userLocation || s.latitude == null || s.longitude == null) return '';
   const km = distanceOf(s);
-  return km < 1? `${Math.round(km * 1000)} m away` : `${km.toFixed(1)} km away`;
-}
-function useNearMe(btn) {
-  const status = $('nearMeStatus');
-  const show = (msg) => { if (status) { status.hidden = false; status.textContent = msg; } };
-  if (!navigator.geolocation) { show('Location is not available on this device.'); return; }
-  btn.disabled = true;
-  show('Finding your location…');
-  navigator.geolocation.getCurrentPosition((pos) => {
-  btn.disabled = false;
-  userLocation = { lat: pos.coords.latitude, lng: pos.coords.longitude };
-  filters.sort = 'distance';
-  $('sortSelect').value = 'distance';
-  show('Showing nearest studios first. Distance shows on each card.');
-  renderStudios(true);
-  }, () => {
-  btn.disabled = false;
-  show('Location permission denied — no problem, browse by area instead.');
-  }, { timeout: 10000, maximumAge: 300000 });
+  if (!Number.isFinite(km)) return '';
+  return km < 1 ? `${Math.max(50, Math.round(km * 1000 / 50) * 50)} m away` : `${km.toFixed(1)} km away`;
 }
 
-/* ---------- Home sections (audit improvements) ----------
-  Popular services, featured studios, recently viewed and
-  testimonials are all built from REAL loaded data only.
-  Testimonials are hidden in demo mode and when no real
-  review text exists — never fake reviews. */
+/* ---------- Location: nearby-first, browser-only ----------
+   Coordinates live only in this page's memory. They are never
+   sent to Supabase or any server; distances are computed here. */
+const LOC_CHOICE_KEY = 'hg-location-choice'; // granted | denied | dismissed
+let locationWatchId = null;
+const locChoice = () => { try { return localStorage.getItem(LOC_CHOICE_KEY); } catch (e) { return null; } };
+const setLocChoice = (v) => { try { localStorage.setItem(LOC_CHOICE_KEY, v); } catch (e) { /* private mode */ } };
+function nearMeShow(msg) {
+  const status = $('nearMeStatus');
+  if (status) { status.hidden = !msg; status.textContent = msg || ''; }
+}
+function syncLocationUi() {
+  const prompt = $('locationPrompt');
+  const nearBtn = $('nearMeBtn');
+  if (nearBtn) {
+    nearBtn.classList.toggle('is-active', !!userLocation);
+    nearBtn.setAttribute('aria-pressed', String(!!userLocation));
+    nearBtn.textContent = userLocation ? '◎ Near me' : 'Near me';
+  }
+  if (!prompt) return;
+  if (userLocation) {
+    prompt.hidden = false;
+    prompt.classList.add('is-active');
+    $('locationPromptText').textContent =
+      'Nearest studios first — distance on every card. Your location stays in this browser.';
+    $('locationPromptBtn').textContent = 'Refresh location';
+    $('locationPromptDismiss').hidden = true;
+  } else {
+    prompt.classList.remove('is-active');
+    $('locationPromptDismiss').hidden = false;
+    $('locationPromptBtn').textContent = 'Use my location';
+    const choice = locChoice();
+    prompt.hidden = choice === 'dismissed' || choice === 'denied';
+    if (!prompt.hidden) $('locationPromptText').textContent =
+      'See studios nearest to you first, with distance on every card. Your location stays in this browser — it is never sent to Mudizo servers.';
+  }
+}
+function applyUserLocation(pos, { sortNearest = true } = {}) {
+  userLocation = { lat: pos.coords.latitude, lng: pos.coords.longitude };
+  setLocChoice('granted');
+  if (sortNearest) {
+    filters.sort = 'distance';
+    const sel = $('sortSelect'); if (sel) sel.value = 'distance';
+  }
+  nearMeShow('');
+  syncLocationUi();
+  renderStudios(true);
+  startLocationWatch();
+}
+function startLocationWatch() {
+  if (locationWatchId !== null || !navigator.geolocation) return;
+  locationWatchId = navigator.geolocation.watchPosition((pos) => {
+    if (!userLocation) return;
+    const moved = haversineKm(userLocation.lat, userLocation.lng,
+      pos.coords.latitude, pos.coords.longitude);
+    if (moved >= 0.5) { /* only re-sort on a real move */
+      userLocation = { lat: pos.coords.latitude, lng: pos.coords.longitude };
+      renderStudios(true);
+    }
+  }, () => { /* watch errors are silent; manual refresh still works */ },
+  { timeout: 20000, maximumAge: 120000 });
+}
+function useNearMe(btn) {
+  if (!navigator.geolocation) {
+    nearMeShow('Location is not available on this device — browse by area instead.');
+    return;
+  }
+  const buttons = [btn, $('nearMeBtn'), $('locationPromptBtn')].filter(Boolean);
+  buttons.forEach(b => { b.disabled = true; });
+  nearMeShow('Finding your location…');
+  navigator.geolocation.getCurrentPosition((pos) => {
+    buttons.forEach(b => { b.disabled = false; });
+    applyUserLocation(pos);
+  }, (err) => {
+    buttons.forEach(b => { b.disabled = false; });
+    if (err && err.code === 1) { /* permission denied */
+      setLocChoice('denied');
+      if (!userLocation && filters.sort === 'distance') {
+        filters.sort = 'rating';
+        const sel = $('sortSelect'); if (sel) sel.value = 'rating';
+        renderStudios(true);
+      }
+      nearMeShow('Location permission denied — no problem. Studios are sorted by rating; tap Near me anytime to try again.');
+    } else {
+      nearMeShow('Could not get your location — check GPS and tap Near me to retry.');
+    }
+    syncLocationUi();
+  }, { timeout: 10000, maximumAge: 300000 });
+}
+/* On load: silently use location only if permission was already
+   granted; otherwise show the gentle prompt (unless the customer
+   dismissed/denied before — then Near me remains as the retry). */
+function initLocation() {
+  const promptBtn = $('locationPromptBtn');
+  if (promptBtn && !promptBtn.dataset.bound) {
+    promptBtn.dataset.bound = '1';
+    promptBtn.addEventListener('click', () => useNearMe(promptBtn));
+    $('locationPromptDismiss').addEventListener('click', () => {
+      setLocChoice('dismissed');
+      syncLocationUi();
+    });
+  }
+  syncLocationUi();
+  if (!navigator.geolocation) return;
+  if (navigator.permissions && navigator.permissions.query) {
+    navigator.permissions.query({ name: 'geolocation' }).then((st) => {
+      if (st.state === 'granted') {
+        navigator.geolocation.getCurrentPosition(
+          (pos) => applyUserLocation(pos),
+          () => { /* silent: prompt/Near me still available */ },
+          { timeout: 10000, maximumAge: 300000 });
+      } else if (st.state === 'denied') {
+        setLocChoice('denied');
+        syncLocationUi();
+      }
+      st.onchange = () => { if (st.state === 'granted' && !userLocation) useNearMe($('nearMeBtn')); };
+    }).catch(() => { /* permissions API unsupported: prompt only */ });
+  }
+}
+
+/* ---------- Home sections ----------
+  Suggestion sections (Recommended / Featured / Popular /
+  Recently viewed) were removed 2027-01-01: shops show
+  nearby-first and filters refine the one main list.
+  Testimonials are built from REAL loaded data only, hidden
+  in demo mode — never fake reviews. */
 const RECENT_KEY = 'hg-recent-studios';
 function recentStudioIds() {
   try {
@@ -3791,74 +3905,12 @@ function wireMiniCards(wrap) {
 function renderHomeSections() {
   if (window.__renderMarketplaceHome) window.__renderMarketplaceHome();
   const studios = getAllStudios();
-  /* Popular services: most-offered real service names. */
-  const popWrap = $('popularServices');
-  if (popWrap) {
-    const counts = new Map();
-    studios.forEach(s => (s.services || []).forEach(x => {
-      const name = String(x.name || '').trim();
-      if (name) counts.set(name, (counts.get(name) || 0) + 1);
-    }));
-    const popular = [...counts.entries()]
-      .filter(([, n]) => n >= 2)
-      .sort((a, b) => b[1] - a[1]).slice(0, 8);
-    popWrap.innerHTML = popular.length ? `<div class="home-section">
-      <h3>Popular services</h3>
-      <div class="chips">${popular.map(([name]) =>
-        `<button class="chip" data-popular-service="${esc(name)}" type="button">${esc(name)}</button>`).join('')}</div>
-      </div>` : '';
-    popWrap.querySelectorAll('[data-popular-service]').forEach(btn =>
-      btn.addEventListener('click', () => {
-        filters.query = btn.dataset.popularService;
-        $('searchInput').value = filters.query;
-        syncSearchClear();
-        renderStudios(true);
-        $('studioGrid').scrollIntoView({ behavior: reducedMotion() ? 'auto' : 'smooth', block: 'start' });
-      }));
-  }
-  /* Featured: highest rated real studios with real review counts. */
-  const featWrap = $('featuredStudios');
-  if (featWrap) {
-    const featured = studios
-      .filter(s => bookable(s) && s.rating > 0 && s.reviews > 0)
-      .sort((a, b) => (b.rating * Math.log10(b.reviews + 1)) -
-                      (a.rating * Math.log10(a.reviews + 1)))
-      .slice(0, 6);
-    featWrap.innerHTML = featured.length >= 3 ? `<div class="home-section">
-      <h3>Featured studios</h3>
-      <div class="mini-row">${featured.map(miniStudioCard).join('')}</div>
-      </div>` : '';
-    wireMiniCards(featWrap);
-  }
-  /* Recently viewed: this device only. */
-  const recentWrap = $('recentlyViewed');
-  if (recentWrap) {
-    const recent = recentStudioIds()
-      .map(id => studios.find(s => s.id === id)).filter(Boolean).slice(0, 6);
-    recentWrap.innerHTML = recent.length ? `<div class="home-section">
-      <h3>Recently viewed</h3>
-      <div class="mini-row">${recent.map(miniStudioCard).join('')}</div>
-      </div>` : '';
-    wireMiniCards(recentWrap);
-  }
-  /* Recently added: real created_at only, newest first. */
-  const addedWrap = $('recentlyAdded');
-  if (addedWrap) {
-    const added = demoMode ? [] : studios
-      .filter(s => s.createdAt && !Number.isNaN(Date.parse(s.createdAt)))
-      .sort((a, b) => Date.parse(b.createdAt) - Date.parse(a.createdAt))
-      .slice(0, 6);
-    addedWrap.innerHTML = added.length ? `<div class="home-section">
-      <h3>Recently added studios</h3>
-      <div class="mini-row">${added.map(miniStudioCard).join('')}</div>
-      </div>` : '';
-    wireMiniCards(addedWrap);
-  }
-  /* Testimonials: real review text only; hidden in demo mode. */
+  /* No suggestion sections on home (Hari, 2027-01-01): the main
+     list is nearby-first and filters refine it. Testimonials
+     below the list stay — real review text only, hidden in demo
+     mode and when no real review text exists. */
   const testiWrap = $('testimonials');
   if (testiWrap) {
-    /* Seeded demo reviews exist in the DB (same texts as
-       DEMO_STUDIOS) — they are placeholders, never testimonials. */
     const seededTexts = new Set(DEMO_STUDIOS.flatMap(s =>
       (s.reviewsList || []).map(r => String(r.text || '').trim())));
     const real = demoMode ? [] : studios.flatMap(s =>
@@ -4404,6 +4456,7 @@ function startReminderChecks() {
 function bindHomeActions() {
   const near = $('nearMeBtn');
   if (near) near.addEventListener('click', () => useNearMe(near));
+  initLocation();
   const fav = $('favFilterBtn');
   if (fav) fav.addEventListener('click', () => {
   if (!currentUser) { toast('Login with Google to see your favourites ♥'); loginWithGoogle(); return; }
@@ -4603,7 +4656,11 @@ function init() {
     if (filters.availableToday && !todayAvailLoaded) fetchTodayAvailability();
     renderStudios();
   });
-  $('sortSelect').addEventListener('change', (e) => { filters.sort = e.target.value; renderStudios(); });
+  $('sortSelect').addEventListener('change', (e) => {
+    filters.sort = e.target.value;
+    renderStudios();
+    if (filters.sort === 'distance' && !userLocation) useNearMe($('nearMeBtn'));
+  });
   $('clearFilters').addEventListener('click', clearAllFilters);
   $('emptyClear').addEventListener('click', clearAllFilters);
   $('filtersToggle').addEventListener('click', () => {
@@ -5043,8 +5100,8 @@ window.addEventListener('error', () => {
 /* ---------- Marketplace-style home (Mudizo-adapted) ----------
    Location selector, rotating search placeholder + voice,
    banner carousel, service category circles, quick filter
-   chips, Recommended grid. Real data only: categories and
-   recommendations come from loaded studios/services; offer
+   chips. Real data only: categories come from loaded
+   studios/services; offer
    and rating badges show only when the studio really has
    them. Rows scroll internally — page never scrolls sideways. */
 (function marketplaceHome() {
@@ -5198,7 +5255,7 @@ window.addEventListener('error', () => {
         if (k === 'nearfast') {
           const on = !(filters.availableToday && filters.sort === 'distance');
           filters.availableToday = on;
-          filters.sort = on ? 'distance' : 'rating';
+          filters.sort = on ? 'distance' : (userLocation ? 'distance' : 'rating');
           $('availableTodayFilter').checked = on;
           $('sortSelect').value = filters.sort;
           if (on && !todayAvailLoaded) fetchTodayAvailability();
@@ -5208,9 +5265,9 @@ window.addEventListener('error', () => {
           $('openFilter').checked = filters.openNow;
         } else if (k === 'top') {
           const on = !(filters.sort === 'rating' && filters.rating >= 4.5);
-          filters.sort = 'rating';
+          filters.sort = on ? 'rating' : (userLocation ? 'distance' : 'rating');
           filters.rating = on ? 4.5 : 0;
-          $('sortSelect').value = 'rating';
+          $('sortSelect').value = filters.sort;
           $('ratingFilter').value = on ? '4.5' : '0';
         } else if (k === 'today') {
           filters.availableToday = !filters.availableToday;
@@ -5221,51 +5278,11 @@ window.addEventListener('error', () => {
       }));
   }
 
-  /* Recommended for you — 2-column grid, real fields only. */
-  function renderRecommended() {
-    const wrap = $('recommendedStudios');
-    if (!wrap) return;
-    let list = getAllStudios().filter(s => bookable(s) &&
-      (filters.area === 'All' || s.area === filters.area));
-    list.sort((a, b) =>
-      ((b.rating * Math.log10(b.reviews + 1)) + (isOpenNow(b) ? 0.3 : 0)) -
-      ((a.rating * Math.log10(a.reviews + 1)) + (isOpenNow(a) ? 0.3 : 0)));
-    if (list.length < 4) { /* small area: top up with best elsewhere */
-      const ids = new Set(list.map(s => s.id));
-      getAllStudios().filter(s => bookable(s) && !ids.has(s.id))
-        .sort((a, b) => b.rating - a.rating || b.reviews - a.reviews)
-        .forEach(s => { if (list.length < 6) list.push(s); });
-    }
-    list = list.slice(0, 6);
-    if (list.length < 2) { wrap.innerHTML = ''; return; }
-    wrap.innerHTML = `<div class="home-section recommended">
-      <h3>Recommended for you</h3>
-      <div class="rec-grid">${list.map(s => {
-        let meta = s.area;
-        if (todayAvailLoaded || demoMode) {
-          const a = todayAvailability(s);
-          if (a.next) meta += ' · Next ' + fmtTime(a.next);
-          else if (a.closed) meta += ' · Closed today';
-        }
-        if (userLocation && distanceLabel(s)) meta += ' · ' + distanceLabel(s);
-        return `<button type="button" class="rec-card" data-rec-open="${esc(s.id)}">
-          <span class="rec-photo"><img src="${esc(imgAt(s.photo, 600))}" srcset="${esc(imgSrcset(s.photo, [400, 600]))}" sizes="(max-width:640px) 50vw, 260px" alt="${esc(s.name)} interior" loading="lazy" decoding="async">
-          ${s.offer ? `<span class="offer-badge">${esc(s.offer)}</span>` : ''}</span>
-          <span class="rec-body"><span class="rec-top"><strong>${esc(s.name)}</strong>
-          ${s.rating > 0 ? `<span class="rating">${s.rating.toFixed(1)} ★</span>` : ''}</span>
-          <small>${esc(meta)} · From ${esc(priceLabel(s))}</small></span>
-        </button>`;
-      }).join('')}</div></div>`;
-    wrap.querySelectorAll('[data-rec-open]').forEach(btn =>
-      btn.addEventListener('click', () => openStudio(btn.dataset.recOpen)));
-  }
-
   window.__renderMarketplaceHome = function () {
     applySavedArea();
     renderBanners();
     renderServiceCats();
     renderQuickChips();
-    renderRecommended();
     window.__syncLocationLabel();
   };
 
