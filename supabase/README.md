@@ -364,6 +364,21 @@ later file after it, in order):
    `customer_my_bookings()` also returns `reschedule_count`.
    Idempotent. Run BEFORE pushing the audit frontend.
 
+15. `prelaunch-improvements.sql` — report-a-studio
+   (`report_studio`, lands in admin Feedback with
+   `feedback.studio_id` context), review moderation
+   (`reviews.is_hidden`; hidden reviews excluded from public
+   reads, partner list and rating recompute;
+   `admin_reviews` / `admin_set_review_hidden`), admin
+   customer management (`admin_customers` list/search,
+   `admin_block_customer`; existing unblock reverses it), and
+   a basic admin audit log (locked `admin_audit_log`, filled
+   by triggers on admin studio-status/remove, customer
+   block/unblock, feedback status and review hide/restore;
+   `admin_audit_entries` admin-only). Instant booking is
+   unchanged — no partner accept/reject step. Idempotent.
+   Run BEFORE pushing the matching frontend.
+
 Deploy order: run migrations 3 and 4 first, then push the
 frontend. The mobile number itself is **not OTP-verified**
 (needs a paid SMS/WhatsApp provider — future); Google identity
