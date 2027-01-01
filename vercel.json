@@ -71,5 +71,12 @@
       ]
     }
   ],
-  "trailingSlash": true
+  "trailingSlash": true,
+  "redirects": [
+    {
+      "source": "/",
+      "destination": "/customer/",
+      "permanent": false
+    }
+  ]
 }

@@ -1,0 +1,7 @@
+User-agent: *
+Allow: /customer/
+Allow: /privacy.html
+Allow: /terms.html
+Disallow: /partner/
+
+Sitemap: https://mudizo.vercel.app/sitemap.xml

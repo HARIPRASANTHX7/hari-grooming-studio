@@ -3084,12 +3084,12 @@ function playAlertSound() {
   if (!Ctx) return;
   const ctx = playAlertSound._ctx || (playAlertSound._ctx = new Ctx());
   if (ctx.state === 'suspended') ctx.resume();
-  [880, 1174, 880].forEach((freq, i) => {
+  [880, 1174, 880, 1174, 1318].forEach((freq, i) => {
   const osc = ctx.createOscillator();
   const gain = ctx.createGain();
   osc.frequency.value = freq;
   osc.type = 'sine';
-  gain.gain.setValueAtTime(0.18, ctx.currentTime + i * 0.18);
+  gain.gain.setValueAtTime(0.35, ctx.currentTime + i * 0.18);
   gain.gain.exponentialRampToValueAtTime(0.001, ctx.currentTime + i * 0.18 + 0.16);
   osc.connect(gain); gain.connect(ctx.destination);
   osc.start(ctx.currentTime + i * 0.18);
@@ -3108,6 +3108,8 @@ function detectNewBookings() {
   playAlertSound();
   const b = fresh[0];
   toast(`New booking! ${b.customer_name}${b.booked_for_name? ' for ' + b.booked_for_name : ''} · ${fmtDate(b.booking_date)} ${fmtTime(b.slot_time)} · ${bookingServiceNames(b)}`);
+  if (navigator.vibrate) navigator.vibrate([200, 100, 200]);
+  showNewBookingPopup(fresh);
   }
 }
 let partnerPollStarted = false;
@@ -3303,6 +3305,11 @@ function walkInPanelHtml(studio) {
   { timeZone: 'Asia/Kolkata', hour12: false }).slice(0, 5);
   return `<div class="panel walkin-panel">
   <h3>Add walk-in customer</h3>
+  <div class="add-row" style="margin:.5rem 0">
+  <button class="btn btn-gold" data-quick-block="30" data-studio="${studio.id}" type="button">Block walk-in slot · 30 min</button>
+  <button class="btn btn-ghost" data-quick-block="60" data-studio="${studio.id}" type="button">Block 60 min</button>
+  </div>
+  <p style="color:var(--muted);font-size:.85rem">1-tap: blocks one free barber from now, so online customers cannot book that time. Cancel the block anytime to free it.</p>
   <p style="color:var(--muted);font-size:.9rem">Customer came directly to the shop? Add them here — the slot blocks for online booking, same as a normal booking. No mobile number needed.</p>
   ${services.length ? `
   <div class="walkin-form">
@@ -3390,6 +3397,34 @@ async function addWalkIn(studioId, btn) {
   else toast('Could not add walk-in — please try again.');
   } finally { done(); }
 }
+
+function showNewBookingPopup(fresh) {
+  const root = $('modalRoot'); if (!root || root.innerHTML) return;
+  const b = fresh[0];
+  root.innerHTML = `<div class="modal-backdrop"><div class="modal-card" role="alertdialog" aria-label="New booking">
+  <h3>New booking${fresh.length > 1 ? 's (' + fresh.length + ')' : ''}!</h3>
+  <p><strong>${esc(b.customer_name)}</strong>${b.booked_for_name ? ' for ' + esc(b.booked_for_name) : ''}<br>
+  ${esc(fmtDate(b.booking_date))} · ${esc(fmtTime(b.slot_time))}<br>${esc(bookingServiceNames(b))}</p>
+  <button class="btn btn-gold" id="newBookingOk" type="button">View bookings</button></div></div>`;
+  const ok = $('newBookingOk');
+  if (ok) { ok.focus(); ok.addEventListener('click', () => { root.innerHTML = ''; }); }
+}
+async function quickBlock(studioId, minutes, btn) {
+  const done = busy(btn, 'Blocking…');
+  try {
+    const { data, error } = await sb.rpc('partner_quick_block', { p_studio_id: studioId, p_minutes: minutes });
+    if (error) throw error;
+    const row = Array.isArray(data) ? data[0] : data;
+    toast(`Walk-in slot blocked for ${minutes} minutes${row && row.slot_time ? ' from ' + fmtTime(row.slot_time) : ''}. Online booking cannot take it.`);
+    await loadMyData(); renderDashboard();
+  } catch (e) {
+    const msg = String((e && e.message) || '');
+    if (isMissingBackend(e)) toast(MIGRATION_MSG);
+    else if (msg.includes('slot_full')) toast('All barbers are busy right now — nothing to block.');
+    else if (msg.includes('not_your_studio')) toast('This studio does not belong to your account.');
+    else toast('Could not block the slot — please try again.');
+  } finally { done(); }
+}
 function customerListRowsHtml(studioId) {
   const rows = myCustomers[studioId];
   if (rows === null || rows === undefined)
@@ -3450,6 +3485,8 @@ function bindFeaturePanels(body) {
   }));
   body.querySelectorAll('[data-add-walkin]').forEach(btn =>
   btn.addEventListener('click', () => addWalkIn(btn.dataset.addWalkin, btn)));
+  body.querySelectorAll('[data-quick-block]').forEach(btn =>
+  btn.addEventListener('click', () => quickBlock(btn.dataset.studio, Number(btn.dataset.quickBlock), btn)));
   body.querySelectorAll('[data-customer-search]').forEach(input =>
   input.addEventListener('input', () => {
   const studioId = input.dataset.customerSearch;
