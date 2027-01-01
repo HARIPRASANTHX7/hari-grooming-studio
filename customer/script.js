@@ -1080,6 +1080,7 @@ function renderStudios(immediate = false) {
   $('filtersToggle').classList.toggle('has-active-filters',
   filters.rating > 0 || filters.price < 9999 || filters.openNow || filters.availableToday);
   $('emptyState').hidden = list.length > 0;
+  if (!list.length) renderEmptySuggestions();
   grid.innerHTML = list.map(s => {
   const open = isOpenNow(s);
   return `
@@ -1121,6 +1122,135 @@ function renderStudios(immediate = false) {
   grid.classList.add('is-updating');
   clearTimeout(gridTimer);
   gridTimer = setTimeout(draw, 130);
+}
+
+
+/* ---------- Search suggestions (names below the search box) ----------
+   Typing shows matching studios / areas / services. If nothing
+   matches, suggest the nearest studios instead of an empty box. */
+let suggestItems = [];
+let suggestActive = -1;
+function editDistance(a, b) {
+  const m = a.length, n = b.length;
+  if (!m) return n; if (!n) return m;
+  let prev = Array.from({ length: n + 1 }, (_, i) => i);
+  for (let i = 1; i <= m; i++) {
+    const cur = [i];
+    for (let j = 1; j <= n; j++)
+      cur[j] = Math.min(prev[j] + 1, cur[j - 1] + 1, prev[j - 1] + (a[i - 1] === b[j - 1] ? 0 : 1));
+    prev = cur;
+  }
+  return prev[n];
+}
+function nearestStudios(limit) {
+  const all = getAllStudios().slice();
+  if (userLocation) all.sort((a, b) => distanceOf(a) - distanceOf(b));
+  else all.sort((a, b) => b.rating - a.rating || b.reviews - a.reviews);
+  return all.slice(0, limit || 4);
+}
+function closestArea(q) {
+  const areas = [...new Set(getAllStudios().map(s => s.area).filter(Boolean))];
+  let best = null, bestScore = Infinity;
+  areas.forEach(a => {
+    const d = editDistance(q, a.toLowerCase());
+    if (d < bestScore) { bestScore = d; best = a; }
+  });
+  return bestScore <= Math.max(2, Math.floor(q.length / 3)) ? best : null;
+}
+function buildSuggestions(raw) {
+  const q = raw.trim().toLowerCase();
+  if (!q) return { heading: '', items: [] };
+  const studios = getAllStudios();
+  const rank = (label) => label.toLowerCase().startsWith(q) ? 0 : 1;
+  const items = [];
+  studios.filter(s => s.name.toLowerCase().includes(q) || s.area.toLowerCase().includes(q))
+    .sort((a, b) => rank(a.name) - rank(b.name) || b.rating - a.rating)
+    .slice(0, 4)
+    .forEach(s => items.push({ type: 'Studio', label: s.name, sub: s.area + ' · ' + s.rating.toFixed(1) + ' ★', studioId: s.id }));
+  [...new Set(studios.map(s => s.area).filter(Boolean))]
+    .filter(a => a.toLowerCase().includes(q))
+    .sort((a, b) => rank(a) - rank(b))
+    .slice(0, 3)
+    .forEach(a => items.push({ type: 'Area', label: a, sub: 'Studios in ' + a, value: a }));
+  [...new Set(studios.flatMap(s => s.services.map(x => x.name)))]
+    .filter(n => n.toLowerCase().includes(q))
+    .sort((a, b) => rank(a) - rank(b))
+    .slice(0, 3)
+    .forEach(n => items.push({ type: 'Service', label: n, sub: 'Studios offering ' + n, value: n }));
+  if (items.length) return { heading: '', items: items.slice(0, 8) };
+  /* Nothing matches: suggest nearby places instead of empty. */
+  const near = [];
+  const area = closestArea(q);
+  if (area) near.push({ type: 'Suggested', label: area, sub: 'Did you mean this area?', value: area });
+  nearestStudios(4).forEach(s => near.push({
+    type: 'Suggested', label: s.name,
+    sub: s.area + (userLocation && distanceLabel(s) ? ' · ' + distanceLabel(s) : ' · ' + s.rating.toFixed(1) + ' ★'),
+    studioId: s.id
+  }));
+  return { heading: 'Not available here — suggested near you', items: near };
+}
+function hideSuggestions() {
+  const box = $('searchSuggest');
+  if (box) { box.hidden = true; box.innerHTML = ''; }
+  suggestItems = []; suggestActive = -1;
+  const input = $('searchInput');
+  if (input) { input.setAttribute('aria-expanded', 'false'); input.removeAttribute('aria-activedescendant'); }
+}
+function pickSuggestion(item) {
+  if (!item) return;
+  hideSuggestions();
+  if (item.studioId) { openStudio(item.studioId); return; }
+  filters.query = item.value || item.label;
+  filters.area = 'All';
+  $('searchInput').value = filters.query;
+  syncSearchClear();
+  renderAreaChips();
+  renderStudios(true);
+}
+function renderSuggestions() {
+  const box = $('searchSuggest');
+  const input = $('searchInput');
+  if (!box || !input) return;
+  const { heading, items } = buildSuggestions(input.value);
+  suggestItems = items; suggestActive = -1;
+  if (!items.length) { hideSuggestions(); return; }
+  box.innerHTML = (heading ? `<p class="suggest-heading">${esc(heading)}</p>` : '') +
+    items.map((it, i) => `
+    <button type="button" class="suggest-item" id="suggest-${i}" role="option" aria-selected="false" data-suggest="${i}">
+      <span class="suggest-main"><strong>${esc(it.label)}</strong><small>${esc(it.sub)}</small></span>
+      <span class="suggest-type">${esc(it.type)}</span>
+    </button>`).join('');
+  box.hidden = false;
+  input.setAttribute('aria-expanded', 'true');
+  box.querySelectorAll('[data-suggest]').forEach(el => {
+    /* pointerdown so the tap lands before input blur hides the box */
+    el.addEventListener('pointerdown', (e) => { e.preventDefault(); pickSuggestion(suggestItems[Number(el.dataset.suggest)]); });
+  });
+}
+function moveSuggestion(dir) {
+  if (!suggestItems.length) return;
+  suggestActive = (suggestActive + dir + suggestItems.length) % suggestItems.length;
+  document.querySelectorAll('.suggest-item').forEach((el, i) => {
+    el.classList.toggle('is-active', i === suggestActive);
+    el.setAttribute('aria-selected', String(i === suggestActive));
+  });
+  $('searchInput').setAttribute('aria-activedescendant', 'suggest-' + suggestActive);
+}
+function renderEmptySuggestions() {
+  const wrap = $('emptySuggest');
+  if (!wrap) return;
+  const q = filters.query.trim();
+  if (!q) { wrap.innerHTML = ''; return; }
+  const area = closestArea(q.toLowerCase());
+  wrap.innerHTML = `<p class="suggest-heading">Suggested near you</p>
+    <div class="empty-suggest-list">
+    ${area ? `<button type="button" class="suggest-chip" data-suggest-area="${esc(area)}">${esc(area)} area</button>` : ''}
+    ${nearestStudios(4).map(s => `<button type="button" class="suggest-chip" data-suggest-studio="${esc(s.id)}">${esc(s.name)} · ${esc(s.area)}</button>`).join('')}
+    </div>`;
+  wrap.querySelectorAll('[data-suggest-studio]').forEach(el =>
+    el.addEventListener('click', () => openStudio(el.dataset.suggestStudio)));
+  wrap.querySelectorAll('[data-suggest-area]').forEach(el =>
+    el.addEventListener('click', () => pickSuggestion({ value: el.dataset.suggestArea })));
 }
 
 function syncSearchClear() {
@@ -4434,11 +4564,20 @@ function init() {
   });
 
   /* Filtering updates the grid in place — the page never moves. */
-  $('searchInput').addEventListener('input', (e) => { filters.query = e.target.value; syncSearchClear(); renderStudios(); });
+  $('searchInput').addEventListener('input', (e) => { filters.query = e.target.value; syncSearchClear(); renderStudios(); renderSuggestions(); });
+  $('searchInput').addEventListener('focus', () => { if ($('searchInput').value.trim()) renderSuggestions(); });
+  $('searchInput').addEventListener('blur', () => setTimeout(hideSuggestions, 120));
+  $('searchInput').addEventListener('keydown', (e) => {
+    if (e.key === 'ArrowDown') { e.preventDefault(); if ($('searchSuggest').hidden) renderSuggestions(); moveSuggestion(1); }
+    else if (e.key === 'ArrowUp') { e.preventDefault(); moveSuggestion(-1); }
+    else if (e.key === 'Enter' && suggestActive >= 0) { e.preventDefault(); pickSuggestion(suggestItems[suggestActive]); }
+    else if (e.key === 'Escape') { hideSuggestions(); }
+  });
   $('searchClear').addEventListener('click', () => {
   filters.query = '';
   $('searchInput').value = '';
   syncSearchClear();
+  hideSuggestions();
   renderStudios();
   $('searchInput').focus();
   });

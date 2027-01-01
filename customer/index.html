@@ -85,10 +85,13 @@
   <button class="btn btn-gold install-btn" id="installBtn" type="button">Install app</button>
   <button class="install-dismiss" id="installDismiss" type="button" aria-label="Dismiss install suggestion">✕</button>
   </div>
+  <div class="search-wrap">
   <div class="searchbar" role="search">
   <span class="search-ico" aria-hidden="true">⌕</span>
-  <input id="searchInput" type="search" maxlength="80" placeholder="Search studio, service or area" aria-label="Search studios, services or areas">
+  <input id="searchInput" type="search" maxlength="80" placeholder="Search studio, service or area" aria-label="Search studios, services or areas" autocomplete="off" role="combobox" aria-expanded="false" aria-controls="searchSuggest" aria-autocomplete="list">
   <button class="search-clear" id="searchClear" type="button" aria-label="Clear search" hidden>✕</button>
+  </div>
+  <div class="search-suggest" id="searchSuggest" role="listbox" aria-label="Search suggestions" hidden></div>
   </div>
   <div class="chips" id="areaChips" aria-label="Filter by area"></div>
   <div class="hero-actions">
@@ -157,6 +160,7 @@
   <div class="empty-ico">M</div>
   <h3>No studios match that search</h3>
   <p>Try a different area or clear the filters.</p>
+  <div id="emptySuggest"></div>
   <button class="btn btn-gold" id="emptyClear">Clear all filters</button>
   </div>
 
@@ -191,29 +195,32 @@
 
 <footer class="footer">
   <div class="container footer-grid">
-  <div>
+  <div class="footer-brand">
   <a class="brand" href="#" data-nav="home">
   <img class="brand-logo" src="icons/icon-512.png" srcset="icons/icon-192.png 192w, icons/icon-512.png 512w" sizes="38px" alt="" width="38" height="38">
   <span class="brand-stack"><span class="brand-text">MUDI<span>ZO</span></span><span class="brand-slogan">Your style, your way</span></span>
   </a>
-  <p class="footer-about">Mudizo — your style, your way. Find a grooming studio near you and book your slot in seconds.</p>
+  <p class="footer-about">Find a grooming studio near you and book your slot in seconds.</p>
   </div>
   <div>
   <h4>Explore</h4>
   <button data-nav="home">All studios</button>
   <button data-nav="bookings">My bookings</button>
-  <button type="button" data-feedback-open>Feedback</button>
   <button type="button" id="howItWorksBtnFooter">How Mudizo works</button>
-  <button type="button" id="shareMudizoBtnFooter">Share Mudizo on WhatsApp</button>
   </div>
   <div>
   <h4>Feedback</h4>
-  <p class="fine">Tell us what you think — problem, suggestion or question. We read every message.</p>
+  <p class="fine">Tell us what you think.</p>
   <button type="button" class="btn btn-gold feedback-footer-btn" data-feedback-open>Share your feedback</button>
-  <p class="fine">All communication with studios happens inside the app — add a note while booking, and studio messages appear in My bookings.</p>
+  </div>
+  <div>
+  <h4>Connect with us</h4>
+  <a class="footer-connect" href="mailto:hariprasanthx7@gmail.com">hariprasanthx7@gmail.com</a>
+  <a class="footer-connect" href="https://mudizo.vercel.app">mudizo.vercel.app</a>
+  <button type="button" id="shareMudizoBtnFooter">Share Mudizo on WhatsApp</button>
   </div>
   </div>
-  <div class="container footer-bottom">© <span id="year"></span> Mudizo · Live booking<br><a class="partner-site-link" href="../privacy.html">Privacy Policy</a> · <a class="partner-site-link" href="../terms.html">Terms of Service</a> · <a class="partner-site-link" href="../terms.html#cancellation">Cancellation Policy</a> · <a class="partner-site-link" href="../terms.html#support">Contact &amp; Support</a><br><span class="footer-kural-source">Daily Thirukkural: public-domain text, cross-checked open dataset; Tamil meaning by Marabugal (CC-BY-SA 4.0); Hindi/Telugu/Malayalam/Kannada meanings by CICT, Govt. of India (CC BY 4.0); references Tamil Virtual Academy &amp; Project Madurai.</span></div>
+  <div class="container footer-bottom"><span>© <span id="year"></span> Mudizo</span><span class="footer-links"><a href="../privacy.html">Privacy</a> · <a href="../terms.html">Terms</a> · <a href="../terms.html#cancellation">Cancellation</a> · <a href="../terms.html#support">Support</a></span><span class="footer-kural-source">Thirukkural: public domain · Tamil meaning Marabugal (CC-BY-SA 4.0) · Other meanings CICT, Govt. of India (CC BY 4.0).</span></div>
 <div class="ios-install-hint" id="iosInstallHint" hidden>On iPhone: tap <strong>Share</strong> → <strong>Add to Home Screen</strong> to install this app.</div>
 <div class="kural-modal-backdrop" id="kuralModal" hidden>
   <div class="kural-modal" role="dialog" aria-modal="true" aria-label="Thirukkural">
