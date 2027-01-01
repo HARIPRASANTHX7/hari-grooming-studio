@@ -29,10 +29,10 @@
   el.setAttribute('aria-hidden', 'true');
   el.setAttribute('role', 'presentation');
   el.innerHTML = `
-  <div class="splash-glow"></div><div class="splash-particles"><i style="--x:4%;--s:3px;--d:1.70s;--delay:0.00s;--drift:-26px"></i><i style="--x:41%;--s:4px;--d:1.98s;--delay:0.14s;--drift:-9px"></i><i style="--x:78%;--s:5px;--d:2.26s;--delay:0.28s;--drift:8px"></i><i style="--x:23%;--s:3px;--d:2.54s;--delay:0.42s;--drift:25px"></i><i style="--x:60%;--s:4px;--d:2.82s;--delay:0.56s;--drift:-10px"></i><i style="--x:5%;--s:5px;--d:1.70s;--delay:0.70s;--drift:7px"></i><i style="--x:42%;--s:3px;--d:1.98s;--delay:0.84s;--drift:24px"></i><i style="--x:79%;--s:4px;--d:2.26s;--delay:0.98s;--drift:-11px"></i><i style="--x:24%;--s:5px;--d:2.54s;--delay:1.12s;--drift:6px"></i><i style="--x:61%;--s:3px;--d:2.82s;--delay:0.00s;--drift:23px"></i><i style="--x:6%;--s:4px;--d:1.70s;--delay:0.14s;--drift:-12px"></i><i style="--x:43%;--s:5px;--d:1.98s;--delay:0.28s;--drift:5px"></i><i style="--x:80%;--s:3px;--d:2.26s;--delay:0.42s;--drift:22px"></i><i style="--x:25%;--s:4px;--d:2.54s;--delay:0.56s;--drift:-13px"></i><i style="--x:62%;--s:5px;--d:2.82s;--delay:0.70s;--drift:4px"></i><i style="--x:7%;--s:3px;--d:1.70s;--delay:0.84s;--drift:21px"></i><i style="--x:44%;--s:4px;--d:1.98s;--delay:0.98s;--drift:-14px"></i><i style="--x:81%;--s:5px;--d:2.26s;--delay:1.12s;--drift:3px"></i><i style="--x:26%;--s:3px;--d:2.54s;--delay:0.00s;--drift:20px"></i><i style="--x:63%;--s:4px;--d:2.82s;--delay:0.14s;--drift:-15px"></i><i style="--x:8%;--s:5px;--d:1.70s;--delay:0.28s;--drift:2px"></i><i style="--x:45%;--s:3px;--d:1.98s;--delay:0.42s;--drift:19px"></i><i style="--x:82%;--s:4px;--d:2.26s;--delay:0.56s;--drift:-16px"></i><i style="--x:27%;--s:5px;--d:2.54s;--delay:0.70s;--drift:1px"></i><i style="--x:64%;--s:3px;--d:2.82s;--delay:0.84s;--drift:18px"></i><i style="--x:9%;--s:4px;--d:1.70s;--delay:0.98s;--drift:-17px"></i></div>
+  
   <div class="splash-inner">
   
-  <div class="splash-logo-wrap"><span class="splash-rays"></span><svg class="splash-ring" viewBox="0 0 196 196" focusable="false" aria-hidden="true"><circle class="splash-ring-track" cx="98" cy="98" r="92"/><circle class="splash-ring-gold" cx="98" cy="98" r="92"/><circle class="splash-ring-teal" cx="98" cy="98" r="84"/></svg><img class="splash-logo" src="logo.png" srcset="icons/icon-512.png 512w, logo.png 1024w" sizes="148px" alt="" width="148" height="148"><span class="splash-shine"></span></div>
+  <div class="splash-logo-wrap"><img class="splash-logo" src="logo.png" srcset="icons/icon-512.png 512w, logo.png 1024w" sizes="168px" alt="" width="168" height="168"><span class="splash-shine"></span></div>
   <p class="splash-name"><i>M</i><i>U</i><i>D</i><i>I</i><i>Z</i><i>O</i></p>
   <div class="splash-rule"></div>
   <p class="splash-tag">Your style, your way</p>
@@ -71,8 +71,8 @@
   };
   window.addEventListener('pointerdown', onPointer, true);
   window.addEventListener('keydown', onKey, true);
-  /* ~2.2s cinematic show + .45s exit fade/scale, then gone. */
-  leaveTimer = setTimeout(() => dismiss(false), 2200);
+  /* ~1.8s quiet premium show + .45s exit fade/scale, then gone. */
+  leaveTimer = setTimeout(() => dismiss(false), 1800);
   } catch (e) { /* splash is decoration — never break the page for it */ }
 })();
 

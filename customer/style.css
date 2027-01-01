@@ -1453,3 +1453,33 @@ html[data-reduce-motion="1"] .splash{display:none !important}
 @media(max-height:620px){.splash-logo-wrap{width:min(148px,52vw)}}
 @media(prefers-reduced-motion:reduce){.splash{display:none !important}}
 html[data-reduce-motion="1"] .splash{display:none !important}
+
+/* ===== Splash v4: quiet premium minimal (Hari: no ring/rays/particles) =====
+   Pure black, big sharp logo fade+scale, one soft shine, letters,
+   thin gold line, slogan. Nothing else. */
+.splash{background:#000 !important;transition:opacity .4s ease;animation:splashFailsafe .4s ease 2.3s forwards}
+.splash.is-leaving{opacity:0;transform:none;pointer-events:none}
+.splash-glow,.splash-particles,.splash-rays,.splash-ring,.splash-mark{display:none !important}
+.splash-logo-wrap{margin-top:0;width:auto;aspect-ratio:auto;display:block;position:relative;line-height:0}
+.splash-logo-wrap::before,.splash-logo-wrap::after{display:none !important;content:none !important}
+.splash-logo{width:168px;height:168px;margin-top:0;border-radius:34px;object-fit:cover;background:#000;box-shadow:none;
+ animation:spLogoQuiet .9s cubic-bezier(.22,1,.36,1) .05s backwards}
+@keyframes spLogoQuiet{from{opacity:0;transform:scale(.92)}to{opacity:1;transform:scale(1)}}
+.splash-shine{position:absolute;inset:0;border-radius:34px;overflow:hidden;pointer-events:none}
+.splash-shine::before{content:'';position:absolute;top:-12%;bottom:-12%;left:0;width:38%;
+ background:linear-gradient(100deg,transparent,rgba(255,240,190,.32),transparent);
+ transform:translateX(-170%) skewX(-18deg);animation:spShine .8s cubic-bezier(.4,0,.2,1) .65s both}
+.splash-name{font-size:clamp(2.3rem,9vw,3.2rem);letter-spacing:3px;margin-top:22px;animation:none}
+.splash-name i{display:inline-block;font-style:normal;animation:spLetterQuiet .45s cubic-bezier(.22,1,.36,1) backwards}
+@keyframes spLetterQuiet{from{opacity:0;transform:translateY(10px)}to{opacity:1;transform:none}}
+.splash-name i:nth-child(1){animation-delay:.55s}.splash-name i:nth-child(2){animation-delay:.62s}
+.splash-name i:nth-child(3){animation-delay:.69s}.splash-name i:nth-child(4){animation-delay:.76s}
+.splash-name i:nth-child(5){animation-delay:.83s;color:var(--gold)}.splash-name i:nth-child(6){animation-delay:.90s;color:var(--gold)}
+.splash-partner{letter-spacing:.34em;font-size:.72rem;font-weight:700;color:rgba(247,242,231,.65);margin-top:6px;animation:spFade .45s ease 1.0s backwards}
+.splash-rule{width:120px;height:1px;background:linear-gradient(90deg,transparent,var(--gold),transparent);margin-top:16px;animation:spRule .55s cubic-bezier(.22,1,.36,1) 1.05s backwards}
+.splash-tag{letter-spacing:.22em;text-transform:uppercase;font-size:.78rem;font-weight:600;color:rgba(247,242,231,.75);margin-top:14px;animation:spTagQuiet .55s cubic-bezier(.22,1,.36,1) 1.2s backwards}
+@keyframes spTagQuiet{from{opacity:0;transform:translateY(8px)}to{opacity:1;transform:none}}
+.splash-skip{color:rgba(247,242,231,.45);animation:spFade .45s ease 1.35s backwards}
+@media(max-height:620px){.splash-logo{width:128px;height:128px;border-radius:26px}.splash-shine{border-radius:26px}.splash-name{margin-top:14px}}
+@media(prefers-reduced-motion:reduce){.splash{display:none !important}}
+html[data-reduce-motion="1"] .splash{display:none !important}
