@@ -113,6 +113,7 @@ html.splash-off .splash{display:none !important}
   <nav class="nav desktop-nav" aria-label="Main">
   <button class="nav-link is-active" type="button" data-nav="home">Home</button>
   <button class="nav-link" type="button" data-nav="bookings">My bookings</button>
+  <button class="nav-link" type="button" data-nav="about">About</button>
   </nav>
   <div class="header-kural" id="headerKural" hidden tabindex="0" role="button" aria-label="Daily Thirukkural. Long press for meaning." title="Long press for meaning">
   <span class="header-kural-line" id="headerKuralLine1" lang="ta"></span>
@@ -265,6 +266,96 @@ html.splash-off .splash{display:none !important}
 </section>
 
 
+<!-- ============ ABOUT / TRUST ============ -->
+<section class="view" id="view-about" aria-labelledby="aboutTitle">
+  <div class="container page about-page">
+  <button class="back-link" data-nav="home">← All studios</button>
+  <div class="about-hero">
+    <img class="about-hero-logo" src="logo.png" srcset="icons/icon-512.png 512w, logo.png 1024w" sizes="104px" alt="Mudizo logo" width="104" height="104" loading="lazy" decoding="async">
+    <div>
+      <p class="about-eyebrow">About Mudizo</p>
+      <h2 id="aboutTitle">Book your chair, no waiting.</h2>
+      <p>Mudizo helps you find grooming studios near you in Coimbatore, compare services and prices, and book a live time slot in seconds. We are starting in Coimbatore, with quality of service first — and your trust at the centre of everything we build.</p>
+      <div class="about-hero-actions">
+        <button class="btn btn-gold" type="button" data-nav="home">Browse studios</button>
+        <a class="btn btn-ghost about-ghost-dark" href="../privacy.html">Privacy Policy</a>
+      </div>
+    </div>
+  </div>
+
+  <div class="about-section-head">
+    <p class="about-eyebrow">Security &amp; trust</p>
+    <h3>Your trust is our responsibility</h3>
+    <p>We protect Mudizo with the same three principles security teams use everywhere: confidentiality, integrity and availability.</p>
+  </div>
+  <div class="trust-pillars">
+    <article class="trust-card">
+      <span class="trust-icon" aria-hidden="true"><svg viewBox="0 0 24 24" width="26" height="26" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3l7 3v5c0 4.6-3 8.4-7 10-4-1.6-7-5.4-7-10V6l7-3z"/><rect x="9.2" y="10.2" width="5.6" height="4.6" rx="1"/><path d="M10.4 10.2V8.8a1.6 1.6 0 0 1 3.2 0v1.4"/></svg></span>
+      <h4>Confidentiality</h4>
+      <p class="trust-tagline">Your details stay private.</p>
+      <ul>
+        <li>Studios see your name for your booking — never your mobile number.</li>
+        <li>Studio phone and WhatsApp numbers are protected too, so contact stays inside the app.</li>
+        <li>Your location stays in your browser. It is used only to show nearby studios and distance, and is never sent to Mudizo servers.</li>
+        <li>We collect only the data needed to book and run your account.</li>
+      </ul>
+    </article>
+    <article class="trust-card">
+      <span class="trust-icon" aria-hidden="true"><svg viewBox="0 0 24 24" width="26" height="26" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3l7 3v5c0 4.6-3 8.4-7 10-4-1.6-7-5.4-7-10V6l7-3z"/><path d="m8.8 12 2.2 2.2 4.2-4.4"/></svg></span>
+      <h4>Integrity</h4>
+      <p class="trust-tagline">What you see is real.</p>
+      <ul>
+        <li>Booking needs a verified Google login, with limits that stop fake and spam bookings.</li>
+        <li>Every studio is reviewed and approved by the Mudizo team before it can take bookings. The Verified badge means exactly that.</li>
+        <li>Reviews come only from completed bookings — one review per customer, per studio.</li>
+        <li>A booked slot shows SOLD, double-booking is prevented, and the price you see is the price you pay at the shop.</li>
+      </ul>
+    </article>
+    <article class="trust-card">
+      <span class="trust-icon" aria-hidden="true"><svg viewBox="0 0 24 24" width="26" height="26" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="8.5"/><path d="M12 7.5V12l3.2 2"/></svg></span>
+      <h4>Availability</h4>
+      <p class="trust-tagline">Live slots, instant answers.</p>
+      <ul>
+        <li>Slots are live and future-only, so you never book a time that has already passed.</li>
+        <li>Confirmation is instant — no waiting for the studio to accept or reject.</li>
+        <li>Plans change? Reschedule the same booking up to 3 times, or cancel from My Bookings.</li>
+        <li>If a slot fills while you book, we tell you clearly and offer the waiting list.</li>
+      </ul>
+    </article>
+  </div>
+
+  <div class="about-grid">
+    <article class="about-panel">
+      <h3>Our privacy commitments</h3>
+      <ul class="trust-checklist">
+        <li>We never sell your personal data.</li>
+        <li>You pay at the shop, so Mudizo stores no card or bank details.</li>
+        <li>Your mobile number is linked to your account and protected from studios and other customers.</li>
+        <li>You can ask us to delete your information or account — see the Privacy Policy for how.</li>
+      </ul>
+      <p class="about-links"><a href="../privacy.html">Privacy Policy</a> · <a href="../terms.html">Terms of Service</a></p>
+    </article>
+    <article class="about-panel">
+      <h3>How trust works on Mudizo</h3>
+      <ul class="trust-checklist">
+        <li>Studios apply, Mudizo reviews, then the studio goes live with a Verified badge.</li>
+        <li>Repeated no-shows are limited, so chairs stay fair for everyone.</li>
+        <li>Something wrong? Use “Report this studio” on the studio page, or send feedback from My Bookings — the team reads every report.</li>
+        <li>Booking notes and completion messages stay in the app, so nobody needs to share personal numbers.</li>
+      </ul>
+    </article>
+  </div>
+
+  <div class="about-cta">
+    <div>
+      <h3>Questions about your booking or privacy?</h3>
+      <p>Tap Help in the app for the Mudizo Assistant, send feedback from My Bookings, or email us at <a href="mailto:hariprasanthx7@gmail.com">hariprasanthx7@gmail.com</a>.</p>
+    </div>
+    <button class="btn btn-gold" type="button" data-nav="home">Find a studio near you</button>
+  </div>
+  </div>
+</section>
+
 <!-- ============ PROFILE ============ -->
 <section class="view" id="view-profile">
   <div class="container page narrow"><div id="profilePage"></div></div>
@@ -283,6 +374,7 @@ html.splash-off .splash{display:none !important}
   <div>
   <h4>Explore</h4>
   <button data-nav="home">All studios</button>
+  <button data-nav="about">About Mudizo</button>
   <button type="button" id="howItWorksBtnFooter">How Mudizo works</button>
   </div>
   <div class="footer-connect-col">
@@ -295,7 +387,7 @@ html.splash-off .splash{display:none !important}
   </div>
   </div>
   </div>
-  <div class="container footer-bottom"><span>© <span id="year"></span> Mudizo</span><span class="footer-links"><a href="../privacy.html">Privacy</a> · <a href="../terms.html">Terms</a> · <a href="../terms.html#cancellation">Cancellation</a> · <a href="../terms.html#support">Support</a></span><span class="footer-kural-source">Thirukkural: public domain · Tamil meaning Marabugal (CC-BY-SA 4.0) · Other meanings CICT, Govt. of India (CC BY 4.0).</span></div>
+  <div class="container footer-bottom"><span>© <span id="year"></span> Mudizo</span><span class="footer-links"><button type="button" class="footer-inline-link" data-nav="about">About</button> · <a href="../privacy.html">Privacy</a> · <a href="../terms.html">Terms</a> · <a href="../terms.html#cancellation">Cancellation</a> · <a href="../terms.html#support">Support</a></span><span class="footer-kural-source">Thirukkural: public domain · Tamil meaning Marabugal (CC-BY-SA 4.0) · Other meanings CICT, Govt. of India (CC BY 4.0).</span></div>
 <div class="ios-install-hint" id="iosInstallHint" hidden>On iPhone: tap <strong>Share</strong> → <strong>Add to Home Screen</strong> to install this app.</div>
 <div class="kural-modal-backdrop" id="kuralModal" hidden>
   <div class="kural-modal" role="dialog" aria-modal="true" aria-label="Thirukkural">

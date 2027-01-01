@@ -939,9 +939,9 @@ function navReplaceUrl(url) {
   } catch (e) { /* ignore */ }
 }
 
-const VIEWS = ['home', 'studio', 'bookings', 'profile'];
+const VIEWS = ['home', 'studio', 'bookings', 'profile', 'about'];
 let currentView = 'home';
-const viewScroll = { home: 0, studio: 0, bookings: 0, profile: 0 };
+const viewScroll = { home: 0, studio: 0, bookings: 0, profile: 0, about: 0 };
 function showViewInternal(name, restoreScroll) {
   viewScroll[currentView] = window.scrollY;
   currentView = name;
@@ -2664,7 +2664,7 @@ function renderProfilePage() {
     else if(a==='settings'&&window.__mudizoOpenSettings) window.__mudizoOpenSettings();
     else if(a==='feedback') openFeedback();
     else if(a==='how') openOnboarding();
-    else if(a==='about') toast('Mudizo — Your style, your way. Book grooming studios near you.');
+    else if(a==='about') showView('about');
     else if(a==='logout'){logoutCustomer();showView('home');}
   }));
 }
@@ -4608,6 +4608,7 @@ function init() {
   navInit();
   $('year').textContent = new Date().getFullYear();
   bindNav();
+  if (window.location.hash === '#about') showView('about', { noPush: true });
   bindFeedbackButtons();
   bindAssistant();
   bindOnboarding();

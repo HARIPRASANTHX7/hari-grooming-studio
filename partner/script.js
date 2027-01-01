@@ -524,7 +524,7 @@ function busy(btn, label) {
 }
 
 /* ---------- View switching (in place, animated, no scroll jumping) ---------- */
-const VIEWS = ['landing', 'dashboard', 'admin'];
+const VIEWS = ['landing', 'dashboard', 'admin', 'about'];
 let currentView = 'landing';
 function closeMenuInternal() {
   $('mobileNav').hidden = true;
@@ -5925,6 +5925,7 @@ async function init() {
   navInit();
   $('year').textContent = new Date().getFullYear();
   bindNav();
+  if (window.location.hash === '#about') showView('about', { noPush: true });
   bindRegistration();
   watchHeaderShadow();
   watchReveal(document);

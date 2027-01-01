@@ -86,6 +86,7 @@ html.splash-off .splash{display:none !important}
   <nav class="nav" id="partnerNav" aria-label="Partner" hidden>
   <button class="nav-link is-active partner-only" data-nav="dashboard">My Studio</button>
   <button class="nav-link admin-only" data-nav="admin" hidden>Admin <span class="nav-badge" id="pendingCount" hidden>0</span></button>
+  <button class="nav-link" data-nav="about">About</button>
   <button class="nav-link" id="logoutBtn">Logout</button>
   </nav>
   <button class="hamburger" id="hamburger" aria-label="Open menu" aria-expanded="false" hidden>☰</button>
@@ -93,6 +94,7 @@ html.splash-off .splash{display:none !important}
   <div class="mobile-nav" id="mobileNav" hidden>
   <button data-nav="dashboard" class="partner-only">My Studio</button>
   <button data-nav="admin" class="admin-only" hidden>Admin</button>
+  <button data-nav="about">About Mudizo</button>
   <button id="logoutBtnMobile">Logout</button>
   </div>
 </header>
@@ -112,6 +114,7 @@ html.splash-off .splash{display:none !important}
   <li><strong>Services, prices &amp; barbers</strong><span>Update anything in minutes; customers see it instantly.</span></li>
   <li><strong>Earnings at a glance</strong><span>Today, tomorrow and upcoming bookings on one dashboard.</span></li>
   </ul>
+  <button class="landing-trust-link" type="button" data-nav="about">How Mudizo protects your studio, bookings and earnings →</button>
 
   <div class="install-banner" id="installBanner" hidden>
   <img src="icons/icon-512.png" srcset="icons/icon-192.png 192w, icons/icon-512.png 512w, logo.png 1024w" sizes="40px" alt="" width="40" height="40" loading="lazy" decoding="async">
@@ -345,6 +348,97 @@ html.splash-off .splash{display:none !important}
   </div>
   </div>
 </section>
+
+<!-- ============ ABOUT / PARTNER TRUST ============ -->
+<section class="view" id="view-about" aria-labelledby="partnerAboutTitle">
+  <div class="container page about-page">
+  <button class="back-link" data-nav="landing">← Partner home</button>
+  <div class="about-hero">
+    <img class="about-hero-logo" src="logo.png" srcset="icons/icon-512.png 512w, logo.png 1024w" sizes="104px" alt="Mudizo Partner logo" width="104" height="104" loading="lazy" decoding="async">
+    <div>
+      <p class="about-eyebrow">About Mudizo Partner</p>
+      <h2 id="partnerAboutTitle">Grow your studio, with trust.</h2>
+      <p>Mudizo brings nearby customers to your chair with live online booking — starting in Coimbatore. Book your chair, no waiting, for customers; a calmer, fuller day for your studio. Your business data and your customers’ privacy are protected by design.</p>
+      <div class="about-hero-actions">
+        <button class="btn btn-gold" type="button" data-nav="dashboard">Open my dashboard</button>
+        <a class="btn btn-ghost about-ghost-dark" href="../privacy.html">Privacy Policy</a>
+      </div>
+    </div>
+  </div>
+
+  <div class="about-section-head">
+    <p class="about-eyebrow">Security &amp; trust</p>
+    <h3>Built on confidentiality, integrity and availability</h3>
+    <p>The same three principles that protect customers protect your studio.</p>
+  </div>
+  <div class="trust-pillars">
+    <article class="trust-card">
+      <span class="trust-icon" aria-hidden="true"><svg viewBox="0 0 24 24" width="26" height="26" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3l7 3v5c0 4.6-3 8.4-7 10-4-1.6-7-5.4-7-10V6l7-3z"/><rect x="9.2" y="10.2" width="5.6" height="4.6" rx="1"/><path d="M10.4 10.2V8.8a1.6 1.6 0 0 1 3.2 0v1.4"/></svg></span>
+      <h4>Confidentiality</h4>
+      <p class="trust-tagline">Your business stays yours.</p>
+      <ul>
+        <li>Your customer list, visit history and earnings are visible only in your dashboard.</li>
+        <li>Your phone and WhatsApp stay private — admin contact only, never shown to customers.</li>
+        <li>Customers are protected the same way: you see the booker’s name, never their number, and contact stays inside the app.</li>
+        <li>We never sell partner or customer data.</li>
+      </ul>
+    </article>
+    <article class="trust-card">
+      <span class="trust-icon" aria-hidden="true"><svg viewBox="0 0 24 24" width="26" height="26" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3l7 3v5c0 4.6-3 8.4-7 10-4-1.6-7-5.4-7-10V6l7-3z"/><path d="m8.8 12 2.2 2.2 4.2-4.4"/></svg></span>
+      <h4>Integrity</h4>
+      <p class="trust-tagline">Fair for every studio.</p>
+      <ul>
+        <li>Every studio is reviewed and approved before going live, so listings stay genuine.</li>
+        <li>Customers book with a verified Google login, with anti-fake limits and no-show rules.</li>
+        <li>Reviews come only from completed bookings, so ratings reflect real visits.</li>
+        <li>Your prices are the prices customers see and pay at your shop — no hidden changes.</li>
+      </ul>
+    </article>
+    <article class="trust-card">
+      <span class="trust-icon" aria-hidden="true"><svg viewBox="0 0 24 24" width="26" height="26" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="8.5"/><path d="M12 7.5V12l3.2 2"/></svg></span>
+      <h4>Availability</h4>
+      <p class="trust-tagline">Your chairs, managed live.</p>
+      <ul>
+        <li>Bookings confirm instantly and booked slots show SOLD, preventing double-booking.</li>
+        <li>Walk-ins, holidays and weekly off block slots correctly, so your day stays under control.</li>
+        <li>Reschedules and cancellations update your dashboard, with waiting-list customers offered freed slots.</li>
+        <li>Feedback and complaints reach the Mudizo team, and studio reports are reviewed.</li>
+      </ul>
+    </article>
+  </div>
+
+  <div class="about-grid">
+    <article class="about-panel">
+      <h3>Fair approval, clear rules</h3>
+      <ul class="trust-checklist">
+        <li>Submit your studio once; the Mudizo team reviews and approves it before customers can book.</li>
+        <li>Admins can approve and edit studios, but deleting a studio needs the super admin’s approval.</li>
+        <li>An admin cannot own a studio, keeping decisions independent.</li>
+        <li>Keep your services, prices, photos and timings updated — customers trust what they can verify.</li>
+      </ul>
+    </article>
+    <article class="about-panel">
+      <h3>Your data, your control</h3>
+      <ul class="trust-checklist">
+        <li>Customers pay at your shop; Mudizo stores no card or bank details.</li>
+        <li>Update services, prices, barbers and holidays any time from your dashboard.</li>
+        <li>You can ask us to delete your partner account and studio listing.</li>
+        <li>Questions? Email <a href="mailto:hariprasanthx7@gmail.com">hariprasanthx7@gmail.com</a>.</li>
+      </ul>
+      <p class="about-links"><a href="../privacy.html">Privacy Policy</a> · <a href="../terms.html">Terms of Service</a></p>
+    </article>
+  </div>
+
+  <div class="about-cta">
+    <div>
+      <h3>Ready to fill every chair?</h3>
+      <p>Register your studio or open your dashboard to manage today’s bookings.</p>
+    </div>
+    <button class="btn btn-gold" type="button" data-nav="dashboard">Go to my dashboard</button>
+  </div>
+  </div>
+</section>
+
 </main>
 
 <footer class="footer">
@@ -359,6 +453,7 @@ html.splash-off .splash{display:none !important}
   <div>
   <h4>Partner</h4>
   <button data-nav="dashboard">My studio dashboard</button>
+  <button data-nav="about">About Mudizo</button>
   <button data-nav="admin" class="admin-only" hidden>Admin approvals</button>
   </div>
   <div>
@@ -367,7 +462,7 @@ html.splash-off .splash{display:none !important}
   <p><a class="partner-site-link" href="../customer/">← Customer site</a></p>
   </div>
   </div>
-  <div class="container footer-bottom">© <span id="year"></span> Mudizo Partner · Live dashboard<br><a class="partner-site-link" href="../privacy.html">Privacy Policy</a> · <a class="partner-site-link" href="../terms.html">Terms of Service</a></div>
+  <div class="container footer-bottom">© <span id="year"></span> Mudizo Partner · Live dashboard<br><button type="button" class="footer-inline-link" data-nav="about">About</button> · <a class="partner-site-link" href="../privacy.html">Privacy Policy</a> · <a class="partner-site-link" href="../terms.html">Terms of Service</a></div>
 <div class="ios-install-hint" id="iosInstallHint" hidden>On iPhone: tap <strong>Share</strong> → <strong>Add to Home Screen</strong> to install this app.</div>
 </footer>
 
