@@ -1338,3 +1338,7 @@ html[data-reduce-motion="1"] .brand-logo,html[data-reduce-motion="1"] .brand-sta
 html[data-reduce-motion="1"] .brand-slogan,html[data-reduce-motion="1"] .auth-area,
 html[data-reduce-motion="1"] .nav,html[data-reduce-motion="1"] .hamburger,
 html[data-reduce-motion="1"] .header-kural{transition:none !important}
+
+/* Colour grading: photos true-to-life, no distorting filters */
+img{image-rendering:auto}
+.brand-logo,.auth-logo{object-fit:contain;background:#000}
