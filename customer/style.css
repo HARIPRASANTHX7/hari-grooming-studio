@@ -1427,3 +1427,29 @@ img{image-rendering:auto}
 @media(max-height:620px){.splash-pole{height:88px}.splash-logo{width:104px;height:104px;border-radius:22px}.splash-shine{border-radius:22px}.splash-name{margin-top:10px}}
 @media(prefers-reduced-motion:reduce){.splash{display:none !important}}
 html[data-reduce-motion="1"] .splash{display:none !important}
+
+/* ===== Splash v3: pure black, gold ring arc + rays (no pole/scissors) ===== */
+.splash{background:#000}
+.splash-mark{display:none !important}
+.splash-logo-wrap{margin-top:0;width:min(196px,62vw);aspect-ratio:1;display:grid;place-items:center}
+.splash-rays{position:absolute;inset:-72px;border-radius:50%;pointer-events:none;opacity:0;
+ background:repeating-conic-gradient(from 0deg,rgba(212,175,55,.16) 0deg 5deg,transparent 5deg 18deg);
+ -webkit-mask-image:radial-gradient(circle,transparent 33%,#000 38%,#000 66%,transparent 72%);
+ mask-image:radial-gradient(circle,transparent 33%,#000 38%,#000 66%,transparent 72%);
+ animation:spRaysIn 1.2s ease .25s both,spRaysSpin 14s linear .25s infinite}
+@keyframes spRaysIn{from{opacity:0}to{opacity:1}}
+@keyframes spRaysSpin{from{transform:rotate(0)}to{transform:rotate(360deg)}}
+.splash-ring{position:absolute;inset:0;width:100%;height:100%;transform:rotate(-90deg);pointer-events:none;overflow:visible}
+.splash-ring circle{fill:none;stroke-linecap:round}
+.splash-ring-track{stroke:rgba(212,175,55,.16);stroke-width:2}
+.splash-ring-gold{stroke:#d4af37;stroke-width:3;stroke-dasharray:578;stroke-dashoffset:578;
+ filter:drop-shadow(0 0 7px rgba(212,175,55,.75));animation:spRingDraw 1.2s cubic-bezier(.22,1,.36,1) .12s both}
+.splash-ring-teal{stroke:rgba(20,160,150,.85);stroke-width:2;stroke-dasharray:132 396;stroke-dashoffset:528;
+ animation:spRingTeal 1.35s cubic-bezier(.22,1,.36,1) .3s both}
+@keyframes spRingDraw{from{stroke-dashoffset:578}to{stroke-dashoffset:0}}
+@keyframes spRingTeal{from{stroke-dashoffset:528;opacity:0}35%{opacity:1}to{stroke-dashoffset:0;opacity:1}}
+.splash-logo{position:relative;z-index:2}
+.splash-shine{z-index:3}
+@media(max-height:620px){.splash-logo-wrap{width:min(148px,52vw)}}
+@media(prefers-reduced-motion:reduce){.splash{display:none !important}}
+html[data-reduce-motion="1"] .splash{display:none !important}
