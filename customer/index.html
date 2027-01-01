@@ -3,8 +3,10 @@
 <head>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
-<meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' https://cdn.jsdelivr.net; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; font-src 'self' https://fonts.gstatic.com; img-src 'self' https: data:; connect-src 'self' https://pvoyrdakuakurkhfdbwx.supabase.co wss://pvoyrdakuakurkhfdbwx.supabase.co; object-src 'none'; base-uri 'self'; form-action 'self'">
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' https://cdn.jsdelivr.net 'sha256-avVeJISXDIKUD58Sh9rx8X2RyMF7H5vffWpineZNr6o='; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; font-src 'self' https://fonts.gstatic.com; img-src 'self' https: data:; connect-src 'self' https://pvoyrdakuakurkhfdbwx.supabase.co wss://pvoyrdakuakurkhfdbwx.supabase.co; object-src 'none'; base-uri 'self'; form-action 'self'">
 <meta name="referrer" content="strict-origin-when-cross-origin">
+<meta name="robots" content="index, follow, max-image-preview:large, max-snippet:-1">
+<meta property="og:locale" content="en_IN">
 <title>Mudizo — Your style, your way</title>
 <meta name="description" content="Mudizo — your style, your way. Find a grooming studio near you and book your slot in seconds.">
 <meta property="og:title" content="Mudizo — Your style, your way">
@@ -18,6 +20,33 @@
 <meta name="twitter:description" content="Find a grooming studio near you in Coimbatore and book your slot in seconds. Pay at the shop.">
 <meta name="twitter:image" content="https://mudizo.vercel.app/customer/logo.png">
 <link rel="canonical" href="https://mudizo.vercel.app/customer/">
+<script type="application/ld+json">
+{
+  "@context": "https://schema.org",
+  "@graph": [
+    {
+      "@type": "Organization",
+      "@id": "https://mudizo.vercel.app/#organization",
+      "name": "Mudizo",
+      "url": "https://mudizo.vercel.app/",
+      "logo": "https://mudizo.vercel.app/customer/logo.png",
+      "email": "hariprasanthx7@gmail.com",
+      "slogan": "Your style, your way",
+      "description": "Find a grooming studio near you and book your slot in seconds."
+    },
+    {
+      "@type": "WebSite",
+      "@id": "https://mudizo.vercel.app/customer/#website",
+      "name": "Mudizo",
+      "url": "https://mudizo.vercel.app/customer/",
+      "inLanguage": "en-IN",
+      "publisher": {
+        "@id": "https://mudizo.vercel.app/#organization"
+      }
+    }
+  ]
+}
+</script>
 <link rel="icon" type="image/svg+xml" href="logo.svg">
 <link rel="icon" type="image/png" sizes="192x192" href="icons/icon-192.png">
 <link rel="manifest" href="manifest.webmanifest">
@@ -27,6 +56,10 @@
 <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
 <meta name="apple-mobile-web-app-title" content="Mudizo">
 <link rel="apple-touch-icon" href="icons/apple-touch-icon.png">
+<link rel="preconnect" href="https://pvoyrdakuakurkhfdbwx.supabase.co" crossorigin>
+<link rel="preconnect" href="https://images.unsplash.com">
+<link rel="dns-prefetch" href="https://pvoyrdakuakurkhfdbwx.supabase.co">
+<link rel="dns-prefetch" href="https://images.unsplash.com">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=Bebas+Neue&family=Inter:wght@400;500;600;700;800&display=swap" rel="stylesheet">
@@ -59,21 +92,22 @@ html.splash-off .splash{display:none !important}
 @keyframes spRule{from{transform:scaleX(0)}to{transform:scaleX(1)}}
 .splash-tag{letter-spacing:.22em;text-transform:uppercase;font-size:.78rem;font-weight:600;color:rgba(247,242,231,.75);margin:14px 0 0;animation:spTagQuiet .55s cubic-bezier(.22,1,.36,1) 1.2s backwards}
 @keyframes spTagQuiet{from{opacity:0;transform:translateY(8px)}to{opacity:1;transform:none}}
-.splash-skip{position:absolute;left:0;right:0;bottom:calc(18px + env(safe-area-inset-bottom));color:rgba(247,242,231,.45);font-size:.8rem;letter-spacing:.4px;margin:0;animation:spFade .45s ease 1.35s backwards}
+.splash-skip{position:absolute;left:0;right:0;bottom:calc(18px + env(safe-area-inset-bottom));color:rgba(247,242,231,.62);font-size:.8rem;letter-spacing:.4px;margin:0;animation:spFade .45s ease 1.35s backwards}
 @media(max-height:620px){.splash-logo{width:128px;height:128px;border-radius:26px}.splash-shine{border-radius:26px}.splash-name{margin-top:14px}}
 @media(prefers-reduced-motion:reduce){.splash{display:none !important}}
 </style>
 <script src="splash-boot.js"></script>
-<link rel="preload" as="image" href="logo.png" fetchpriority="high">
+<link rel="preload" as="image" href="logo.png" fetchpriority="high" loading="eager" decoding="async">
 <link rel="stylesheet" href="style.css">
 </head>
 <body>
-<div class="splash" id="appSplash" aria-hidden="true" role="presentation"><div class="splash-inner"><div class="splash-logo-wrap"><img class="splash-logo" src="logo.png" srcset="icons/icon-512.png 512w, logo.png 1024w" sizes="168px" alt="" width="168" height="168" fetchpriority="high"><span class="splash-shine"></span></div><p class="splash-name"><i>M</i><i>U</i><i>D</i><i>I</i><i>Z</i><i>O</i></p><div class="splash-rule"></div><p class="splash-tag">Your style, your way</p></div><p class="splash-skip">Tap anywhere to skip</p></div>
+<a class="skip-link" href="#main">Skip to main content</a>
+<div class="splash" id="appSplash" aria-hidden="true" role="presentation"><div class="splash-inner"><div class="splash-logo-wrap"><img class="splash-logo" src="logo.png" srcset="icons/icon-512.png 512w, logo.png 1024w" sizes="168px" alt="" width="168" height="168" fetchpriority="high" loading="eager" decoding="async"><span class="splash-shine"></span></div><p class="splash-name"><i>M</i><i>U</i><i>D</i><i>I</i><i>Z</i><i>O</i></p><div class="splash-rule"></div><p class="splash-tag">Your style, your way</p></div><p class="splash-skip">Tap anywhere to skip</p></div>
 
 <header class="header">
   <div class="container header-in">
   <a class="brand" href="#" data-nav="home" aria-label="Mudizo home">
-  <img class="brand-logo" src="icons/icon-512.png" srcset="icons/icon-192.png 192w, icons/icon-512.png 512w" sizes="42px" alt="" width="42" height="42">
+  <img class="brand-logo" src="icons/icon-512.png" srcset="icons/icon-192.png 192w, icons/icon-512.png 512w" sizes="42px" alt="" width="42" height="42" loading="eager" decoding="async">
   <span class="brand-stack"><span class="brand-text">MUDI<span>ZO</span></span><span class="brand-slogan">Your style, your way</span></span>
   </a>
   <div class="header-kural" id="headerKural" hidden tabindex="0" role="button" aria-label="Daily Thirukkural. Long press for meaning." title="Long press for meaning">
@@ -106,8 +140,9 @@ html.splash-off .splash{display:none !important}
   <button id="mobileAuthBtn" type="button">Login with Google</button>
   </div>
 </header>
+<div class="offline-banner" id="offlineBanner" role="status" aria-live="polite" hidden></div>
 
-<main>
+<main id="main" tabindex="-1">
 <!-- ============ HOME / LISTING ============ -->
 <section class="view is-active" id="view-home">
   <div class="hero">
@@ -126,7 +161,7 @@ html.splash-off .splash{display:none !important}
   <p class="hero-sub">Compare price and rating, pick a slot, done.</p>
 
   <div class="install-banner" id="installBanner" hidden>
-  <img src="icons/icon-192.png" alt="" width="40" height="40">
+  <img src="icons/icon-192.png" alt="" width="40" height="40" loading="lazy" decoding="async">
   <span>Install the app — book faster from your home screen</span>
   <button class="btn btn-gold install-btn" id="installBtn" type="button">Install app</button>
   <button class="install-dismiss" id="installDismiss" type="button" aria-label="Dismiss install suggestion">✕</button>
@@ -250,7 +285,7 @@ html.splash-off .splash{display:none !important}
   <div class="container footer-grid">
   <div class="footer-brand">
   <a class="brand" href="#" data-nav="home">
-  <img class="brand-logo" src="icons/icon-512.png" srcset="icons/icon-192.png 192w, icons/icon-512.png 512w" sizes="38px" alt="" width="38" height="38">
+  <img class="brand-logo" src="icons/icon-512.png" srcset="icons/icon-192.png 192w, icons/icon-512.png 512w" sizes="38px" alt="" width="38" height="38" loading="lazy" decoding="async">
   <span class="brand-stack"><span class="brand-text">MUDI<span>ZO</span></span><span class="brand-slogan">Your style, your way</span></span>
   </a>
   <p class="footer-about">Find a grooming studio near you and book your slot in seconds.</p>
@@ -331,7 +366,7 @@ html.splash-off .splash{display:none !important}
 <!-- ============ ONBOARDING (first visit, skippable) ============ -->
 <div class="onboard-backdrop" id="onboardBackdrop" hidden>
   <div class="onboard-card" role="dialog" aria-modal="true" aria-labelledby="onboardTitle">
-  <img class="onboard-logo" src="icons/icon-512.png" alt="" width="64" height="64">
+  <img class="onboard-logo" src="icons/icon-512.png" alt="" width="64" height="64" loading="lazy" decoding="async">
   <h2 id="onboardTitle">Welcome to Mudizo</h2>
   <p class="onboard-step-label" id="onboardStepLabel">Step 1 of 3</p>
   <h3 id="onboardHead"></h3>

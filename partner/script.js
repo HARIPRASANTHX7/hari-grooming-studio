@@ -701,8 +701,11 @@ async function submitLogin(ev) {
   const email = $('loginEmail').value.trim().toLowerCase();
   if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) {
   $('loginErr').textContent = 'Enter a valid email address';
+  $('loginEmail').setAttribute('aria-invalid', 'true');
+  $('loginEmail').focus();
   return;
   }
+  $('loginEmail').removeAttribute('aria-invalid');
   $('loginErr').textContent = '';
   const status = $('loginStatus');
   status.hidden = false;
@@ -1030,17 +1033,32 @@ async function submitPartnerForm(ev) {
   about: 'pAbout', maps_url: 'pMaps', open_time: 'pOpen', close_time: 'pClose',
   weekly_off: 'pWeeklyOff'
   };
-  document.querySelectorAll('#partnerForm.err').forEach(e => { e.textContent = ''; });
+  document.querySelectorAll('#partnerForm .err').forEach(e => { e.textContent = ''; });
+  document.querySelectorAll('#partnerForm [aria-invalid="true"]')
+  .forEach(e => e.removeAttribute('aria-invalid'));
+  let firstInvalid = null;
   Object.entries(errors).forEach(([field, msg]) => {
-  const el = document.querySelector(`[data-err="${errId[field] || field}"]`);
+  const id = errId[field] || field;
+  const el = document.querySelector(`[data-err="${id}"]`);
   if (el) el.textContent = msg;
+  const input = document.getElementById(id);
+  if (input) { input.setAttribute('aria-invalid', 'true'); if (!firstInvalid) firstInvalid = input; }
   });
   const svc = collectRegServices();
-  if (svc.error) document.querySelector('[data-err="regServices"]').textContent = svc.error;
+  if (svc.error) {
+  document.querySelector('[data-err="regServices"]').textContent = svc.error;
+  const inp = $('regServices').querySelector('input');
+  if (inp) { inp.setAttribute('aria-invalid', 'true'); inp.setAttribute('aria-describedby', 'err-regServices'); if (!firstInvalid) firstInvalid = inp; }
+  }
   const bar = collectRegBarbers();
-  if (bar.error) document.querySelector('[data-err="regBarbers"]').textContent = bar.error;
+  if (bar.error) {
+  document.querySelector('[data-err="regBarbers"]').textContent = bar.error;
+  const inp = $('regBarbers').querySelector('input');
+  if (inp) { inp.setAttribute('aria-invalid', 'true'); inp.setAttribute('aria-describedby', 'err-regBarbers'); if (!firstInvalid) firstInvalid = inp; }
+  }
   if (Object.keys(errors).length || svc.error || bar.error) {
   toast('Please fix the highlighted fields');
+  if (firstInvalid) firstInvalid.focus();
   return;
   }
 
@@ -1196,7 +1214,7 @@ async function markOutcome(bookingId, outcome, btn) {
   } finally { done(); }
 }
 
-const skeletonPanels = (n = 3) => Array.from({ length: n }, () => `
+const skeletonPanels = (n = 3, label = '') => (label? `<p class="sr-only" role="status">${esc(label)}</p>` : '') + Array.from({ length: n }, () => `
   <div class="skeleton-panel" aria-hidden="true">
   <div class="skel skel-line w45"></div>
   <div class="skel skel-line w70"></div>
@@ -1308,7 +1326,7 @@ function renderPhotoManager(studio) {
   : `<button class="photo-cover-btn" type="button" data-photo-cover="${i}" data-studio="${studio.id}">Make cover</button>`}
   <button class="photo-remove" type="button" data-photo-remove="${i}" data-studio="${studio.id}" aria-label="Remove photo ${i + 1}">✕</button>
   </div>`).join('')
-  : '<p style="color:var(--muted)">No photos yet — add your shop photos below.</p>';
+  : '<p class="empty-note">No photos yet — add your shop photos below.</p>';
   wrap.querySelectorAll('[data-photo-remove]').forEach(btn =>
   btn.addEventListener('click', () => changeGallery(studio.id, (g) => g.filter((_, i) => i!== Number(btn.dataset.photoRemove)), btn)));
   wrap.querySelectorAll('[data-photo-cover]').forEach(btn =>
@@ -1374,9 +1392,18 @@ async function saveStudioDetails(studioId, btn) {
   const errors = validateStudio(values);
   if (values.offer_text && values.offer_text.length > 80) errors.offer_text = 'Offer must be within 80 letters';
   const errEl = document.querySelector(`[data-edit-err="${studioId}"]`);
+  document.querySelectorAll(`[data-edit-field][data-studio="${studioId}"]`)
+  .forEach(el => el.removeAttribute('aria-invalid'));
   if (Object.keys(errors).length) {
   errEl.textContent = Object.values(errors)[0];
+  let firstInvalid = null;
+  Object.keys(errors).forEach(field => {
+  const inp = document.querySelector(
+  `[data-edit-field="${field}"][data-studio="${studioId}"]`);
+  if (inp) { inp.setAttribute('aria-invalid', 'true'); if (!firstInvalid) firstInvalid = inp; }
+  });
   toast('Please fix: ' + Object.values(errors)[0]);
+  if (firstInvalid) firstInvalid.focus();
   return;
   }
   errEl.textContent = '';
@@ -1554,7 +1581,8 @@ function partnerBookingsHtml(studio) {
 
 function renderDashboard() {
   const body = $('dashboardBody');
-  if (currentUser &&!dataLoaded) { body.innerHTML = skeletonPanels(); return; }
+  if (currentUser &&!dataLoaded) { body.setAttribute('aria-busy', 'true'); body.innerHTML = skeletonPanels(3, 'Loading your studio…'); return; }
+  body.removeAttribute('aria-busy');
   $('dashboardSub').textContent = currentUser
  ? `Logged in as ${currentUser.email}` : 'Your bookings and services.';
 
@@ -1581,7 +1609,7 @@ function renderDashboard() {
   const st = studioStatus(studio);
   return `
   <div class="panel studio-status-card">
-  <img src="${esc(imgAt(safeImg(studio.image_url, DEFAULT_PHOTO), 1400))}" srcset="${esc(imgSrcset(safeImg(studio.image_url, DEFAULT_PHOTO), [800, 1200, 1600]))}" sizes="(max-width: 900px) 100vw, 900px" alt="${esc(studio.name)}" decoding="async" fetchpriority="high">
+  <img src="${esc(imgAt(safeImg(studio.image_url, DEFAULT_PHOTO), 1400))}" srcset="${esc(imgSrcset(safeImg(studio.image_url, DEFAULT_PHOTO), [800, 1200, 1600]))}" sizes="(max-width: 900px) 100vw, 900px" alt="${esc(studio.name)}" loading="eager" decoding="async" fetchpriority="high">
   <div>
   <h3>${esc(studio.name)} <span class="status ${st.cls}">${st.label}</span></h3>
   <p>${esc(studio.area)}${studio.city? ', ' + esc(studio.city) : ''}${studio.pincode? ' – ' + esc(studio.pincode) : ''} · ${esc(studio.hours_label || (fmtTime(studio.open_time) + ' – ' + fmtTime(studio.close_time)))}</p>
@@ -1654,7 +1682,7 @@ function renderDashboard() {
   <div class="price-edit-row">
   <div><strong>${esc(b.name)}</strong><p>${esc(b.role || 'Barber')}</p></div>
   <button class="btn btn-ghost btn-sm" data-remove-barber="${b.id}" data-studio="${studio.id}" aria-label="Remove ${esc(b.name)}">Remove</button>
-  </div>`).join('') : '<p style="color:var(--muted)">No barbers yet — add yourself so customers can pick a barber.</p>'}
+  </div>`).join('') : '<p class="empty-note">No barbers yet — add yourself so customers can pick a barber.</p>'}
   <div class="add-row" style="margin-top:12px">
   <input type="text" maxlength="60" placeholder="Barber name" data-new-barber-name="${studio.id}" aria-label="New barber name">
   <input type="text" maxlength="40" placeholder="Role (e.g. Senior Barber)" data-new-barber-role="${studio.id}" aria-label="New barber role">
@@ -2259,7 +2287,7 @@ function adminFeedbackCard(f) {
   <label class="feedback-reply-label">Reply to customer ${f.customer_id? '(shows in their My Bookings)' : '(guest — reply is saved, call/WhatsApp to reach them)'}
   <textarea data-feedback-reply maxlength="1000" rows="2" placeholder="Write a helpful reply…">${esc(f.admin_reply || '')}</textarea>
   </label>
-  <small class="err" data-feedback-err></small>
+  <small class="err" data-feedback-err role="alert"></small>
   <div class="booking-actions">
   ${f.status === 'new'? `<button class="btn btn-ghost btn-sm" data-feedback-status="seen" data-feedback-id="${esc(f.id)}">Mark seen</button>` : ''}
   <button class="btn btn-gold btn-sm" data-feedback-status="resolved" data-feedback-id="${esc(f.id)}">✓ Reply &amp; resolve</button>
@@ -2296,11 +2324,12 @@ async function setFeedbackStatus(btn) {
   : (replyEl? replyEl.value.trim().slice(0, 1000) : '');
   if (status === 'resolved' &&!btn.dataset.feedbackNoreply &&!reply) {
   if (err) err.textContent = 'Write a reply first, or use "Resolve without reply".';
-  if (replyEl) replyEl.focus();
+  if (replyEl) { replyEl.setAttribute('aria-invalid', 'true'); replyEl.focus(); }
   return;
   }
   if (reply && hasContactInfo(reply)) {
   if (err) err.textContent = CONTACT_MSG;
+  if (replyEl) { replyEl.setAttribute('aria-invalid', 'true'); replyEl.focus(); }
   return;
   }
   const done = busy(btn, 'Saving…');
@@ -2692,7 +2721,7 @@ async function renderAdmin() {
   return;
   }
   if (!adminData) {
-  $('adminStats').innerHTML = skeletonPanels(1);
+  $('adminStats').innerHTML = skeletonPanels(1, 'Loading admin data…');
   $('pendingList').innerHTML = skeletonPanels(2);
   $('allStudios').innerHTML = skeletonPanels(2);
   $('adminBookings').innerHTML = skeletonPanels(2);
@@ -2826,11 +2855,11 @@ function openAdminStudio(studioId) {
   <h4 class="form-section">Services (${services.length})</h4>
   ${services.length? `<ul class="mini-list">${services.map(x =>
   `<li><strong>${esc(x.name)}</strong><span>${inr(x.price)} · ${x.duration_min} mins</span></li>`).join('')}</ul>`
-  : '<p style="color:var(--muted)">No services yet.</p>'}
+  : '<p class="empty-note">No services yet.</p>'}
   <h4 class="form-section">Barbers (${barbers.length})</h4>
   ${barbers.length? `<ul class="mini-list">${barbers.map(x =>
   `<li><strong>${esc(x.name)}</strong><span>${esc(x.role || 'Barber')}</span></li>`).join('')}</ul>`
-  : '<p style="color:var(--muted)">No barbers yet.</p>'}
+  : '<p class="empty-note">No barbers yet.</p>'}
   <h4 class="form-section">Bookings (${bookings.length}${adminData.bookings.length >= 500? ' in latest 500' : ''})</h4>
   ${bookings.length? bookings.slice(0, 5).map(b => `
   <article class="booking-card ${esc(b.status)}">
@@ -2839,7 +2868,7 @@ function openAdminStudio(studioId) {
   <p class="booking-meta">${fmtDate(b.booking_date)} · ${esc(b.customer_name)} (${esc(b.customer_mobile)}) · ${inr(b.price)} · ${esc(b.booking_code)}</p>
   ${b.status === 'cancelled' && cancelReasonLabel(b)? `<p class="booking-meta cancel-reason">${esc(cancelReasonLabel(b))}</p>` : ''}
   </article>`).join('')
-  : '<p style="color:var(--muted)">No bookings yet.</p>'}
+  : '<p class="empty-note">No bookings yet.</p>'}
   <div class="modal-actions">
   ${adminActionButtons(s, false).replace(`data-admin-view="${s.id}"`, 'data-close-modal')}
   <button class="btn btn-ghost" id="adminEditBtn">Edit studio</button>
@@ -2951,11 +2980,20 @@ function openAdminEdit(studioId) {
   values.whatsapp = digits10(values.whatsapp);
   const errors = validateStudio(values);
   if (values.offer_text && values.offer_text.length > 80) errors.offer_text = 'Offer must be within 80 letters';
+  document.querySelectorAll('[data-admin-edit]')
+  .forEach(el => el.removeAttribute('aria-invalid'));
   if (Object.keys(errors).length) {
   $('adminEditErr').textContent = Object.values(errors)[0];
+  let firstInvalid = null;
+  Object.keys(errors).forEach(field => {
+  const inp = document.querySelector(`[data-admin-edit="${field}"]`);
+  if (inp) { inp.setAttribute('aria-invalid', 'true'); inp.setAttribute('aria-describedby', 'adminEditErr'); if (!firstInvalid) firstInvalid = inp; }
+  });
   toast('Please fix: ' + Object.values(errors)[0]);
+  if (firstInvalid) firstInvalid.focus();
   return;
   }
+  $('adminEditErr').textContent = '';
   const patch = {
  ...studioPatch(values),
   offer_text: values.offer_text || null,
@@ -3166,7 +3204,7 @@ function reviewsPanelHtml(studio) {
   ${r.partner_reply? `<button class="btn btn-ghost btn-sm" data-clear-reply="${r.id}" type="button">Remove reply</button>` : ''}
   </div>
   </div>`).join('')
-  : '<p style="color:var(--muted)">No reviews yet. After a customer completes a booking, they can review your studio here.</p>'}
+  : '<p class="empty-note">No reviews yet. After a customer completes a booking, they can review your studio here.</p>'}
   </div>`;
 }
 async function saveReviewReply(reviewId, btn, clear = false) {
@@ -3213,7 +3251,7 @@ function openPoster(studioId) {
   <div class="modal poster-modal" role="dialog" aria-modal="true" aria-label="Shop poster">
   <button class="modal-close" data-close-modal aria-label="Close">✕</button>
   <div class="poster" id="posterSheet">
-  <img class="poster-logo" src="logo.png" srcset="icons/icon-512.png 512w, logo.png 1024w" sizes="120px" alt="Mudizo">
+  <img class="poster-logo" src="logo.png" srcset="icons/icon-512.png 512w, logo.png 1024w" sizes="120px" alt="Mudizo" loading="lazy" decoding="async">
   <h2>${esc(studio.name)}</h2>
   <p class="poster-area">${esc(studio.area)}${studio.city? ', ' + esc(studio.city) : ''}</p>
   ${studio.offer_text? `<p class="poster-offer">${esc(studio.offer_text)}</p>` : ''}
@@ -3286,6 +3324,7 @@ function walkInPanelHtml(studio) {
   <input type="time" value="${nowIst}" data-walkin-time="${studio.id}"></label>
   </div>
   <p class="walkin-total" data-walkin-total="${studio.id}">Select services to see total.</p>
+  <small class="err" data-walkin-err="${studio.id}" role="alert"></small>
   <button class="btn btn-gold" data-add-walkin="${studio.id}" type="button">Add walk-in</button>
   </div>`
   : '<p style="color:var(--muted)">Add at least one service below first, then walk-ins can be added here.</p>'}
@@ -3308,15 +3347,20 @@ function refreshWalkInTotal(studioId) {
 }
 async function addWalkIn(studioId, btn) {
   const serviceIds = walkInSelected(studioId);
+  const walkErr = document.querySelector(`[data-walkin-err="${studioId}"]`);
+  if (walkErr) walkErr.textContent = '';
   if (!serviceIds.length) {
+  if (walkErr) walkErr.textContent = 'Select at least one service for the walk-in.';
   toast('Select at least one service for the walk-in.');
+  const firstSvc = document.querySelector(`[data-walkin-service][data-studio="${studioId}"]`);
+  if (firstSvc) firstSvc.focus();
   return;
   }
   const nameEl = document.querySelector(`[data-walkin-name="${studioId}"]`);
   const barberEl = document.querySelector(`[data-walkin-barber="${studioId}"]`);
   const timeEl = document.querySelector(`[data-walkin-time="${studioId}"]`);
   const name = nameEl ? nameEl.value.trim().slice(0, 60) : '';
-  if (name && hasContactInfo(name)) { toast(CONTACT_MSG); return; }
+  if (name && hasContactInfo(name)) { if (walkErr) walkErr.textContent = CONTACT_MSG; if (nameEl) { nameEl.setAttribute('aria-invalid', 'true'); nameEl.focus(); } toast(CONTACT_MSG); return; }
   const done = busy(btn, 'Adding…');
   try {
   const { data, error } = await sb.rpc('partner_add_walk_in', {
@@ -3354,7 +3398,7 @@ function customerListRowsHtml(studioId) {
   const list = rows.filter(r =>
   !q || String(r.customer_name || '').toLowerCase().includes(q));
   if (!list.length)
-  return `<p style="color:var(--muted)">${q ? 'No customer matches this search.' : 'No customers yet. Completed bookings and walk-ins will appear here.'}</p>`;
+  return `<p class="empty-note">${q ? 'No customer matches this search.' : 'No customers yet. Completed bookings and walk-ins will appear here.'}</p>`;
   return list.slice(0, 100).map(r => `
   <div class="price-edit-row customer-row">
   <div><strong>${esc(r.customer_name)}</strong>
@@ -3532,7 +3576,7 @@ function renderAdminReportTab() {
   <p class="booking-meta">${esc(s.area || '')} · ${s.bookings} bookings · ✓ ${s.completed} completed · ${inr(s.revenue)} · ${(s.review_count || 0)} reviews</p>
   </div>
   </article>`).join('')
-  : '<p style="color:var(--muted)">No live studios yet.</p>';
+  : '<p class="empty-note">No live studios yet.</p>';
 }
 
 
@@ -4136,7 +4180,7 @@ var qrcode = function() {
   img += escapeXml(alt);
   img += '"';
   }
-  img += '/>';
+  img += ' loading="lazy" decoding="async"/>';
 
   return img;
   };
@@ -6056,6 +6100,41 @@ document.addEventListener('DOMContentLoaded', init);
   scan();
   } catch (e) { /* polish only */ }
 })();
+
+/* ---------- Offline banner (online/offline events) ----------
+   Plain truth, no fake "saved" claims: browsing the cached shell
+   still works, live actions need the connection back. */
+(function initOfflineBanner() {
+  const banner = document.getElementById('offlineBanner');
+  if (!banner) return;
+  let onlineTimer = null;
+  const showOffline = () => {
+    clearTimeout(onlineTimer);
+    banner.classList.remove('is-online');
+    banner.textContent = 'You are offline. Check your connection — live bookings and updates will work again when you are back online.';
+    banner.hidden = false;
+  };
+  const showOnline = () => {
+    banner.classList.add('is-online');
+    banner.textContent = 'Back online.';
+    banner.hidden = false;
+    clearTimeout(onlineTimer);
+    onlineTimer = setTimeout(() => { banner.hidden = true; }, 2600);
+  };
+  window.addEventListener('offline', showOffline);
+  window.addEventListener('online', showOnline);
+  if (!navigator.onLine) showOffline();
+})();
+/* Inline validation: typing in a field clears its own error. */
+document.addEventListener('input', (e) => {
+  const el = e.target;
+  if (!el || !el.getAttribute || el.getAttribute('aria-invalid') !== 'true') return;
+  el.removeAttribute('aria-invalid');
+  const errId = el.getAttribute('aria-describedby');
+  const err = errId && document.getElementById(errId);
+  if (err && err.classList.contains('err')) err.textContent = '';
+});
+
 
 /* ---------- PWA: installable app + offline shell ---------- */
 (function initPwa() {

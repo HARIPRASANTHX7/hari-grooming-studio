@@ -1,1 +1,49 @@
-{"background_color":"#000000","description":"Mudizo Partner dashboard for grooming studio owners: bookings, services, earnings.","display":"standalone","icons":[{"purpose":"any","sizes":"192x192","src":"icons/icon-192.png","type":"image/png"},{"purpose":"any","sizes":"512x512","src":"icons/icon-512.png","type":"image/png"},{"purpose":"maskable","sizes":"512x512","src":"icons/icon-maskable-512.png","type":"image/png"},{"purpose":"any","sizes":"1024x1024","src":"logo.png","type":"image/png"}],"id":"./","name":"Mudizo Partner","orientation":"portrait","scope":"./","short_name":"Mudizo Partner","start_url":"./","theme_color":"#000000"}
+{
+  "background_color": "#000000",
+  "description": "Mudizo Partner dashboard for grooming studio owners: bookings, services, earnings.",
+  "display": "standalone",
+  "icons": [
+    {
+      "purpose": "any",
+      "sizes": "192x192",
+      "src": "icons/icon-192.png",
+      "type": "image/png"
+    },
+    {
+      "purpose": "any",
+      "sizes": "512x512",
+      "src": "icons/icon-512.png",
+      "type": "image/png"
+    },
+    {
+      "purpose": "maskable",
+      "sizes": "512x512",
+      "src": "icons/icon-maskable-512.png",
+      "type": "image/png"
+    },
+    {
+      "purpose": "any",
+      "sizes": "1024x1024",
+      "src": "logo.png",
+      "type": "image/png"
+    }
+  ],
+  "id": "./",
+  "name": "Mudizo Partner",
+  "orientation": "portrait",
+  "scope": "./",
+  "short_name": "Mudizo Partner",
+  "start_url": "./",
+  "theme_color": "#000000",
+  "lang": "en-IN",
+  "dir": "ltr",
+  "categories": [
+    "business",
+    "productivity"
+  ],
+  "display_override": [
+    "standalone",
+    "minimal-ui"
+  ],
+  "prefer_related_applications": false
+}

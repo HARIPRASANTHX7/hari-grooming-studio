@@ -1036,7 +1036,8 @@ function showStudioSkeletons() {
   const grid = $('studioGrid');
   grid.setAttribute('aria-busy', 'true');
   $('emptyState').hidden = true;
-  grid.innerHTML = Array.from({ length: 6 }, () => `
+  grid.innerHTML = '<p class="sr-only" role="status">Loading studios…</p>' +
+  Array.from({ length: 6 }, () => `
   <article class="skeleton-card" aria-hidden="true">
   <div class="skel skel-photo"></div>
   <div class="skeleton-body">
@@ -1285,7 +1286,7 @@ function openStudio(id) {
   const gallery = galleryOf(s);
   $('studioDetail').innerHTML = `
   <div class="detail-hero">
-  <img src="${esc(imgAt(s.photo, 1400))}" srcset="${esc(imgSrcset(s.photo, [900, 1400, 1800]))}" sizes="(max-width: 1100px) 100vw, 1100px" alt="${esc(s.name)}" decoding="async" fetchpriority="high">
+  <img src="${esc(imgAt(s.photo, 1400))}" srcset="${esc(imgSrcset(s.photo, [900, 1400, 1800]))}" sizes="(max-width: 1100px) 100vw, 1100px" alt="${esc(s.name)}" loading="eager" decoding="async" fetchpriority="high">
   <div class="shade"></div>
   <div class="detail-hero-text">
   <h2>${esc(s.name)} <span class="verified-badge">✓ Verified</span></h2>
@@ -1593,7 +1594,7 @@ function todayAvailability(s) {
   closed, hasFuture: times.length > 0 };
 }
 function availabilityLineHtml(s) {
-  if (!bookable(s)) return '<p class="avail-line avail-muted" data-avail="${esc(s.id)}">Booking opens soon</p>';
+  if (!bookable(s)) return `<p class="avail-line avail-muted" data-avail="${esc(s.id)}">Booking opens soon</p>`;
   if (!todayAvailLoaded &&!demoMode)
   return `<p class="avail-line avail-muted" data-avail="${esc(s.id)}">Checking today's slots…</p>`;
   const a = todayAvailability(s);
@@ -1969,7 +1970,7 @@ function stepHtml(s) {
   if (sheetStep === 2) {
   const options = [{ id: 'any', name: 'Any barber', role: 'First available — fastest', rating: null },...s.barbers];
   return `<div class="option-list">${options.map(b => `
-  <button class="option ${booking.barberId === b.id? 'is-selected' : ''}" data-barber="${esc(b.id)}">
+  <button class="option ${booking.barberId === b.id? 'is-selected' : ''}" data-barber="${esc(b.id)}" aria-pressed="${booking.barberId === b.id}">
   <span><strong>${esc(b.name)}</strong><p>${esc(b.role)}${b.exp? ' · ' + esc(b.exp) : ''}</p></span>
   ${b.rating? `<span class="stars">${stars(b.rating)}</span>` : ''}
   <span class="check-mark">✓</span>
@@ -2031,8 +2032,8 @@ function stepHtml(s) {
   <p>${esc(currentUser.email || '')} · Google verified</p>
   </div>
   <div class="sheet-form">
-  <label>Your name *<input id="custName" type="text" maxlength="60" placeholder="e.g. Arjun Kumar" autocomplete="name" value="${esc(profileName() || (legacy? legacy.name : ''))}"><small class="err" id="errName"></small></label>
-  <label>Mobile number *<input id="custPhone" type="tel" inputmode="numeric" maxlength="10" placeholder="10-digit mobile" autocomplete="tel" value="${esc(legacy? legacy.phone : '')}"><small class="err" id="errPhone"></small></label>
+  <label>Your name *<input id="custName" type="text" maxlength="60" placeholder="e.g. Arjun Kumar" autocomplete="name" aria-required="true" aria-describedby="errName" value="${esc(profileName() || (legacy? legacy.name : ''))}"><small class="err" id="errName" role="alert"></small></label>
+  <label>Mobile number *<input id="custPhone" type="tel" inputmode="numeric" maxlength="10" placeholder="10-digit mobile" autocomplete="tel" aria-required="true" aria-describedby="errPhone" value="${esc(legacy? legacy.phone : '')}"><small class="err" id="errPhone" role="alert"></small></label>
   <p class="fine">This number will be linked to your account. It can be changed only once in 30 days — please check it carefully.</p>
   </div>`;
   } else {
@@ -2050,15 +2051,15 @@ function stepHtml(s) {
   <button type="button" class="family-chip ${booking.bookedForMode === 'other'? 'is-selected' : ''}" data-booked-for="other" role="radio" aria-checked="${String(booking.bookedForMode === 'other')}">Someone else</button>
   </div>
   ${booking.bookedForMode === 'other'? `<label>Their name *
-  <input id="bookedForName" type="text" maxlength="60" placeholder="e.g. Appa / Anna / Son name" value="${esc(booking.bookedForName || '')}">
-  <small class="err" id="errBookedFor"></small>
+  <input id="bookedForName" type="text" maxlength="60" placeholder="e.g. Appa / Anna / Son name" aria-required="true" aria-describedby="errBookedFor" value="${esc(booking.bookedForName || '')}">
+  <small class="err" id="errBookedFor" role="alert"></small>
   <small class="fine">Booking stays on your account and mobile — the studio will see both names.</small>
   </label>` : ''}
   </div>
   <div class="sheet-form">
   <label>Note for the studio (optional)
-  <textarea id="custNote" maxlength="200" rows="2" placeholder="e.g. Please keep it short on the sides">${esc(booking.note || '')}</textarea>
-  <small class="err" id="errNote"></small>
+  <textarea id="custNote" maxlength="200" rows="2" placeholder="e.g. Please keep it short on the sides" aria-describedby="errNote">${esc(booking.note || '')}</textarea>
+  <small class="err" id="errNote" role="alert"></small>
   <small class="fine">Shown to the studio in the app. Please do not add phone numbers.</small>
   </label>
   </div>
@@ -2352,10 +2353,16 @@ async function confirmBooking() {
   const phone = phoneEl? phoneEl.value.trim() : '';
   let ok = true;
   if ($('errName')) $('errName').textContent = name.length >= 2? '' : 'Please enter your name';
+  if (nameEl && name.length >= 2) nameEl.removeAttribute('aria-invalid');
+  if (nameEl && name.length < 2) nameEl.setAttribute('aria-invalid', 'true');
   if (name.length < 2) ok = false;
   if ($('errPhone')) $('errPhone').textContent = /^[6-9]\d{9}$/.test(phone)? '' : 'Enter a valid 10-digit mobile number';
+  if (phoneEl) {
+  if (/^[6-9]\d{9}$/.test(phone)) phoneEl.removeAttribute('aria-invalid');
+  else phoneEl.setAttribute('aria-invalid', 'true');
+  }
   if (!/^[6-9]\d{9}$/.test(phone)) ok = false;
-  if (!ok) return;
+  if (!ok) { (name.length < 2? nameEl : phoneEl)?.focus(); return; }
   try {
   await saveProfileMobile(phone, name);
   } catch (e) {
@@ -2378,6 +2385,7 @@ async function confirmBooking() {
   (bookedFor.length < 2 || hasContactInfo(bookedFor))) {
   if ($('errBookedFor')) $('errBookedFor').textContent =
   'Please enter their name (no phone numbers).';
+  if (forEl) { forEl.setAttribute('aria-invalid', 'true'); forEl.focus(); }
   toast('Please enter the name of the person this booking is for.');
   return;
   }
@@ -2386,6 +2394,7 @@ async function confirmBooking() {
   const note = (booking.note || '').trim();
   if (note && hasContactInfo(note)) {
   if ($('errNote')) $('errNote').textContent = CONTACT_MSG;
+  if (noteEl) { noteEl.setAttribute('aria-invalid', 'true'); noteEl.focus(); }
   toast(CONTACT_MSG);
   return;
   }
@@ -2570,13 +2579,13 @@ function renderAccountCard() {
   ${blocked? `<p class="account-warn">Booking blocked until ${esc(blocked.toLocaleDateString('en-IN', { day: 'numeric', month: 'short', year: 'numeric' }))} due to repeated no-shows.</p>` : ''}
   ${profileMobile()? `<div class="mobile-change">
   <label>Change mobile number
-  <input id="newMobile" type="tel" inputmode="numeric" maxlength="10" placeholder="New 10-digit mobile" ${canChange? '' : 'disabled'}>
+  <input id="newMobile" type="tel" inputmode="numeric" maxlength="10" placeholder="New 10-digit mobile" aria-describedby="changeMobileErr" ${canChange? '' : 'disabled'}>
   </label>
   <button class="btn btn-ghost btn-sm" id="changeMobileBtn" type="button" ${canChange? '' : 'disabled'}>Change</button>
   <p class="fine">${canChange
  ? 'Mobile can be changed once in 30 days.'
   : 'Next change allowed on ' + esc(nextChange? nextChange.toLocaleDateString('en-IN', { day: 'numeric', month: 'short', year: 'numeric' }) : '') + '.'}</p>
-  <small class="err" id="changeMobileErr"></small>
+  <small class="err" id="changeMobileErr" role="alert"></small>
   </div>` : ''}
   </div>`;
   const out = $('accountLogout');
@@ -2588,8 +2597,8 @@ function renderAccountCard() {
   const input = $('newMobile');
   const mobile = input.value.trim();
   const err = $('changeMobileErr');
-  if (!/^[6-9]\d{9}$/.test(mobile)) { err.textContent = 'Enter a valid 10-digit mobile number'; return; }
-  if (mobile === profileMobile()) { err.textContent = 'This is already your saved number.'; return; }
+  if (!/^[6-9]\d{9}$/.test(mobile)) { err.textContent = 'Enter a valid 10-digit mobile number'; input.setAttribute('aria-invalid', 'true'); input.focus(); return; }
+  if (mobile === profileMobile()) { err.textContent = 'This is already your saved number.'; input.setAttribute('aria-invalid', 'true'); input.focus(); return; }
   if (!window.confirm('Change your linked mobile to +91 ' + mobile + '? Next change only after 30 days.')) return;
   changeBtn.disabled = true;
   changeBtn.textContent = 'Changing…';
@@ -2620,10 +2629,10 @@ function renderProfilePage() {
     const name = profileName() || 'Account';
     wrap.innerHTML = `<div class="profile-hero"><span class="auth-avatar large">${esc((name.trim()[0]||'M').toUpperCase())}</span><div><h2>${esc(name)}</h2><p>${esc(currentUser.email||'')}${emailVerified()?' · verified':''}</p><button class="profile-edit-link" id="profileEditToggle" type="button">Edit profile ›</button></div></div>
     <form class="profile-edit" id="profileEditForm" hidden>
-      <label>Name<input id="profileNameInput" type="text" maxlength="60" value="${esc(name)}"></label>
-      <label>Mobile<input id="profileMobileInput" type="tel" inputmode="numeric" maxlength="10" value="${esc(profileMobile()||'')}" placeholder="10-digit mobile"></label>
+      <label>Name<input id="profileNameInput" type="text" maxlength="60" autocomplete="name" aria-required="true" aria-describedby="profileEditErr" value="${esc(name)}"></label>
+      <label>Mobile<input id="profileMobileInput" type="tel" inputmode="numeric" maxlength="10" autocomplete="tel" aria-required="true" aria-describedby="profileEditErr" value="${esc(profileMobile()||'')}" placeholder="10-digit mobile"></label>
       <p class="fine">Mobile is linked to your account. Changing it is allowed once in 30 days.</p>
-      <small class="err" id="profileEditErr"></small>
+      <small class="err" id="profileEditErr" role="alert"></small>
       <button class="btn btn-gold" type="submit">Save profile</button>
     </form>
     <div class="profile-section"><h3>Your Mudizo</h3>
@@ -2643,7 +2652,7 @@ function renderProfilePage() {
   }
   const login=$('profileLogin'); if(login) login.addEventListener('click',loginWithGoogle);
   const toggle=$('profileEditToggle'); if(toggle) toggle.addEventListener('click',()=>{const f=$('profileEditForm');f.hidden=!f.hidden;});
-  const form=$('profileEditForm'); if(form) form.addEventListener('submit',async(e)=>{e.preventDefault();const err=$('profileEditErr');const nm=$('profileNameInput').value.trim();const mob=$('profileMobileInput').value.trim();if(!nm){err.textContent='Enter your name';return;}if(!/^[6-9]\d{9}$/.test(mob)){err.textContent='Enter a valid 10-digit mobile number';return;}try{await saveProfileMobile(mob,nm);toast('Profile updated');renderAuthChrome();renderProfilePage();}catch(ex){err.textContent=friendlyVerifyError(ex);}});
+  const form=$('profileEditForm'); if(form) form.addEventListener('submit',async(e)=>{e.preventDefault();const err=$('profileEditErr');const nm=$('profileNameInput').value.trim();const mob=$('profileMobileInput').value.trim();if(!nm){err.textContent='Enter your name';$('profileNameInput').setAttribute('aria-invalid','true');$('profileNameInput').focus();return;}if(!/^[6-9]\d{9}$/.test(mob)){err.textContent='Enter a valid 10-digit mobile number';$('profileMobileInput').setAttribute('aria-invalid','true');$('profileMobileInput').focus();return;}try{await saveProfileMobile(mob,nm);toast('Profile updated');renderAuthChrome();renderProfilePage();}catch(ex){err.textContent=friendlyVerifyError(ex);}});
   wrap.querySelectorAll('[data-profile-action]').forEach(b=>b.addEventListener('click',()=>{
     const a=b.dataset.profileAction;
     if(a==='bookings') showView('bookings');
@@ -2777,7 +2786,7 @@ function renderFeedbackSection() {
   <input id="fbName" type="text" maxlength="60" autocomplete="name" placeholder="Your name">
   </label>
   <label>Mobile (optional — only if you want a reply)
-  <input id="fbMobile" type="tel" inputmode="numeric" maxlength="13" autocomplete="tel" placeholder="10-digit mobile">
+  <input id="fbMobile" type="tel" inputmode="numeric" maxlength="13" autocomplete="tel" placeholder="10-digit mobile" aria-describedby="fbErr">
   </label>
   </div>`;
   const mine = currentUser && myFeedback.length? `
@@ -2821,7 +2830,7 @@ function renderFeedbackSection() {
   </div>
   </div>
   <label>Your message
-  <textarea id="fbMessage" maxlength="1000" rows="4"
+  <textarea id="fbMessage" maxlength="1000" rows="4" aria-required="true" aria-describedby="fbErr"
   placeholder="Tell us what happened, or your idea…"></textarea>
   </label>
   <div class="feedback-grid">
@@ -2830,7 +2839,7 @@ function renderFeedbackSection() {
   </label>
   </div>
   ${guestFields}
-  <small class="err" id="fbErr"></small>
+  <small class="err" id="fbErr" role="alert"></small>
   <button class="btn btn-gold btn-block" id="fbSubmit" type="button">Send feedback</button>
   <p class="fine">${currentUser
  ? 'We will reply here in My Bookings.'
@@ -2881,13 +2890,20 @@ async function submitFeedback() {
   const btn = $('fbSubmit');
   const message = $('fbMessage').value.trim().slice(0, 1000);
   const mobile = $('fbMobile')? $('fbMobile').value.trim() : '';
+  const msgEl = $('fbMessage'), mobEl = $('fbMobile');
   if (message.length < 5) {
   err.textContent = 'Please write a little more (at least 5 characters).';
+  if (msgEl) { msgEl.setAttribute('aria-invalid', 'true'); msgEl.focus(); }
   return;
   }
-  if (hasContactInfo(message)) { err.textContent = CONTACT_MSG; return; }
+  if (hasContactInfo(message)) {
+  err.textContent = CONTACT_MSG;
+  if (msgEl) { msgEl.setAttribute('aria-invalid', 'true'); msgEl.focus(); }
+  return;
+  }
   if (mobile &&!/^[6-9]\d{9}$/.test(mobile.replace(/[\s-]/g, '').replace(/^\+91/, ''))) {
   err.textContent = 'Enter a valid 10-digit mobile number, or leave it empty.';
+  if (mobEl) { mobEl.setAttribute('aria-invalid', 'true'); mobEl.focus(); }
   return;
   }
   if (!sb || demoMode) {
@@ -3206,9 +3222,9 @@ function reviewBoxHtml(e, b) {
   ${[1, 2, 3, 4, 5].map(n =>
   `<button type="button" class="review-star" data-review-star="${n}" role="radio" aria-checked="false" aria-label="${n} star${n === 1? '' : 's'}">★</button>`).join('')}
   </div>
-  <textarea class="review-text" data-review-text maxlength="500" rows="2"
+  <textarea class="review-text" data-review-text maxlength="500" rows="2" aria-label="Review text (optional)"
   placeholder="How was it? (optional)"></textarea>
-  <small class="err" data-review-err></small>
+  <small class="err" data-review-err role="alert"></small>
   <div class="review-actions">
   <button type="button" class="btn btn-gold btn-sm" data-review-submit="${esc(e.code)}">Submit review</button>
   </div>
@@ -3223,9 +3239,9 @@ async function submitReview(code, box) {
   const err = box.querySelector('[data-review-err]');
   const btn = box.querySelector('[data-review-submit]');
   const rating = Number(box.dataset.rating || 0);
-  if (!rating) { err.textContent = 'Please select a star rating first'; return; }
+  if (!rating) { err.textContent = 'Please select a star rating first'; const st = box.querySelector('[data-review-star]'); if (st) st.focus(); return; }
   const text = box.querySelector('[data-review-text]').value.trim().slice(0, 500);
-  if (text && hasContactInfo(text)) { err.textContent = CONTACT_MSG; return; }
+  if (text && hasContactInfo(text)) { err.textContent = CONTACT_MSG; const tx = box.querySelector('[data-review-text]'); if (tx) { tx.setAttribute('aria-invalid', 'true'); tx.focus(); } return; }
   btn.disabled = true;
   btn.textContent = 'Submitting…';
   try {
@@ -4711,6 +4727,41 @@ document.addEventListener('DOMContentLoaded', init);
   } catch (e) { /* polish only */ }
 })();
 
+/* ---------- Offline banner (online/offline events) ----------
+   Plain truth, no fake "saved" claims: browsing the cached shell
+   still works, live actions need the connection back. */
+(function initOfflineBanner() {
+  const banner = document.getElementById('offlineBanner');
+  if (!banner) return;
+  let onlineTimer = null;
+  const showOffline = () => {
+    clearTimeout(onlineTimer);
+    banner.classList.remove('is-online');
+    banner.textContent = 'You are offline. Check your connection — live bookings and updates will work again when you are back online.';
+    banner.hidden = false;
+  };
+  const showOnline = () => {
+    banner.classList.add('is-online');
+    banner.textContent = 'Back online.';
+    banner.hidden = false;
+    clearTimeout(onlineTimer);
+    onlineTimer = setTimeout(() => { banner.hidden = true; }, 2600);
+  };
+  window.addEventListener('offline', showOffline);
+  window.addEventListener('online', showOnline);
+  if (!navigator.onLine) showOffline();
+})();
+/* Inline validation: typing in a field clears its own error. */
+document.addEventListener('input', (e) => {
+  const el = e.target;
+  if (!el || !el.getAttribute || el.getAttribute('aria-invalid') !== 'true') return;
+  el.removeAttribute('aria-invalid');
+  const errId = el.getAttribute('aria-describedby');
+  const err = errId && document.getElementById(errId);
+  if (err && err.classList.contains('err')) err.textContent = '';
+});
+
+
 /* ---------- PWA: installable app + offline shell ---------- */
 (function initPwa() {
   try {
@@ -5105,16 +5156,16 @@ window.addEventListener('error', () => {
     wrap.dataset.built = '1';
     wrap.innerHTML = `<div class="banner-viewport"><div class="banner-track" id="bannerTrack">${BANNERS.map(b => `
       <div class="banner-slide ${b.cls}">
-        <img class="banner-logo" src="logo.png" alt="" width="54" height="54" loading="lazy">
+        <img class="banner-logo" src="logo.png" alt="" width="54" height="54" loading="lazy" decoding="async">
         <div class="banner-text"><small>${b.kicker}</small><strong>${b.title}</strong><span>${b.sub}</span></div>
       </div>`).join('')}</div></div>
       <div class="banner-dots" id="bannerDots">${BANNERS.map((_, i) =>
-        `<button type="button" data-banner-dot="${i}" aria-label="Banner ${i + 1}" class="${i === 0 ? 'is-active' : ''}"></button>`).join('')}</div>`;
+        `<button type="button" data-banner-dot="${i}" aria-label="Banner ${i + 1} of ${BANNERS.length}" aria-current="${i === 0}" class="${i === 0 ? 'is-active' : ''}"></button>`).join('')}</div>`;
     const track = $('bannerTrack');
     const go = (i) => {
       bannerIdx = (i + BANNERS.length) % BANNERS.length;
       track.style.transform = `translateX(-${bannerIdx * 100}%)`;
-      wrap.querySelectorAll('[data-banner-dot]').forEach((d, j) => d.classList.toggle('is-active', j === bannerIdx));
+      wrap.querySelectorAll('[data-banner-dot]').forEach((d, j) => { d.classList.toggle('is-active', j === bannerIdx); d.setAttribute('aria-current', String(j === bannerIdx)); });
     };
     wrap.querySelectorAll('[data-banner-dot]').forEach(d =>
       d.addEventListener('click', () => { go(Number(d.dataset.bannerDot)); restartBanner(); }));
@@ -5150,8 +5201,8 @@ window.addEventListener('error', () => {
       return { label, term, count: offering.length, photo: offering[0] && offering[0].photo };
     }).filter(c => c.count > 0);
     if (!cats.length) { wrap.innerHTML = ''; return; }
-    wrap.innerHTML = `<div class="cat-row" role="list" aria-label="Service categories">${cats.map(c => `
-      <button type="button" class="cat-item ${filters.query.trim().toLowerCase() === c.term ? 'is-active' : ''}" data-cat="${esc(c.term)}" role="listitem">
+    wrap.innerHTML = `<div class="cat-row" role="group" aria-label="Service categories">${cats.map(c => `
+      <button type="button" class="cat-item ${filters.query.trim().toLowerCase() === c.term ? 'is-active' : ''}" data-cat="${esc(c.term)}" aria-pressed="${filters.query.trim().toLowerCase() === c.term}">
         <span class="cat-circle">${c.photo ? `<img src="${esc(imgAt(c.photo, 300))}" srcset="${esc(imgSrcset(c.photo, [200, 300]))}" sizes="72px" alt="" loading="lazy" decoding="async">` : ''}</span>
         <span class="cat-label">${esc(c.label)}</span>
       </button>`).join('')}</div>`;
