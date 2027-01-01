@@ -1190,6 +1190,16 @@ function pickSuggestion(item) {
   if (!item) return;
   hideSuggestions();
   if (item.studioId) { openStudio(item.studioId); return; }
+  if (item.type === 'Area') {
+    filters.area = item.value || item.label;
+    filters.query = '';
+    $('searchInput').value = '';
+    try { localStorage.setItem('hg-area', filters.area); } catch (e) { /* ignore */ }
+    syncSearchClear();
+    renderAreaChips();
+    renderStudios(true);
+    return;
+  }
   filters.query = item.value || item.label;
   filters.area = 'All';
   $('searchInput').value = filters.query;
@@ -5109,18 +5119,25 @@ window.addEventListener('error', () => {
   function renderLocationList() {
     const list = $('locationList');
     if (!list) return;
+    const q = (($('locationSearch') || {}).value || '').trim().toLowerCase();
     const total = getAllStudios().length;
     const row = (area, count) => `<button type="button" class="location-item ${filters.area === area ? 'is-active' : ''}" data-loc-area="${esc(area)}">
       <span>${area === 'All' ? 'All areas' : esc(area)}</span><small>${count} studio${count === 1 ? '' : 's'}</small></button>`;
-    list.innerHTML = row('All', total) + areasWithCounts().map(([a, n]) => row(a, n)).join('');
+    const areas = areasWithCounts().filter(([a]) => !q || a.toLowerCase().includes(q));
+    list.innerHTML = (!q || 'all areas'.includes(q) ? row('All', total) : '') +
+      areas.map(([a, n]) => row(a, n)).join('') +
+      (areas.length ? '' : '<p class="location-empty">No area matches — try another name, or use my location.</p>');
     list.querySelectorAll('[data-loc-area]').forEach(btn =>
       btn.addEventListener('click', () => { setArea(btn.dataset.locArea); closeLocationSheet(); }));
   }
   function openLocationSheet() {
     const sheet = $('locationSheet'); if (!sheet) return;
+    const search = $('locationSearch');
+    if (search) search.value = '';
     renderLocationList();
     sheet.hidden = false;
     $('locationBtn').setAttribute('aria-expanded', 'true');
+    if (search && window.innerWidth > 640) search.focus();
   }
   function closeLocationSheet() {
     const sheet = $('locationSheet'); if (!sheet) return;
@@ -5282,6 +5299,16 @@ window.addEventListener('error', () => {
         if (sheet.hidden) openLocationSheet(); else closeLocationSheet();
       });
       $('locationClose').addEventListener('click', closeLocationSheet);
+      const locSearch = $('locationSearch');
+      if (locSearch) {
+        locSearch.addEventListener('input', renderLocationList);
+        locSearch.addEventListener('keydown', (e) => {
+          if (e.key !== 'Enter') return;
+          const first = document.querySelector('#locationList [data-loc-area]:not([data-loc-area="All"])')
+            || document.querySelector('#locationList [data-loc-area]');
+          if (first) first.click();
+        });
+      }
       $('locationNearBtn').addEventListener('click', () => { closeLocationSheet(); useNearMe(null); });
       document.addEventListener('click', (e) => {
         const sheet = $('locationSheet');
