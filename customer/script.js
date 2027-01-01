@@ -921,8 +921,11 @@ function navPush(type, onBack, url) {
 function navHas(type) { return navStack.some(e => e.type === type); }
 function navTop() { return navStack[navStack.length - 1] || null; }
 function navUnwind(count, after) {
-  if (count <= 0) { if (after) after(); return; }
-  navPendingAfter = after || null;
+  /* Only a real callback counts: close handlers are also bound
+     directly as click listeners, which pass the click event. */
+  const cb = typeof after === 'function' ? after : null;
+  if (count <= 0) { if (cb) cb(); return; }
+  navPendingAfter = cb;
   navUnwindTarget = navStack.length - count;
   history.go(-count);
 }
@@ -930,7 +933,7 @@ function navCloseType(type, after) {
   for (let i = navStack.length - 1; i >= 0; i--) {
     if (navStack[i].type === type) { navUnwind(navStack.length - i, after); return true; }
   }
-  if (after) after();
+  if (typeof after === 'function') after();
   return false;
 }
 function navReplaceUrl(url) {
@@ -1839,6 +1842,7 @@ function openSheet() {
   $('sheetClose').focus();
 }
 function closeSheet(after) {
+  if (typeof after !== 'function') after = null; /* click-event guard */
   if (!sheetOpen) { if (after) after(); return; }
   if (!navRestoring && navHas('booking')) {
     sheetClosing = true;
@@ -2636,7 +2640,7 @@ function renderProfilePage() {
   const row = (icon,label,sub,action,pill) => `<button class="profile-row" type="button" data-profile-action="${action}"><span class="profile-row-icon" aria-hidden="true">${icon}</span><span class="profile-row-text"><strong>${label}</strong>${sub?`<small>${sub}</small>`:''}</span>${pill?`<span class="profile-new-pill">${pill}</span>`:''}<span class="profile-chev" aria-hidden="true">›</span></button>`;
   if (!currentUser) {
     wrap.innerHTML = `<div class="profile-hero"><span class="auth-avatar large">M</span><div><h2>Welcome to Mudizo</h2><p>Your style, your way</p></div></div>
-    <div class="profile-section">${row('◷','Your bookings','Login to see your appointments','bookings')}${row('♡','Favourites','Studios you love','favourites')}${row('⚙','Settings','Language, theme, sound','settings')}${row('✎','Send feedback','Tell us what you think','feedback')}${row('?','How Mudizo works','Find, book, pay at shop','how')}${row('i','About Mudizo','Your style, your way','about')}</div>
+    <div class="profile-section">${row('◷','Your bookings','Login to see your appointments','bookings')}${row('♡','Favourites','Studios you love','favourites')}${row('⚙','Settings','Language, theme, reminders','settings')}${row('✎','Send feedback','Tell us what you think','feedback')}${row('?','How Mudizo works','Find, book, pay at shop','how')}${row('i','About Mudizo','Your style, your way','about')}</div>
     <button class="btn btn-google profile-login" id="profileLogin" type="button"><span class="google-g" aria-hidden="true">G</span> Continue with Google</button>`;
   } else {
     const name = profileName() || 'Account';
@@ -2659,7 +2663,7 @@ function renderProfilePage() {
     <div class="profile-section"><h3>More</h3>
     ${row('✎','Send feedback','Tell us what you think','feedback')}
     ${row('i','About Mudizo','Your style, your way','about')}
-    ${row('⚙','Settings','Language, theme, sound and more','settings')}
+    ${row('⚙','Settings','Language, theme, reminders and more','settings')}
     ${row('⏻','Log out','','logout')}</div>`;
   }
   const login=$('profileLogin'); if(login) login.addEventListener('click',loginWithGoogle);
@@ -3002,8 +3006,8 @@ function bindFeedbackButtons(root = document) {
   feedback message for the Mudizo team (admin Feedback tab). */
 const ASSISTANT_TOPICS = [
   { id: 'book', label: 'How to book?',
-  keys: ['how to book', 'book panna', 'booking eppadi', 'eppadi book', 'book a slot', 'appointment'],
-  answer: 'Easy Pick a studio, choose your services (you can add more than one, like Cut + Trim), pick a barber and a free time slot, then confirm. Login with Google is needed only at the final confirm step.',
+  keys: ['how to book', 'how do i book', 'how can i book', 'book panna', 'booking eppadi', 'eppadi book', 'book a slot', 'appointment', 'book'],
+  answer: 'Easy. Pick a studio, choose your services (you can add more than one, like Cut + Trim), pick a barber and a free time slot, then confirm. Login with Google is needed only at the final confirm step.',
   actions: [['browse', 'Browse studios']] },
   { id: 'cancel', label: 'Cancel my booking',
   keys: ['cancel', 'cancel panna', 'vendam', 'booking cancel'],
@@ -3157,6 +3161,7 @@ function openAssistant() {
   if (input) setTimeout(() => input.focus({ preventScroll: true }), 60);
 }
 function closeAssistant(after) {
+  if (typeof after !== 'function') after = null; /* click-event guard */
   if (!navRestoring && navHas('assistant')) {
     navCloseType('assistant', after);
     return;
@@ -4819,16 +4824,17 @@ window.addEventListener('error', () => {
 });
 
 /* ---- Settings ----
-   Meaning language, theme, text size, sound, reminders, reduce
-   animation. Saved on this device (hg-settings). */
+   Meaning language, theme, text size and reminders only.
+   Saved on this device (hg-settings). */
 (function mudizoSettings() {
   const KEY = 'hg-settings';
-  const defaults = { language: 'ta', theme: 'system', textSize: 'normal', sound: true, reduceMotion: false };
+  const defaults = { language: 'ta', theme: 'system', textSize: 'normal' };
   let prefs = { ...defaults };
   try { const saved = JSON.parse(localStorage.getItem(KEY) || 'null'); if (saved && typeof saved === 'object') prefs = { ...defaults, ...saved }; } catch (e) { /* defaults */ }
+  delete prefs.sound; delete prefs.reduceMotion; /* retired options */
+  const save = () => { try { localStorage.setItem(KEY, JSON.stringify(prefs)); } catch (e) { /* ignore */ } };
   if (!['ta', 'en', 'hi', 'te', 'ml', 'kn'].includes(prefs.language)) prefs.language = 'ta';
   try { if (!localStorage.getItem('hg-lang-ta-v1')) { prefs.language = 'ta'; localStorage.setItem('hg-lang-ta-v1', '1'); save(); } } catch (e) { prefs.language = 'ta'; }
-  const save = () => { try { localStorage.setItem(KEY, JSON.stringify(prefs)); } catch (e) { /* ignore */ } };
   const mq = window.matchMedia ? window.matchMedia('(prefers-color-scheme: dark)') : null;
   function apply() {
     const dark = prefs.theme === 'dark' || (prefs.theme === 'system' && mq && mq.matches);
@@ -4839,7 +4845,7 @@ window.addEventListener('error', () => {
   apply();
   if (mq && mq.addEventListener) mq.addEventListener('change', apply);
   window.__mudizoSettings = () => ({ ...prefs });
-  /* Soft confirmation chime (booking success), only if sound is on. */
+  /* Soft confirmation chime on booking success. */
   window.__mudizoPlaySound = function () {
     
     try {
@@ -4906,7 +4912,10 @@ window.addEventListener('error', () => {
       if (!line.textContent) return;
       const range = document.createRange();
       range.selectNodeContents(line);
-      const rect = range.getBoundingClientRect();
+      /* Older webviews may lack Range rects: fall back to the
+         line element's own rect instead of throwing. */
+      const rect = typeof range.getBoundingClientRect === 'function'
+        ? range.getBoundingClientRect() : line.getBoundingClientRect();
       if (rect.width) textRight = Math.max(textRight, rect.right);
     });
     if (!textRight) return;
