@@ -44,6 +44,7 @@
   <button class="nav-link is-active" data-nav="home">Studios</button>
   <button class="nav-link" data-nav="bookings">My Bookings <span class="nav-badge" id="bookingCount" hidden>0</span></button>
   <button class="nav-link" type="button" data-feedback-open>Feedback</button>
+  <button class="nav-link" type="button" id="updatesBtn">Updates <span class="nav-badge" id="updatesBadge" hidden>0</span></button>
   </nav>
   <div class="auth-area" id="authArea">
   <button class="btn btn-gold btn-sm auth-login-btn" id="authLoginBtn" type="button">Login</button>
@@ -58,6 +59,8 @@
   <button data-nav="home">Studios</button>
   <button data-nav="bookings">My Bookings</button>
   <button type="button" data-feedback-open>Tell us anything</button>
+  <button type="button" id="mobileUpdatesBtn">Updates</button>
+  <button type="button" id="howItWorksBtn">How Mudizo works</button>
   <button id="mobileAuthBtn" type="button">Login with Google</button>
   </div>
 </header>
@@ -124,13 +127,15 @@
   </select>
   </label>
   <label class="check"><input type="checkbox" id="openFilter"> Open now</label>
-  <button class="btn btn-ghost btn-sm" id="clearFilters">Clear</button>
+  <label class="check"><input type="checkbox" id="availableTodayFilter"> Available today</label>
+  <button class="btn btn-ghost btn-sm" id="clearFilters">Clear all filters</button>
   </div>
 
   <div id="reminderBanner"></div>
   <div id="popularServices"></div>
   <div id="featuredStudios"></div>
   <div id="recentlyViewed"></div>
+  <div id="recentlyAdded"></div>
   <div id="offersStrip"></div>
   <p class="fine" id="dataNote" hidden></p>
   <div class="studio-grid" id="studioGrid"></div>
@@ -168,6 +173,7 @@
   <p class="page-sub" id="bookingsSub">Login with Google to see your bookings on any device.</p>
   <div id="reminderBannerBookings"></div>
   <div id="accountCard"></div>
+  <div id="notificationSection"></div>
   <div id="waitlistSection"></div>
   <div id="feedbackSection"></div>
   <div id="myBookings"></div>
@@ -191,6 +197,7 @@
   <button data-nav="home">All studios</button>
   <button data-nav="bookings">My bookings</button>
   <button type="button" data-feedback-open>Tell us anything</button>
+  <button type="button" id="howItWorksBtnFooter">How Mudizo works</button>
   <button type="button" id="shareMudizoBtnFooter">Share Mudizo on WhatsApp</button>
   </div>
   <div>
@@ -242,6 +249,22 @@
   <div class="assistant-input-row">
   <input id="assistantInput" type="text" maxlength="300" placeholder="Type your question…" aria-label="Type your question">
   <button class="btn btn-gold btn-sm" id="assistantSend" type="button">Send</button>
+  </div>
+</div>
+
+<!-- ============ ONBOARDING (first visit, skippable) ============ -->
+<div class="onboard-backdrop" id="onboardBackdrop" hidden>
+  <div class="onboard-card" role="dialog" aria-modal="true" aria-labelledby="onboardTitle">
+  <img class="onboard-logo" src="logo.svg" alt="" width="64" height="64">
+  <h2 id="onboardTitle">Welcome to Mudizo</h2>
+  <p class="onboard-step-label" id="onboardStepLabel">Step 1 of 3</p>
+  <h3 id="onboardHead"></h3>
+  <p id="onboardText"></p>
+  <div class="onboard-dots" id="onboardDots" aria-hidden="true"><span></span><span></span><span></span></div>
+  <div class="btn-row onboard-actions">
+  <button class="btn btn-ghost" id="onboardSkip" type="button">Skip</button>
+  <button class="btn btn-gold" id="onboardNext" type="button">Next</button>
+  </div>
   </div>
 </div>
 

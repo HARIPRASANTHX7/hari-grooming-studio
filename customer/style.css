@@ -1033,3 +1033,25 @@ img,svg,video{max-width:100%}
 .unisex-soon p{margin:0;color:var(--muted);overflow-wrap:anywhere}
 .soon-badge{flex:none;font-weight:800;border:1.5px solid var(--gold);border-radius:99px;padding:.4rem .8rem;background:var(--surface)}
 @media(max-width:560px){.unisex-soon{flex-direction:column;align-items:flex-start}}
+
+/* Pre-launch: onboarding, updates centre, report studio */
+.onboard-backdrop{position:fixed;inset:0;z-index:120;background:rgba(8,12,16,.62);display:flex;align-items:center;justify-content:center;padding:18px}
+.onboard-backdrop[hidden]{display:none}
+.onboard-card{background:var(--card,#fff);color:var(--ink,#14202a);border-radius:20px;max-width:420px;width:100%;padding:26px 22px;text-align:center;box-shadow:0 24px 60px rgba(0,0,0,.35);animation:sheetIn .35s ease}
+.onboard-logo{border-radius:50%;margin:0 auto 10px;display:block}
+.onboard-card h2{margin:0 0 4px;font-size:1.35rem}
+.onboard-step-label{margin:0 0 14px;color:var(--muted,#5c6b76);font-size:.82rem;font-weight:600;letter-spacing:.04em;text-transform:uppercase}
+.onboard-card h3{margin:0 0 8px;font-size:1.08rem}
+.onboard-card p{margin:0;line-height:1.55}
+.onboard-dots{display:flex;gap:8px;justify-content:center;margin:18px 0}
+.onboard-dots span{width:9px;height:9px;border-radius:50%;background:var(--line,#d7e0e6)}
+.onboard-dots span.is-on{background:var(--gold,#c9971c)}
+.onboard-actions{justify-content:space-between}
+.nav-badge{display:inline-flex;align-items:center;justify-content:center;min-width:20px;height:20px;padding:0 6px;border-radius:999px;background:#c0392b;color:#fff;font-size:.72rem;font-weight:700;vertical-align:middle}
+.notification-card{margin-bottom:14px}
+.notification-item{border-top:1px solid var(--line,#e3ebf0);padding:11px 2px}
+.notification-item strong{display:block;margin-bottom:2px}
+.notification-item p{margin:0;color:var(--muted,#5c6b76);line-height:1.45;overflow-wrap:anywhere}
+.notification-item.is-unread{border-left:3px solid var(--gold,#c9971c);padding-left:10px}
+.report-studio-btn{margin-top:10px;color:#9c3b32}
+@media (prefers-reduced-motion:reduce){.onboard-card{animation:none}}

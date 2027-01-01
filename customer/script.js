@@ -423,6 +423,7 @@ async function logoutCustomer() {
   favouritesLoadedFor = null;
   myWaitlist = [];
   myWaitlistLoadedFor = null;
+  renderNotificationSection();
   renderAuthChrome();
   renderStudios(true);
   refreshBadges();
@@ -501,6 +502,7 @@ function mapStudio(row, services, barbers, reviews) {
   mapsUrl: validMapsUrl(row.maps_url),
   latitude: validCoord(row.latitude, 90), longitude: validCoord(row.longitude, 180),
   weeklyOff: validWeeklyOff(row.weekly_off) || weeklyOffFromLabel(row.hours_label),
+  createdAt: row.created_at || null,
   gallery: [...new Set((Array.isArray(row.gallery_urls)? row.gallery_urls : [])
  .map(u => safeImg(u, null)).filter(Boolean))]
  .filter(u => u !== safeImg(row.image_url, null)).slice(0, 8),
@@ -526,7 +528,7 @@ async function loadStudios() {
   try {
   const [studios, services, barbers, reviews] = await Promise.all([
   sb.from('studios')
- .select('id, slug, name, area, city, address, pincode, maps_url, latitude, longitude, image_url, gallery_urls, about, tags, rating, review_count, distance_km, offer_text, open_time, close_time, hours_label, weekly_off, is_open, status, starting_price')
+ .select('id, slug, name, area, city, address, pincode, maps_url, latitude, longitude, image_url, gallery_urls, about, tags, rating, review_count, distance_km, offer_text, open_time, close_time, hours_label, weekly_off, is_open, status, starting_price, created_at')
  .eq('status', 'approved'),
   sb.from('services').select('id, studio_id, slug, name, description, price, duration_min, is_active').eq('is_active', true),
   sb.from('barbers').select('id, studio_id, slug, name, role, experience_label, rating, image_url, is_active').eq('is_active', true),
@@ -999,10 +1001,16 @@ function refreshBadges() {
   .filter(w => w.status === 'notified').length;
   $('bookingCount').hidden = active + waitlistOpen === 0;
   $('bookingCount').textContent = active + waitlistOpen;
+  const ub = $('updatesBadge');
+  if (ub && typeof unreadNotificationCount === 'function') {
+    const unread = currentUser ? unreadNotificationCount() : 0;
+    ub.hidden = unread === 0;
+    ub.textContent = unread;
+  }
 }
 
 /* ---------- Listing: search / filter / sort (updates in place) ---------- */
-const filters = { query: '', area: 'All', rating: 0, price: 9999, openNow: false, sort: 'rating', favouritesOnly: false };
+const filters = { query: '', area: 'All', rating: 0, price: 9999, openNow: false, availableToday: false, sort: 'rating', favouritesOnly: false };
 
 function renderAreaChips() {
   const areas = ['All',...new Set(getAllStudios().map(s => s.area))];
@@ -1023,6 +1031,8 @@ function studioMatches(s) {
   const sp = startPrice(s);
   if (sp!= null && sp > filters.price) return false;
   if (filters.openNow &&!isOpenNow(s)) return false;
+  if (filters.availableToday && todayAvailLoaded && bookable(s) && !todayAvailability(s).free.length) return false;
+  if (filters.availableToday && !bookable(s)) return false;
   if (filters.favouritesOnly &&!(s.dbId && favouriteIds.has(s.dbId))) return false;
   return true;
 }
@@ -1064,7 +1074,7 @@ function renderStudios(immediate = false) {
   if (gridDrawnOnce) grid.classList.add('is-settled');
   gridDrawnOnce = true;
   $('filtersToggle').classList.toggle('has-active-filters',
-  filters.rating > 0 || filters.price < 9999 || filters.openNow);
+  filters.rating > 0 || filters.price < 9999 || filters.openNow || filters.availableToday);
   $('emptyState').hidden = list.length > 0;
   grid.innerHTML = list.map(s => {
   const open = isOpenNow(s);
@@ -1113,12 +1123,13 @@ function syncSearchClear() {
   $('searchClear').hidden =!$('searchInput').value;
 }
 function clearAllFilters() {
-  filters.query = ''; filters.area = 'All'; filters.rating = 0; filters.price = 9999; filters.openNow = false; filters.sort = 'rating'; filters.favouritesOnly = false;
+  filters.query = ''; filters.area = 'All'; filters.rating = 0; filters.price = 9999; filters.openNow = false; filters.availableToday = false; filters.sort = 'rating'; filters.favouritesOnly = false;
   const favBtn = $('favFilterBtn'); if (favBtn) { favBtn.classList.remove('is-active'); favBtn.setAttribute('aria-pressed', 'false'); }
   $('searchInput').value = '';
   $('ratingFilter').value = '0';
   $('priceFilter').value = '9999';
   $('openFilter').checked = false;
+  const atf = $('availableTodayFilter'); if (atf) atf.checked = false;
   $('sortSelect').value = 'rating';
   syncSearchClear();
   renderAreaChips();
@@ -1209,6 +1220,7 @@ function openStudio(id) {
   <button class="btn btn-ghost" style="flex:1" id="detailFavBtn" type="button">${s.dbId && favouriteIds.has(s.dbId)? '♥ Favourite' : '♡ Favourite'}</button>
   <button class="btn btn-ghost" style="flex:1" id="detailShareBtn" type="button">Share</button>
   </div>
+  <button class="btn btn-ghost btn-block btn-sm report-studio-btn" id="reportStudioBtn" type="button">Report this studio</button>
   <p class="fine">Questions for the studio? Add a note while booking — communication stays inside the app.</p>
   </aside>
   </div>
@@ -1223,6 +1235,8 @@ function openStudio(id) {
   if (favBtn) favBtn.addEventListener('click', () => toggleFavourite(s.id, true));
   const shareBtn = $('detailShareBtn');
   if (shareBtn) shareBtn.addEventListener('click', () => shareStudioWhatsApp(s));
+  const reportBtn = $('reportStudioBtn');
+  if (reportBtn) reportBtn.addEventListener('click', () => openReportStudio(s));
   wireTodaySlots(s);
   if (!todayAvailLoaded) fetchTodayAvailability();
   $('studioDetail').querySelectorAll('[data-book-service]').forEach(btn =>
@@ -1376,7 +1390,8 @@ function refreshAvailabilityUi() {
   if ($('view-home') && $('view-home').classList.contains('is-active')) {
   /* Update only the availability line on each card — the photo
   slider, scroll position and filters stay exactly as they are. */
-  document.querySelectorAll('[data-avail]').forEach(el => {
+  if (filters.availableToday) renderStudios(true);
+  else document.querySelectorAll('[data-avail]').forEach(el => {
   const st = findStudio(el.dataset.avail);
   if (st) el.outerHTML = availabilityLineHtml(st);
   });
@@ -2619,6 +2634,7 @@ function renderFeedbackSection() {
   </div>
   ${feedbackFormOpen? `
   <div class="feedback-form" id="feedbackForm">
+  ${feedbackPrefill && feedbackPrefill.studioName ? `<p class="booking-note">Reporting: <strong>${esc(feedbackPrefill.studioName)}</strong> — this goes to the Mudizo team, not to the studio.</p>` : ''}
   <label>What is it about?
   <select id="fbCategory">
   ${FEEDBACK_CATEGORIES.map(([k, label]) =>
@@ -2709,7 +2725,17 @@ async function submitFeedback() {
   btn.disabled = true;
   btn.textContent = 'Sending…';
   try {
-  const { error } = await sb.rpc('submit_feedback', {
+  const reporting = feedbackPrefill && feedbackPrefill.studioDbId &&
+    $('fbCategory').value === 'studio_issue';
+  const { error } = reporting
+    ? await sb.rpc('report_studio', {
+        p_studio_id: feedbackPrefill.studioDbId,
+        p_message: message,
+        p_booking_code: $('fbBookingCode').value.trim().toUpperCase() || null,
+        p_name: $('fbName') ? $('fbName').value.trim() || null : null,
+        p_mobile: mobile || null
+      })
+    : await sb.rpc('submit_feedback', {
   p_category: $('fbCategory').value,
   p_message: message,
   p_app_rating: Number($('feedbackForm').dataset.rating || 0) || null,
@@ -2720,7 +2746,7 @@ async function submitFeedback() {
   if (error) throw error;
   feedbackFormOpen = false;
   feedbackPrefill = null;
-  toast('Thank you! Your feedback has been sent.');
+  toast(reporting ? 'Report sent to the Mudizo team. Thank you.' : 'Thank you! Your feedback has been sent.');
   if (currentUser) await loadMyFeedback(true);
   renderFeedbackSection();
   if (!navRestoring && navHas('feedback')) navCloseType('feedback');
@@ -3140,6 +3166,7 @@ function bookingCardHtml(e) {
 
 function renderMyBookings() {
   renderAccountCard();
+  renderNotificationSection();
   renderWaitlistSection();
   if (currentUser && myWaitlistLoadedFor !== currentUser.id) {
   loadMyWaitlist().then(() => renderWaitlistSection());
@@ -3635,6 +3662,19 @@ function renderHomeSections() {
       </div>` : '';
     wireMiniCards(recentWrap);
   }
+  /* Recently added: real created_at only, newest first. */
+  const addedWrap = $('recentlyAdded');
+  if (addedWrap) {
+    const added = demoMode ? [] : studios
+      .filter(s => s.createdAt && !Number.isNaN(Date.parse(s.createdAt)))
+      .sort((a, b) => Date.parse(b.createdAt) - Date.parse(a.createdAt))
+      .slice(0, 6);
+    addedWrap.innerHTML = added.length ? `<div class="home-section">
+      <h3>Recently added studios</h3>
+      <div class="mini-row">${added.map(miniStudioCard).join('')}</div>
+      </div>` : '';
+    wireMiniCards(addedWrap);
+  }
   /* Testimonials: real review text only; hidden in demo mode. */
   const testiWrap = $('testimonials');
   if (testiWrap) {
@@ -3659,6 +3699,214 @@ function renderHomeSections() {
       </div>` : '';
     wireMiniCards(testiWrap);
   }
+}
+
+
+/* ---------- Onboarding (first visit, once per device) ---------- */
+const ONBOARD_KEY = 'hg-onboarded-v1';
+const ONBOARD_STEPS = [
+  ['Find your studio', 'Search by studio, service or area. Compare price, rating and live slots — SOLD means all barbers are busy at that time.'],
+  ['Book your chair', 'Pick services, barber and a free time. Login with Google only at confirm — your slot is confirmed instantly, no waiting for shop approval.'],
+  ['Pay at the shop', 'No advance payment. Pay directly at the studio after your service. Cancel or reschedule anytime from My Bookings.']
+];
+let onboardStep = 0;
+function renderOnboarding() {
+  const wrap = $('onboardBackdrop');
+  if (!wrap) return;
+  const [head, text] = ONBOARD_STEPS[onboardStep];
+  $('onboardHead').textContent = head;
+  $('onboardText').textContent = text;
+  $('onboardStepLabel').textContent = `Step ${onboardStep + 1} of ${ONBOARD_STEPS.length}`;
+  $('onboardNext').textContent = onboardStep === ONBOARD_STEPS.length - 1 ? 'Start booking' : 'Next';
+  [...$('onboardDots').children].forEach((d, i) =>
+    d.classList.toggle('is-on', i === onboardStep));
+}
+function closeOnboarding() {
+  const wrap = $('onboardBackdrop');
+  if (wrap) wrap.hidden = true;
+  try { localStorage.setItem(ONBOARD_KEY, '1'); } catch (e) { /* private mode */ }
+  if (!navRestoring && navHas('onboarding')) navCloseType('onboarding');
+}
+function openOnboarding() {
+  const wrap = $('onboardBackdrop');
+  if (!wrap) return;
+  onboardStep = 0;
+  wrap.hidden = false;
+  renderOnboarding();
+  if (!navRestoring && !navHas('onboarding')) {
+    navPush('onboarding', () => { wrap.hidden = true; });
+  }
+  const next = $('onboardNext');
+  if (next) next.focus({ preventScroll: true });
+}
+function maybeShowOnboarding() {
+  let seen = false;
+  try { seen = localStorage.getItem(ONBOARD_KEY) === '1'; } catch (e) { seen = false; }
+  if (seen) return;
+  /* After the splash, only on the home view. */
+  setTimeout(() => {
+    if (currentView === 'home' && !sheetOpen) openOnboarding();
+  }, reducedMotion() ? 400 : 1750);
+}
+function bindOnboarding() {
+  const next = $('onboardNext'), skip = $('onboardSkip'), wrap = $('onboardBackdrop');
+  if (!next || !skip || !wrap) return;
+  next.addEventListener('click', () => {
+    if (onboardStep < ONBOARD_STEPS.length - 1) {
+      onboardStep += 1; renderOnboarding();
+    } else closeOnboarding();
+  });
+  skip.addEventListener('click', closeOnboarding);
+  wrap.addEventListener('click', (e) => { if (e.target === wrap) closeOnboarding(); });
+  ['howItWorksBtn', 'howItWorksBtnFooter'].forEach(id => {
+    const b = $(id);
+    if (b) b.addEventListener('click', () => {
+      if (navHas('menu')) navCloseType('menu', openOnboarding);
+      else openOnboarding();
+    });
+  });
+}
+
+/* ---------- Report a studio ----------
+  Goes to the Mudizo team (admin Feedback/complaints) with the
+  studio attached server-side. Customers never contact the
+  studio directly — contact privacy stays intact. */
+function openReportStudio(s) {
+  if (!s || !s.dbId || demoMode) {
+    toast('Reporting needs the live app — please refresh.');
+    return;
+  }
+  openFeedback({
+    category: 'studio_issue',
+    studioDbId: s.dbId,
+    studioName: s.name,
+    message: ''
+  });
+  toast('Tell the Mudizo team what happened at ' + s.name + '.');
+}
+
+/* ---------- In-app notification centre ----------
+  Derived from the customer's own bookings / waitlist /
+  feedback — no push server, no duplicates (stable event ids),
+  read state kept on this device. */
+const NOTIF_READ_KEY = 'hg-notif-read-v1';
+function notifReadIds() {
+  try {
+    const v = JSON.parse(localStorage.getItem(NOTIF_READ_KEY) || '[]');
+    return new Set(Array.isArray(v) ? v.filter(x => typeof x === 'string') : []);
+  } catch (e) { return new Set(); }
+}
+function notificationEvents() {
+  const events = [];
+  if (!currentUser) return events;
+  mergedBookings().forEach(e => {
+    const b = e.snapshot || {};
+    const when = b.date && b.time ? `${fmtDate(b.date)} · ${fmtTime(b.time)}` : '';
+    const base = `${b.studioName || 'Studio'}${when ? ' · ' + when : ''} · Booking ID ${e.code}`;
+    if (b.status === 'confirmed' && b.date && b.time && !isPastSlot(b.date, b.time)) {
+      events.push({
+        id: `confirmed:${e.code}:${b.date}:${b.time}`,
+        title: (b.rescheduleCount || 0) > 0 ? 'Booking rescheduled' : 'Booking confirmed',
+        text: base, sort: `${b.date} ${b.time}`
+      });
+      const start = new Date(`${b.date}T${b.time}:00+05:30`).getTime();
+      const mins = Math.round((start - Date.now()) / 60000);
+      if (mins > 0 && mins <= 120) {
+        events.push({
+          id: `reminder:${e.code}:${b.date}:${b.time}`,
+          title: 'Appointment reminder',
+          text: `${base} — in about ${mins} minute${mins === 1 ? '' : 's'}. Please reach 5 minutes early.`,
+          sort: `${b.date} ${b.time}`
+        });
+      }
+    } else if (b.status === 'cancelled') {
+      events.push({
+        id: `cancelled:${e.code}:${b.date}:${b.time}`,
+        title: b.cancelledBy === 'partner' ? 'Cancelled by studio' : 'Booking cancelled',
+        text: base + (b.cancelNote ? ` · ${b.cancelNote}` : ''),
+        sort: `${b.date || ''} ${b.time || ''}`
+      });
+    } else if (b.status === 'completed') {
+      events.push({
+        id: `completed:${e.code}`,
+        title: 'Visit completed',
+        text: `${base} — you can write a review in My Bookings.`,
+        sort: `${b.date || ''} ${b.time || ''}`
+      });
+    }
+  });
+  (myWaitlist || []).filter(w => w.status === 'notified').forEach(w => {
+    events.push({
+      id: `waitlist:${w.id}`,
+      title: 'Waiting-list slot open',
+      text: `${w.studio_name} · ${fmtDate(w.booking_date)} · ${fmtTime(String(w.slot_time).slice(0, 5))} — book it before the claim window ends. Not confirmed until you book.`,
+      sort: `${w.booking_date} ${String(w.slot_time).slice(0, 5)}`
+    });
+  });
+  (myFeedback || []).forEach(f => {
+    if (f.admin_reply) {
+      events.push({
+        id: `feedback-reply:${f.id}:${f.replied_at || ''}`,
+        title: 'Mudizo team replied',
+        text: f.admin_reply,
+        sort: String(f.replied_at || f.created_at || '')
+      });
+    } else if (f.status === 'resolved') {
+      events.push({
+        id: `feedback-resolved:${f.id}`,
+        title: 'Feedback resolved',
+        text: feedbackCategoryLabel(f.category) + ' — marked resolved by the Mudizo team.',
+        sort: String(f.created_at || '')
+      });
+    }
+  });
+  const seen = new Set();
+  return events
+    .filter(ev => !seen.has(ev.id) && seen.add(ev.id))
+    .sort((a, b) => String(b.sort).localeCompare(String(a.sort)))
+    .slice(0, 30);
+}
+function unreadNotificationCount() {
+  const read = notifReadIds();
+  return notificationEvents().filter(ev => !read.has(ev.id)).length;
+}
+function renderNotificationSection() {
+  const wrap = $('notificationSection');
+  if (!wrap) return;
+  if (!currentUser) { wrap.innerHTML = ''; return; }
+  const events = notificationEvents();
+  const read = notifReadIds();
+  const unread = events.filter(ev => !read.has(ev.id)).length;
+  wrap.innerHTML = `<div class="account-card notification-card">
+    <div class="feedback-head">
+      <div><strong>Updates</strong>
+      <p>Booking, waiting-list and feedback updates — inside the app only.</p></div>
+      ${unread ? '<button class="btn btn-ghost btn-sm" id="notifMarkRead" type="button">Mark all read</button>' : ''}
+    </div>
+    ${events.length ? events.map(ev => `
+      <article class="notification-item${read.has(ev.id) ? '' : ' is-unread'}">
+        <strong>${esc(ev.title)}</strong>
+        <p>${esc(ev.text)}</p>
+      </article>`).join('')
+      : '<p class="fine">No updates yet. Booking confirmations and replies will appear here.</p>'}
+  </div>`;
+  const btn = $('notifMarkRead');
+  if (btn) btn.addEventListener('click', () => {
+    try {
+      localStorage.setItem(NOTIF_READ_KEY,
+        JSON.stringify(events.map(ev => ev.id).slice(0, 100)));
+    } catch (e) { /* private mode */ }
+    renderNotificationSection();
+    refreshBadges();
+  });
+}
+function openUpdates() {
+  if (navHas('menu')) { navCloseType('menu', openUpdates); return; }
+  showView('bookings');
+  setTimeout(() => {
+    const el = $('notificationSection');
+    if (el) el.scrollIntoView({ behavior: reducedMotion() ? 'auto' : 'smooth', block: 'start' });
+  }, 60);
 }
 
 /* ---------- Reschedule booking ----------
@@ -4147,6 +4395,8 @@ function init() {
   bindNav();
   bindFeedbackButtons();
   bindAssistant();
+  bindOnboarding();
+  maybeShowOnboarding();
   bindHomeActions();
   startReminderChecks();
   watchHeaderShadow();
@@ -4191,6 +4441,16 @@ function init() {
   $('ratingFilter').addEventListener('change', (e) => { filters.rating = Number(e.target.value); renderStudios(); });
   $('priceFilter').addEventListener('change', (e) => { filters.price = Number(e.target.value); renderStudios(); });
   $('openFilter').addEventListener('change', (e) => { filters.openNow = e.target.checked; renderStudios(); });
+  const atFilter = $('availableTodayFilter');
+  if (atFilter) atFilter.addEventListener('change', (e) => {
+    filters.availableToday = e.target.checked;
+    if (filters.availableToday && !todayAvailLoaded) fetchTodayAvailability();
+    renderStudios();
+  });
+  ['updatesBtn', 'mobileUpdatesBtn'].forEach(id => {
+    const b = $(id);
+    if (b) b.addEventListener('click', openUpdates);
+  });
   $('sortSelect').addEventListener('change', (e) => { filters.sort = e.target.value; renderStudios(); });
   $('clearFilters').addEventListener('click', clearAllFilters);
   $('emptyClear').addEventListener('click', clearAllFilters);
@@ -4327,3 +4587,14 @@ document.addEventListener('DOMContentLoaded', init);
   });
   } catch (e) { /* PWA is progressive enhancement only */ }
 })();
+
+/* Error fallback: never leave a silent broken screen. No error
+   details are sent anywhere (privacy) — user just gets a clear
+   refresh message. */
+let errorFallbackShown = false;
+window.addEventListener('error', () => {
+  if (errorFallbackShown) return;
+  errorFallbackShown = true;
+  try { toast('Something went wrong — please refresh the page. Your bookings are safe.'); }
+  catch (e) { /* toast not ready yet */ }
+});

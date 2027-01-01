@@ -51,6 +51,8 @@ let adminFeedbackFilter = 'all'; // all | new | seen | resolved
 let adminBookingFilter = 'today'; // today|upcoming|completed|cancelled|no_show|all
 let adminBookingSearch = ''; // admin booking search text
 let adminRefreshing = false; // auto-refresh guard
+let adminCustomerSearch = '';
+const calendarWeekOffset = {}; // studioId -> weeks from current week
 let dataLoaded = false; // true once loadMyData finished (skeleton until then)
 let regPhotos = []; // [{file, url}] picked at registration, uploaded on submit
 let regLatLng = null; // {lat, lng} from "use my current location"
@@ -317,6 +319,11 @@ function closeModalInternal() {
 document.addEventListener('keydown', (ev) => { if (ev.key === 'Escape') closeModal(); });
 
 /* ---------- Photos: compress in browser, upload to studio-photos ---------- */
+const MAX_PHOTO_BYTES = 10 * 1024 * 1024;
+function validPhotoFile(f) {
+  return f && ['image/jpeg', 'image/png', 'image/webp'].includes(f.type) &&
+    f.size > 0 && f.size <= MAX_PHOTO_BYTES;
+}
 async function compressImage(file) {
   try {
   let bitmap;
@@ -338,9 +345,9 @@ async function compressImage(file) {
   canvas.getContext('2d').drawImage(bitmap, 0, 0, canvas.width, canvas.height);
   if (bitmap.close) bitmap.close();
   const blob = await new Promise(res => canvas.toBlob(res, 'image/jpeg', 0.82));
-  return blob || file;
+  return blob; /* null = reject; never upload an unvalidated original */
   } catch (e) {
-  return file; /* compression is best-effort; upload the original */
+  return null;
   }
 }
 /* Upload path MUST be <auth.uid()>/<filename> (storage policy). */
@@ -349,7 +356,9 @@ async function uploadPhotos(files) {
   let failed = 0;
   for (const file of files) {
   try {
+  if (!validPhotoFile(file)) { failed++; continue; }
   const blob = await compressImage(file);
+  if (!blob) { failed++; continue; }
   const name = `${Date.now()}-${Math.random().toString(36).slice(2, 9)}.jpg`;
   const path = `${currentUser.id}/${name}`;
   const { error } = await sb.storage.from('studio-photos')
@@ -812,7 +821,26 @@ async function loadAdminData() {
   if (!fb.error) feedback = fb.data || [];
   else if (isMissingBackend(fb.error)) feedbackMissing = true;
   } catch (e) { feedbackMissing = true; }
+  let customers = [], customersMissing = false;
+  let reviews = [], reviewsMissing = false;
+  let audit = [], auditMissing = false;
+  try {
+    const r = await sb.rpc('admin_customers', { p_search: adminCustomerSearch || null });
+    if (!r.error) customers = r.data || [];
+    else if (isMissingBackend(r.error)) customersMissing = true;
+  } catch (e) { customersMissing = true; }
+  try {
+    const r = await sb.rpc('admin_reviews');
+    if (!r.error) reviews = r.data || [];
+    else if (isMissingBackend(r.error)) reviewsMissing = true;
+  } catch (e) { reviewsMissing = true; }
+  try {
+    const r = await sb.rpc('admin_audit_entries', { p_limit: 100 });
+    if (!r.error) audit = r.data || [];
+    else if (isMissingBackend(r.error)) auditMissing = true;
+  } catch (e) { auditMissing = true; }
   adminData = {
+  customers, customersMissing, reviews, reviewsMissing, audit, auditMissing,
   studios: all,
   pending: all.filter(s => s.status === 'pending'),
   bookings: await attachBookingServices(bookings.data || []),
@@ -873,8 +901,13 @@ function renderRegPhotoPreview() {
   }));
 }
 function onRegPhotosPicked(ev) {
-  const files = [...(ev.target.files || [])].filter(f => f.type.startsWith('image/'));
+  const picked = [...(ev.target.files || [])];
+  const files = picked.filter(validPhotoFile);
   ev.target.value = '';
+  if (picked.length && !files.length) {
+    toast('Use JPG, PNG or WebP photos up to 10 MB each'); return;
+  }
+  if (files.length < picked.length) toast('Some photos were skipped (JPG/PNG/WebP, max 10 MB)');
   if (!files.length) return;
   const room = 6 - regPhotos.length;
   if (room <= 0) { toast('Maximum 6 photos — remove one to add another'); return; }
@@ -1200,7 +1233,7 @@ function editFormHtml(studio) {
   <h4 class="form-section">Shop photos</h4>
   <p class="fine" style="margin-top:0">First photo is your cover photo. Maximum 10 photos.</p>
   <div class="photo-preview" data-photo-manager="${studio.id}"></div>
-  <label style="margin-top:14px">Add more photos<input type="file" accept="image/*" multiple data-photo-add="${studio.id}"></label>
+  <label style="margin-top:14px">Add more photos<input type="file" accept="image/jpeg,image/png,image/webp" multiple data-photo-add="${studio.id}"></label>
   </div>`;
 }
 function studioGallery(studio) {
@@ -1251,8 +1284,12 @@ async function changeGallery(studioId, transform, btn) {
 }
 async function addDashboardPhotos(studioId, input) {
   const studio = myStudios.find(s => s.id === studioId);
-  const files = [...(input.files || [])].filter(f => f.type.startsWith('image/'));
+  const picked = [...(input.files || [])];
+  const files = picked.filter(validPhotoFile);
   input.value = '';
+  if (picked.length && !files.length) {
+    toast('Use JPG, PNG or WebP photos up to 10 MB each'); return;
+  }
   if (!studio ||!files.length) return;
   const gallery = studioGallery(studio);
   const room = 10 - gallery.length;
@@ -1515,7 +1552,9 @@ function renderDashboard() {
   <div class="admin-stat"><strong>${services.length}</strong><span>Services listed</span></div>
   </div>
 
+  ${verificationPanelHtml(studio)}
   ${earningsPanelHtml(studio)}
+  ${calendarPanelHtml(studio)}
   ${walkInPanelHtml(studio)}
   ${customerListPanelHtml(studio)}
   ${holidayPanelHtml(studio)}
@@ -1774,12 +1813,24 @@ function bindAdminButtons(root) {
 }
 /* ----- Tabs ----- */
 function setAdminTab(tab, opts = {}) {
-  const next = ['shops', 'bookings', 'feedback', 'report', 'blocked'].includes(tab)? tab : 'shops';
+  const next = ['shops', 'bookings', 'feedback', 'report', 'blocked', 'customers', 'reviews', 'audit'].includes(tab)? tab : 'shops';
   if (!navRestoring && opts.push && next !== adminTab) {
     const prev = adminTab;
     navPush('admin-tab', () => setAdminTab(prev));
   }
   adminTab = next;
+  let customerSearchTimer = null;
+  $('adminCustomerSearch').addEventListener('input', (ev) => {
+  adminCustomerSearch = ev.target.value;
+  clearTimeout(customerSearchTimer);
+  customerSearchTimer = setTimeout(async () => {
+    if (!isAdmin()) return;
+    await loadAdminData();
+    renderAdminCustomersTab();
+    const el = $('adminCustomerSearch');
+    if (el && document.activeElement !== el) { el.focus(); }
+  }, 450);
+  });
   document.querySelectorAll('[data-admin-tab]').forEach(btn => {
   const active = btn.dataset.adminTab === adminTab;
   btn.classList.toggle('is-active', active);
@@ -1790,12 +1841,15 @@ function setAdminTab(tab, opts = {}) {
   $('adminPanelFeedback').hidden = adminTab!== 'feedback';
   $('adminPanelReport').hidden = adminTab!== 'report';
   $('adminPanelBlocked').hidden = adminTab!== 'blocked';
+  $('adminPanelCustomers').hidden = adminTab!== 'customers';
+  $('adminPanelReviews').hidden = adminTab!== 'reviews';
+  $('adminPanelAudit').hidden = adminTab!== 'audit';
 }
 function adminGo(tab, opts = {}) {
   if (opts.shopFilter) adminFilter = opts.shopFilter;
   if (opts.bookingFilter) adminBookingFilter = opts.bookingFilter;
   setAdminTab(tab, { push: true });
-  if (adminData) { renderAdminStats(); renderAdminShopsTab(); renderAdminBookingsTab(); renderAdminFeedbackTab(); renderAdminReportTab(); }
+  if (adminData) { renderAdminStats(); renderAdminShopsTab(); renderAdminBookingsTab(); renderAdminFeedbackTab(); renderAdminReportTab(); renderAdminCustomersTab(); renderAdminReviewsTab(); renderAdminAuditTab(); }
   const tabs = document.querySelector('.admin-tabs');
   if (tabs) tabs.scrollIntoView({ behavior: reducedMotion()? 'auto' : 'smooth', block: 'start' });
 }
@@ -2123,6 +2177,7 @@ function adminFeedbackCard(f) {
   <strong>${esc(FEEDBACK_CATEGORY_LABELS[f.category] || 'Other')}${f.app_rating? ' · ' + esc(String(f.app_rating)) + '★ app' : ''}</strong>
   <span class="status ${statusCls}">${statusLabel}</span>
   </div>
+  ${f.studio_name ? `<p class="booking-note">Reported studio: <strong>${esc(f.studio_name)}</strong></p>` : ''}
   <p class="feedback-message">${esc(f.message)}</p>
   <p class="booking-meta">${esc(f.customer_name || 'Guest')}${f.customer_mobile? ' · ' + esc(f.customer_mobile) : ' · no mobile given'}${f.customer_id? '' : ' · guest'}
   ${phoneDigits? `<a class="admin-contact-btn" href="tel:+91${phoneDigits}">Call</a> <a class="admin-contact-btn" href="https://wa.me/91${phoneDigits}" target="_blank" rel="noopener">WhatsApp</a>` : ''}</p>
@@ -2192,6 +2247,189 @@ async function setFeedbackStatus(btn) {
   : 'Could not save — please try again.';
   } finally { done(); }
 }
+
+/* ---------- Partner: verification, calendar ----------
+  Verification = Mudizo approval state (no document upload in
+  the free model). Calendar shows only this studio's own
+  bookings incl. walk-ins — server RPCs already scope data to
+  the owner, so other studios' bookings never reach here. */
+function verificationPanelHtml(studio) {
+  const map = {
+    approved: ['Verified & live', 'Your studio is approved by the Mudizo team. Customers can find and book you. Keep photos, services, prices and hours updated.'],
+    pending: ['Verification pending', 'The Mudizo team is checking your studio details. You are not visible to customers yet — approval usually happens after the team confirms your shop.'],
+    suspended: ['Suspended', 'Your studio is suspended by the Mudizo team and customers cannot book. Contact the team to resolve this.'],
+    rejected: ['Not approved', 'This application was not approved. Correct your details and contact the Mudizo team, or register again with complete information.']
+  };
+  const [title, text] = map[studio.status] || map.pending;
+  const photos = Array.isArray(studio.photos) ? studio.photos.length : (studio.image_url ? 1 : 0);
+  const checks = [
+    ['Studio details', !!(studio.name && studio.area && studio.address)],
+    ['Photos', photos > 0],
+    ['Services', (myServices[studio.id] || []).length > 0],
+    ['Barbers', (myBarbers[studio.id] || []).length > 0],
+    ['Opening hours', !!(studio.open_time && studio.close_time)]
+  ];
+  return `<div class="panel verification-panel">
+    <h3>Business verification: ${esc(title)}</h3>
+    <p style="color:var(--muted);font-size:.92rem">${esc(text)}</p>
+    <ul class="verify-checks">${checks.map(([label, ok]) =>
+      `<li class="${ok ? 'is-ok' : 'is-missing'}">${ok ? '✓' : '○'} ${esc(label)}${ok ? '' : ' — add it below'}</li>`).join('')}
+    </ul>
+  </div>`;
+}
+function calendarPanelHtml(studio) {
+  const today = istDateStr(new Date());
+  const offset = calendarWeekOffset[studio.id] || 0;
+  const start = datePlusStr(today, offset * 7);
+  const days = Array.from({ length: 7 }, (_, i) => datePlusStr(start, i));
+  const rows = myBookings.filter(b => b.studio_id === studio.id &&
+    days.includes(b.booking_date) && b.status !== 'cancelled');
+  return `<div class="panel calendar-panel">
+    <div class="calendar-head">
+      <h3>Appointment calendar</h3>
+      <div class="btn-row">
+        <button class="btn btn-ghost btn-sm" data-cal-nav="-1" data-studio="${studio.id}" type="button">← Previous week</button>
+        <button class="btn btn-ghost btn-sm" data-cal-nav="${-offset}" data-studio="${studio.id}" type="button" ${offset === 0 ? 'disabled' : ''}>This week</button>
+        <button class="btn btn-ghost btn-sm" data-cal-nav="1" data-studio="${studio.id}" type="button">Next week →</button>
+      </div>
+    </div>
+    <p class="fine">${fmtDate(days[0])} – ${fmtDate(days[6])} · includes walk-ins · cancelled bookings are hidden</p>
+    <div class="calendar-grid">
+    ${days.map(ds => {
+      const dayRows = rows.filter(b => b.booking_date === ds)
+        .sort((a, b) => String(a.slot_time).localeCompare(String(b.slot_time)));
+      const dow = new Date(ds + 'T00:00:00Z')
+        .toLocaleDateString('en-IN', { weekday: 'short', timeZone: 'UTC' });
+      return `<div class="calendar-day${ds === today ? ' is-today' : ''}">
+        <strong>${esc(dow)} ${esc(ds.slice(8, 10))}</strong>
+        ${dayRows.length ? dayRows.map(b => `<div class="calendar-item ${esc(b.status)}">
+          <span>${esc(fmtTime(b.slot_time))}</span>
+          <span>${esc(b.customer_name || 'Customer')}${b.is_walk_in ? ' (walk-in)' : ''}</span>
+          <small>${esc(bookingServiceNames(b))} · ${esc(b.status)}</small>
+        </div>`).join('') : '<small class="calendar-empty">No bookings</small>'}
+      </div>`;
+    }).join('')}
+    </div>
+  </div>`;
+}
+
+/* ---------- Admin: customers, reviews, audit ---------- */
+function adminNotLiveHtml(what) {
+  return `<div class="empty"><div class="empty-ico">M</div>
+    <h3>${esc(what)} is not live yet</h3>
+    <p>${esc(MIGRATION_MSG)}</p></div>`;
+}
+function renderAdminCustomersTab() {
+  const wrap = $('adminCustomers');
+  if (!wrap || !adminData) return;
+  const search = $('adminCustomerSearch');
+  if (search && document.activeElement !== search) search.value = adminCustomerSearch;
+  if (adminData.customersMissing) { wrap.innerHTML = adminNotLiveHtml('Customer management'); return; }
+  const list = adminData.customers || [];
+  wrap.innerHTML = list.length ? list.map(c => {
+    const blocked = c.blocked_until && new Date(c.blocked_until) > new Date();
+    return `<article class="booking-card${blocked ? ' cancelled' : ''}">
+      <div class="booking-head">
+        <strong>${esc(c.name || 'Customer')}</strong>
+        <span class="status ${blocked ? 'cancelled' : 'confirmed'}">${blocked ? 'Blocked' : esc(c.role || 'customer')}</span>
+      </div>
+      <p class="booking-meta">${esc(c.mobile || 'no mobile saved')} · ${Number(c.bookings_count || 0)} booking(s) · ${Number(c.completed_count || 0)} completed · ${Number(c.no_show_count || 0)} no-show(s)
+      ${blocked ? `<br>Blocked until ${esc(fmtDate(String(c.blocked_until).slice(0, 10)))}` : ''}</p>
+      ${c.role !== 'admin' ? `<div class="booking-actions">
+        ${blocked
+          ? `<button class="btn btn-gold btn-sm" data-customer-unblock="${esc(c.id)}" data-customer-mobile="${esc(c.mobile || '')}" type="button">Unblock</button>`
+          : `<button class="btn btn-danger btn-sm" data-customer-block="${esc(c.id)}" type="button">Block 30 days</button>`}
+      </div>` : '<p class="fine">Admin account — cannot be blocked.</p>'}
+    </article>`;
+  }).join('')
+  : '<div class="empty"><div class="empty-ico">M</div><h3>No customers found</h3><p>Try another name or mobile search.</p></div>';
+  wrap.querySelectorAll('[data-customer-block]').forEach(btn =>
+    btn.addEventListener('click', async () => {
+      if (!window.confirm('Block this customer for 30 days? They cannot make new bookings.')) return;
+      const done = busy(btn, 'Blocking…');
+      try {
+        const { error } = await sb.rpc('admin_block_customer', {
+          p_profile_id: btn.dataset.customerBlock, p_days: 30
+        });
+        if (error) throw error;
+        toast('Customer blocked for 30 days');
+        await refreshAdmin();
+      } catch (e) {
+        toast(isMissingBackend(e) ? MIGRATION_MSG : 'Could not block — please try again.');
+      } finally { done(); }
+    }));
+  wrap.querySelectorAll('[data-customer-unblock]').forEach(btn =>
+    btn.addEventListener('click', async () => {
+      if (!window.confirm('Unblock this customer? They can book again immediately.')) return;
+      const done = busy(btn, 'Unblocking…');
+      try {
+        const { error } = await sb.rpc('admin_unblock_customer', {
+          p_profile_id: btn.dataset.customerUnblock || null,
+          p_mobile: btn.dataset.customerMobile || null
+        });
+        if (error) throw error;
+        toast('Customer unblocked ✓');
+        await refreshAdmin();
+      } catch (e) {
+        toast(isMissingBackend(e) ? MIGRATION_MSG : 'Could not unblock — please try again.');
+      } finally { done(); }
+    }));
+}
+function renderAdminReviewsTab() {
+  const wrap = $('adminReviews');
+  if (!wrap || !adminData) return;
+  if (adminData.reviewsMissing) { wrap.innerHTML = adminNotLiveHtml('Review moderation'); return; }
+  const list = adminData.reviews || [];
+  wrap.innerHTML = list.length ? list.map(r => `<article class="booking-card${r.is_hidden ? ' cancelled' : ''}">
+      <div class="booking-head">
+        <strong>${esc(r.studio_name || 'Studio')} · ${Number(r.rating || 0)} ★</strong>
+        <span class="status ${r.is_hidden ? 'cancelled' : 'confirmed'}">${r.is_hidden ? 'Hidden' : r.is_seeded ? 'Demo/seeded' : 'Visible'}</span>
+      </div>
+      <p class="feedback-message">${esc(r.review_text || '(rating only)')}</p>
+      <p class="booking-meta">${esc(r.customer_name || 'Customer')}${r.created_at ? ' · ' + esc(fmtDate(String(r.created_at).slice(0, 10))) : ''}</p>
+      <div class="booking-actions">
+        <button class="btn ${r.is_hidden ? 'btn-gold' : 'btn-danger'} btn-sm"
+          data-review-hidden="${esc(r.id)}" data-hidden="${r.is_hidden ? '0' : '1'}" type="button">
+          ${r.is_hidden ? 'Restore review' : 'Hide review'}</button>
+      </div>
+    </article>`).join('')
+  : '<div class="empty"><div class="empty-ico">M</div><h3>No reviews yet</h3><p>Customer reviews will appear here for moderation.</p></div>';
+  wrap.querySelectorAll('[data-review-hidden]').forEach(btn =>
+    btn.addEventListener('click', async () => {
+      const hide = btn.dataset.hidden === '1';
+      if (!window.confirm(hide
+        ? 'Hide this review? Customers and the studio will no longer see it, and the rating is recalculated.'
+        : 'Restore this review? It becomes visible again and counts in the rating.')) return;
+      const done = busy(btn, 'Saving…');
+      try {
+        const { error } = await sb.rpc('admin_set_review_hidden', {
+          p_review_id: btn.dataset.reviewHidden, p_hidden: hide
+        });
+        if (error) throw error;
+        toast(hide ? 'Review hidden' : 'Review restored');
+        await refreshAdmin();
+      } catch (e) {
+        toast(isMissingBackend(e) ? MIGRATION_MSG : 'Could not update review — please try again.');
+      } finally { done(); }
+    }));
+}
+function renderAdminAuditTab() {
+  const wrap = $('adminAudit');
+  if (!wrap || !adminData) return;
+  if (adminData.auditMissing) { wrap.innerHTML = adminNotLiveHtml('Audit log'); return; }
+  const list = adminData.audit || [];
+  wrap.innerHTML = list.length ? list.map(a => `<article class="booking-card">
+      <div class="booking-head">
+        <strong>${esc(String(a.action || '').replaceAll('_', ' '))}</strong>
+        <span class="status confirmed">${esc(a.entity_type || '')}</span>
+      </div>
+      <p class="booking-meta">${esc(a.detail || '')}${a.detail ? '<br>' : ''}${a.created_at
+        ? esc(new Date(a.created_at).toLocaleString('en-IN',
+          { day: 'numeric', month: 'short', hour: 'numeric', minute: '2-digit' })) : ''}</p>
+    </article>`).join('')
+  : '<div class="empty"><div class="empty-ico">✓</div><h3>No admin actions logged yet</h3><p>Approvals, suspensions, blocks, feedback updates and review moderation will appear here.</p></div>';
+}
+
 /* ----- Blocked tab ----- */
 function renderAdminBlockedTab() {
   if (!adminData) return;
@@ -2239,6 +2477,9 @@ async function renderAdmin() {
   $('adminFeedback').innerHTML = '';
   $('adminFeedbackChips').innerHTML = '';
   $('blockedCustomers').innerHTML = '';
+  $('adminCustomers').innerHTML = '';
+  $('adminReviews').innerHTML = '';
+  $('adminAudit').innerHTML = '';
   return;
   }
   if (!adminData) {
@@ -2258,6 +2499,9 @@ async function renderAdmin() {
   renderAdminFeedbackTab();
   renderAdminReportTab();
   renderAdminBlockedTab();
+  renderAdminCustomersTab();
+  renderAdminReviewsTab();
+  renderAdminAuditTab();
   watchReveal($('view-admin'));
   refreshChrome();
 }
@@ -2290,7 +2534,8 @@ function startAdminPoll() {
   /* Never wipe a reply Hari is typing. */
   if (!document.activeElement ||
  !document.activeElement.closest ||
- !document.activeElement.closest('#adminPanelFeedback')) {
+ !document.activeElement.closest('#adminPanelFeedback') &&
+ !document.activeElement.closest('#adminPanelCustomers')) {
   renderAdminFeedbackTab();
   }
   renderAdminBlockedTab();
@@ -2495,10 +2740,15 @@ function earningsPanelHtml(studio) {
   b.studio_id === studio.id && b.status === 'completed');
   const sum = (from) => done.filter(b => b.booking_date >= from &&
   b.booking_date <= today);
+  const monthStart = today.slice(0, 8) + '01';
+  const monthDone = done.filter(b => b.booking_date >= monthStart && b.booking_date <= today);
+  const monthAll = myBookings.filter(b => b.studio_id === studio.id &&
+    b.booking_date >= monthStart && b.booking_date <= today && b.status !== 'cancelled');
   const periods = [
   ['Today', sum(today)],
   ['Last 7 days', sum(datePlusStr(today, -6))],
-  ['Last 30 days', sum(datePlusStr(today, -29))]
+  ['Last 30 days', sum(datePlusStr(today, -29))],
+  ['This month', monthDone]
   ];
   const days = Array.from({ length: 7 }, (_, i) => {
   const ds = datePlusStr(today, i - 6);
@@ -2514,6 +2764,7 @@ function earningsPanelHtml(studio) {
   <span>${label} · ${rows.length} booking${rows.length === 1? '' : 's'}</span>
   </div>`).join('')}
   </div>
+  <p class="fine">This month: ${monthAll.length} booking${monthAll.length === 1 ? '' : 's'} (confirmed + completed), ${monthDone.length} completed.</p>
   <div class="earn-bars" aria-label="Last 7 days earnings">
   ${days.map(d => `<div class="earn-bar-wrap">
   <span class="earn-bar-val">${d.total? inr(d.total) : ''}</span>
@@ -2910,6 +3161,12 @@ function bindFeaturePanels(body) {
   customerSearch[studioId] = input.value;
   const list = body.querySelector(`[data-customer-list="${studioId}"]`);
   if (list) list.innerHTML = customerListRowsHtml(studioId);
+  }));
+  body.querySelectorAll('[data-cal-nav]').forEach(btn =>
+  btn.addEventListener('click', () => {
+    const id = btn.dataset.studio;
+    calendarWeekOffset[id] = (calendarWeekOffset[id] || 0) + Number(btn.dataset.calNav || 0);
+    renderDashboard();
   }));
   body.querySelectorAll('[data-poster]').forEach(btn =>
   btn.addEventListener('click', () => openPoster(btn.dataset.poster)));
@@ -5590,3 +5847,14 @@ document.addEventListener('DOMContentLoaded', init);
   });
   } catch (e) { /* PWA is progressive enhancement only */ }
 })();
+
+/* Error fallback: never leave a silent broken screen. No error
+   details are sent anywhere (privacy) — user just gets a clear
+   refresh message. */
+let errorFallbackShown = false;
+window.addEventListener('error', () => {
+  if (errorFallbackShown) return;
+  errorFallbackShown = true;
+  try { toast('Something went wrong — please refresh the page. Your bookings are safe.'); }
+  catch (e) { /* toast not ready yet */ }
+});

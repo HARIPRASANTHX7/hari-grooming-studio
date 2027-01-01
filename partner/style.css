@@ -856,3 +856,20 @@ input,select,textarea{min-width:0;max-width:100%}
   .header,.brand-logo,.studio-card,.booking-card,.app-card,.panel,.admin-stat,.admin-tabs button,.chip,.nav-link::after,.btn,.admin-shop-photo{transition:none !important;animation:none !important}
   .ripple-ink{animation:none !important;display:none}
 }
+
+/* Pre-launch: verification + appointment calendar */
+.verify-checks{list-style:none;margin:12px 0 0;padding:0;display:flex;flex-wrap:wrap;gap:8px}
+.verify-checks li{border:1px solid var(--line,#d7e0e6);border-radius:999px;padding:6px 12px;font-size:.86rem}
+.verify-checks li.is-ok{color:#1e7a46}
+.verify-checks li.is-missing{color:#9c3b32}
+.calendar-head{display:flex;flex-wrap:wrap;gap:10px;align-items:center;justify-content:space-between}
+.calendar-head h3{margin:0}
+.calendar-grid{display:grid;grid-template-columns:repeat(7,minmax(0,1fr));gap:8px;margin-top:12px}
+.calendar-day{border:1px solid var(--line,#d7e0e6);border-radius:12px;padding:9px;min-width:0}
+.calendar-day.is-today{border-color:var(--gold,#c9971c);box-shadow:inset 0 0 0 1px var(--gold,#c9971c)}
+.calendar-day>strong{display:block;margin-bottom:7px}
+.calendar-item{display:flex;flex-direction:column;gap:1px;background:var(--soft,#f2f6f8);border-radius:9px;padding:7px;margin-bottom:7px;font-size:.82rem;overflow-wrap:anywhere}
+.calendar-item.completed{opacity:.72}
+.calendar-item small,.calendar-empty{color:var(--muted,#5c6b76)}
+@media (max-width:900px){.calendar-grid{grid-template-columns:repeat(2,minmax(0,1fr))}}
+@media (max-width:480px){.calendar-grid{grid-template-columns:minmax(0,1fr)}}
