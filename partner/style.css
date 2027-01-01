@@ -1319,3 +1319,27 @@ html[data-reduce-motion="1"] .skel::after{animation:none}
   .modal-card{width:min(100%,720px)}
   .modal-card.wide{width:min(100%,820px)}
 }
+
+/* ============ Polish round (2027-01-01) ============
+   Header shadow, split-login depth, stat/card hover, tab + table
+   rhythm, modal shadow, focus rings. All widths. */
+header.site-header,.site-header{box-shadow:0 1px 0 rgba(212,175,55,.18),0 10px 30px rgba(0,0,0,.22)}
+.btn{transition:transform .15s ease,box-shadow .2s ease,background .2s ease}
+.btn:hover{box-shadow:0 8px 20px rgba(212,175,55,.28)}
+.btn:active{transform:scale(.98)}
+:focus-visible{outline:2px solid var(--gold);outline-offset:2px;border-radius:6px}
+.auth-panel,.panel,.admin-stat,.stat-card{box-shadow:0 2px 12px rgba(22,20,15,.06)}
+.admin-stat,.stat-card{transition:transform .2s ease,box-shadow .2s ease}
+.admin-stat:hover,.stat-card:hover{transform:translateY(-3px);box-shadow:0 14px 30px rgba(22,20,15,.12)}
+.modal-card{box-shadow:0 30px 80px rgba(0,0,0,.42)}
+input,select,textarea{transition:border-color .18s ease,box-shadow .18s ease}
+input:focus,select:focus,textarea:focus{border-color:var(--gold);box-shadow:0 0 0 3px rgba(212,175,55,.18);outline:none}
+.footer-grid a{transition:color .18s ease}
+.footer-grid a:hover{color:var(--gold)}
+@media(min-width:1024px){
+  .landing-brand{box-shadow:0 24px 60px rgba(22,20,15,.22)}
+  .auth-panel{box-shadow:0 18px 48px rgba(22,20,15,.12)}
+}
+@media(prefers-reduced-motion:reduce){
+  .admin-stat:hover,.stat-card:hover,.btn:active{transform:none}
+}

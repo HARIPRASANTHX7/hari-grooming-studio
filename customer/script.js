@@ -5269,7 +5269,7 @@ window.addEventListener('error', () => {
     window.__syncLocationLabel();
   };
 
-  /* Rotating placeholder + voice search. */
+  /* Rotating search placeholder. */
   function initSearchExtras() {
     const input = $('searchInput');
     if (!input || input.dataset.marketplaceBound) return;
@@ -5283,28 +5283,6 @@ window.addEventListener('error', () => {
       input.classList.add('ph-fade');
       setTimeout(() => { input.placeholder = phrases[pi]; input.classList.remove('ph-fade'); }, 220);
     }, 2800);
-    const SR = window.SpeechRecognition || window.webkitSpeechRecognition;
-    const mic = $('searchMic');
-    if (!SR || !mic) return;
-    mic.hidden = false;
-    mic.addEventListener('click', () => {
-      try {
-        const rec = new SR();
-        rec.lang = 'en-IN';
-        rec.interimResults = false;
-        mic.classList.add('is-listening');
-        rec.onresult = (e) => {
-          const text = e.results[0][0].transcript.trim();
-          if (text) {
-            input.value = text;
-            input.dispatchEvent(new Event('input', { bubbles: true }));
-          }
-        };
-        rec.onend = () => mic.classList.remove('is-listening');
-        rec.onerror = () => { mic.classList.remove('is-listening'); toast('Voice search could not hear you — please type.'); };
-        rec.start();
-      } catch (e) { mic.hidden = true; }
-    });
   }
 
   function initMarketplaceHome() {
