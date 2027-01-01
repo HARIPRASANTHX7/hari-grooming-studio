@@ -22,7 +22,7 @@
 --     studio, blocks/unblocks a customer, resolves feedback, or
 --     hides/restores a review. admin_audit_entries() admin-only.
 -- Instant-booking model is unchanged: no partner accept/reject
--- step is added (BookMyShow-style instant confirmation stays).
+-- step is added (instant confirmation stays).
 -- ============================================================
 
 begin;
