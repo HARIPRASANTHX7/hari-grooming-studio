@@ -2637,7 +2637,6 @@ function renderProfilePage() {
     <div class="profile-section"><h3>Your preferences</h3>
     ${row('文','Meaning language', langNames[settings.language]||'Tamil','settings')}
     ${row('◐','Appearance', (settings.theme||'system').replace(/^./,c=>c.toUpperCase()),'settings')}
-    ${row('♪','Sound', settings.sound===false?'Off':'On','settings')}
     ${row('◷','Booking reminders', remindersEnabled()?'On':'Off','settings')}</div>
     <div class="profile-section"><h3>More</h3>
     ${row('✎','Send feedback','Tell us what you think','feedback')}
@@ -4810,7 +4809,7 @@ window.addEventListener('error', () => {
   window.__mudizoSettings = () => ({ ...prefs });
   /* Soft confirmation chime (booking success), only if sound is on. */
   window.__mudizoPlaySound = function () {
-    if (!prefs.sound) return;
+    
     try {
       const AC = window.AudioContext || window.webkitAudioContext;
       if (!AC) return;
@@ -4834,7 +4833,6 @@ window.addEventListener('error', () => {
     $id('setLanguage').value = prefs.language;
     $id('setTheme').value = prefs.theme;
     $id('setTextSize').value = prefs.textSize;
-    $id('setSound').checked = !!prefs.sound;
     try { $id('setReminders').checked = remindersEnabled(); } catch (e) { $id('setReminders').checked = false; }
   }
   function open() { syncForm(); modal.hidden = false; }
@@ -4846,7 +4844,6 @@ window.addEventListener('error', () => {
   $id('setLanguage').addEventListener('change', (e) => { prefs.language = e.target.value; save(); });
   $id('setTheme').addEventListener('change', (e) => { prefs.theme = e.target.value; save(); apply(); });
   $id('setTextSize').addEventListener('change', (e) => { prefs.textSize = e.target.value; save(); apply(); });
-  $id('setSound').addEventListener('change', (e) => { prefs.sound = e.target.checked; save(); if (prefs.sound) window.__mudizoPlaySound(); });
   $id('setReminders').addEventListener('change', async (e) => {
     try {
       if (e.target.checked !== remindersEnabled()) await toggleReminders();
