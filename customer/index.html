@@ -110,6 +110,10 @@ html.splash-off .splash{display:none !important}
   <img class="brand-logo" src="icons/icon-512.png" srcset="icons/icon-192.png 192w, icons/icon-512.png 512w" sizes="42px" alt="" width="42" height="42" loading="eager" decoding="async">
   <span class="brand-stack"><span class="brand-text">MUDI<span>ZO</span></span><span class="brand-slogan">Your style, your way</span></span>
   </a>
+  <nav class="nav desktop-nav" aria-label="Main">
+  <button class="nav-link is-active" type="button" data-nav="home">Home</button>
+  <button class="nav-link" type="button" data-nav="bookings">My bookings</button>
+  </nav>
   <div class="header-kural" id="headerKural" hidden tabindex="0" role="button" aria-label="Daily Thirukkural. Long press for meaning." title="Long press for meaning">
   <span class="header-kural-line" id="headerKuralLine1" lang="ta"></span>
   <span class="header-kural-line" id="headerKuralLine2" lang="ta"></span>
@@ -129,7 +133,8 @@ html.splash-off .splash{display:none !important}
 <!-- ============ HOME / LISTING ============ -->
 <section class="view is-active" id="view-home">
   <div class="hero">
-  <div class="container">
+  <div class="container hero-grid">
+  <div class="hero-main">
   <button class="location-row" id="locationBtn" type="button" aria-haspopup="dialog" aria-expanded="false">
     <span class="location-pin" aria-hidden="true"><svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2"><path d="M12 21s-7-5.5-7-11a7 7 0 1 1 14 0c0 5.5-7 11-7 11z"/><circle cx="12" cy="10" r="2.6"/></svg></span>
     <span class="location-text"><strong id="locationLabel">All areas</strong><small id="locationSub">Coimbatore · Tap to change area</small></span>
@@ -158,19 +163,22 @@ html.splash-off .splash{display:none !important}
   </div>
   <div class="search-suggest" id="searchSuggest" role="listbox" aria-label="Search suggestions" hidden></div>
   </div>
+  </div>
   <div id="bannerCarousel"></div>
+  </div>
+  </div>
+
+  <div class="container home-browse">
   <div id="serviceCats"></div>
+  <div class="filter-row">
   <div class="quick-chips" id="quickChips" aria-label="Quick filters"></div>
-  <div class="chips area-chips-hidden" id="areaChips" aria-label="Filter by area" hidden></div>
   <div class="hero-actions">
   <button class="btn btn-ghost btn-sm" id="nearMeBtn" type="button">Near me</button>
   <button class="btn btn-ghost btn-sm" id="favFilterBtn" type="button" aria-pressed="false">♥ My favourites</button>
   </div>
+  </div>
+  <div class="chips area-chips-hidden" id="areaChips" aria-label="Filter by area" hidden></div>
   <p class="fine" id="nearMeStatus" role="status" aria-live="polite" hidden></p>
-  </div>
-  </div>
-
-  <div class="container">
   <div id="recommendedStudios"></div>
   <div class="toolbar">
   <h2 class="section-title">Studios near you <span class="result-count" id="resultCount"></span></h2>
