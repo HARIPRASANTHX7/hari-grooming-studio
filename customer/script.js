@@ -705,6 +705,136 @@ const isOpenNow = (studio) => {
 };
 const stars = (r) => '★★★★★'.slice(0, Math.round(r)) + '☆☆☆☆☆'.slice(0, 5 - Math.round(r));
 const reducedMotion = () => window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+
+/* ---------- Studio card photo slider ----------
+  Only the photo slides right-to-left; the name/text below stays
+  fixed. Cover + gallery (deduped). One shared timer advances
+  cards that are in the viewport; swipe/tap are distinguished so
+  a swipe never opens the studio. */
+const studioPhotos = (s) => [...new Set([s.photo, ...galleryOf(s)].filter(Boolean))].slice(0, 6);
+function studioPhotoHtml(s) {
+  const photos = studioPhotos(s);
+  const offer = s.offer ? `<span class="offer-badge">${esc(s.offer)}</span>` : '';
+  if (photos.length < 2) {
+    return `<button class="studio-photo" data-open="${esc(s.id)}" aria-label="Open ${esc(s.name)}">
+  <img src="${esc(photos[0] || s.photo)}" alt="${esc(s.name)} interior" loading="lazy" decoding="async">
+  ${offer}
+  </button>`;
+  }
+  return `<div class="studio-photo studio-slider" data-open="${esc(s.id)}" data-slider
+  role="button" tabindex="0" aria-label="Open ${esc(s.name)}">
+  <div class="studio-slider-track">${photos.map((src, i) =>
+    `<span class="studio-slide"><img src="${esc(src)}" alt="${i === 0 ? esc(s.name) + ' interior' : ''}" loading="lazy" decoding="async" draggable="false"></span>`).join('')}</div>
+  ${offer}
+  <span class="studio-slider-dots" aria-hidden="true">${photos.map((_, i) =>
+    `<span class="studio-slider-dot${i === 0 ? ' is-active' : ''}"></span>`).join('')}</span>
+  </div>`;
+}
+let sliderObserver = null;
+let sliderTimer = null;
+let sliderTick = 0;
+const visibleSliders = new Set();
+function setSliderIndex(el, index) {
+  const count = Number(el.dataset.count) || 1;
+  const next = ((index % count) + count) % count;
+  el.dataset.index = String(next);
+  const track = el.querySelector('.studio-slider-track');
+  if (track) track.style.transform = `translateX(${-next * 100}%)`;
+  el.querySelectorAll('.studio-slider-dot').forEach((dot, i) =>
+    dot.classList.toggle('is-active', i === next));
+  return next;
+}
+function ensureSliderAuto() {
+  if (sliderTimer || reducedMotion()) return;
+  /* One shared 1.75s timer; alternating phases give each card a
+     gentle ~3.5s slide without every card moving at once. */
+  sliderTimer = setInterval(() => {
+    sliderTick += 1;
+    if (document.hidden) return;
+    visibleSliders.forEach((el) => {
+      if (!el.isConnected) { visibleSliders.delete(el); return; }
+      if (Number(el.dataset.phase || 0) !== sliderTick % 2) return;
+      if (Date.now() < Number(el.dataset.pausedUntil || 0)) return;
+      setSliderIndex(el, Number(el.dataset.index || 0) + 1);
+    });
+  }, 1750);
+}
+function initStudioSliders(root) {
+  const sliders = [...root.querySelectorAll('[data-slider]')];
+  visibleSliders.forEach((el) => { if (!el.isConnected) visibleSliders.delete(el); });
+  if ('IntersectionObserver' in window) {
+    if (!sliderObserver) {
+      sliderObserver = new IntersectionObserver((entries) => {
+        entries.forEach((e) => {
+          if (e.isIntersecting) visibleSliders.add(e.target);
+          else visibleSliders.delete(e.target);
+        });
+      }, { threshold: 0.35 });
+    }
+    sliderObserver.disconnect();
+    sliders.forEach((el) => sliderObserver.observe(el));
+  } else {
+    sliders.forEach((el) => visibleSliders.add(el));
+  }
+  sliders.forEach((el, order) => {
+    const count = el.querySelectorAll('.studio-slide').length;
+    el.dataset.count = String(count);
+    el.dataset.index = '0';
+    el.dataset.phase = String(order % 2);
+    let startX = 0, startY = 0, dx = 0, dragging = false, swipedAt = 0;
+    const pause = (ms) => { el.dataset.pausedUntil = String(Date.now() + ms); };
+    el.addEventListener('pointerdown', (e) => {
+      dragging = true; dx = 0; startX = e.clientX; startY = e.clientY;
+      pause(6000);
+    });
+    el.addEventListener('pointermove', (e) => {
+      if (!dragging) return;
+      dx = e.clientX - startX;
+      const dy = e.clientY - startY;
+      if (Math.abs(dx) < 6 || Math.abs(dx) < Math.abs(dy)) return;
+      const track = el.querySelector('.studio-slider-track');
+      if (track) {
+        track.classList.add('is-dragging');
+        const base = Number(el.dataset.index || 0) * -100;
+        const width = el.clientWidth || 1;
+        const offset = Math.max(-width, Math.min(width, dx));
+        track.style.transform = `translateX(calc(${base}% + ${offset}px))`;
+      }
+    });
+    const finish = () => {
+      if (!dragging) return;
+      dragging = false;
+      const track = el.querySelector('.studio-slider-track');
+      if (track) track.classList.remove('is-dragging');
+      if (Math.abs(dx) >= 35) {
+        swipedAt = Date.now();
+        setSliderIndex(el, Number(el.dataset.index || 0) + (dx < 0 ? 1 : -1));
+      } else {
+        setSliderIndex(el, Number(el.dataset.index || 0));
+      }
+      dx = 0;
+      pause(6000);
+    };
+    el.addEventListener('pointerup', finish);
+    el.addEventListener('pointercancel', finish);
+    el.addEventListener('pointerleave', () => { if (dragging) finish(); });
+    el.addEventListener('mouseenter', () => pause(4000));
+    el.addEventListener('focusin', () => pause(6000));
+    /* A swipe must not fall through to the open-studio click. */
+    el.addEventListener('click', (e) => {
+      if (Date.now() - swipedAt < 400) { e.preventDefault(); e.stopPropagation(); }
+    }, true);
+    el.addEventListener('keydown', (e) => {
+      if (e.key === 'ArrowLeft') { e.preventDefault(); pause(6000); setSliderIndex(el, Number(el.dataset.index || 0) + 1); }
+      else if (e.key === 'ArrowRight') { e.preventDefault(); pause(6000); setSliderIndex(el, Number(el.dataset.index || 0) - 1); }
+      else if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); openStudio(el.dataset.open); }
+    });
+    /* Small hooks used by tests / future controls. */
+    el._sliderNext = () => setSliderIndex(el, Number(el.dataset.index || 0) + 1);
+    el._sliderPrev = () => setSliderIndex(el, Number(el.dataset.index || 0) - 1);
+  });
+  if (sliders.length) ensureSliderAuto();
+}
 function fmtTime(t) {
   if (!t) return '';
   const [h, m] = t.split(':').map(Number);
@@ -939,10 +1069,7 @@ function renderStudios(immediate = false) {
   const open = isOpenNow(s);
   return `
   <article class="studio-card">
-  <button class="studio-photo" data-open="${esc(s.id)}" aria-label="Open ${esc(s.name)}">
-  <img src="${esc(s.photo)}" alt="${esc(s.name)} interior" loading="lazy">
-  ${s.offer? `<span class="offer-badge">${esc(s.offer)}</span>` : ''}
-  </button>
+  ${studioPhotoHtml(s)}
   <button class="fav-btn ${s.dbId && favouriteIds.has(s.dbId)? 'is-fav' : ''}" data-fav="${esc(s.id)}" type="button"
   aria-label="${s.dbId && favouriteIds.has(s.dbId)? 'Remove' : 'Add'} ${esc(s.name)} ${s.dbId && favouriteIds.has(s.dbId)? 'from' : 'to'} favourites"
   aria-pressed="${String(!!(s.dbId && favouriteIds.has(s.dbId)))}">${s.dbId && favouriteIds.has(s.dbId)? '♥' : '♡'}</button>
@@ -968,6 +1095,7 @@ function renderStudios(immediate = false) {
   el.addEventListener('click', () => startBooking(el.dataset.book)));
   grid.querySelectorAll('[data-fav]').forEach(el =>
   el.addEventListener('click', () => toggleFavourite(el.dataset.fav)));
+  initStudioSliders(grid);
   renderOffersStrip();
   renderReminderBanners();
   grid.classList.remove('is-updating');
