@@ -1332,7 +1332,7 @@ function openStudio(id) {
   <p><span class="rating">${s.rating.toFixed(1)} ★</span> ${s.reviews.toLocaleString('en-IN')} reviews · ${esc(s.area)}${distanceLabel(s)? ' · ' + esc(distanceLabel(s)) : ''} · ${open? 'Open now' : 'Closed now'}</p>
   </div>
   </div>
-  ${s.isDemo ? '<p class="demo-note">Demo studio — for testing. Details, ratings and reviews shown here are sample data.</p>' : ''}
+  ${s.isDemo ? '<p class="demo-note">Demo studio · sample ratings & reviews</p>' : ''}
   <div class="detail-grid">
   <div>
   <div class="panel today-slots-panel" id="todaySlotsPanel">${todaySlotsHtml(s)}</div>
@@ -1362,7 +1362,6 @@ function openStudio(id) {
   </div>`).join('')
   : '<p class="about">Barber details coming soon.</p>'}
   <h3>Reviews</h3>
-  ${s.isDemo ? '<p class="demo-note">Demo studio — ratings and reviews are sample data for testing.</p>' : ''}
   ${s.reviewsList.length? s.reviewsList.map(r => `
   <div class="review"><strong>${esc(r.name)}</strong> <span class="stars">${stars(r.rating)}</span>${r.date? ` <span class="review-date">${esc(fmtReviewDate(r.date))}</span>` : ''}${r.text? `<p>${esc(r.text)}</p>` : ''}${r.reply? `<p class="review-reply">Studio reply: ${esc(r.reply)}</p>` : ''}</div>`).join('')
   : '<p class="about">No reviews yet — be the first to visit.</p>'}
@@ -1383,7 +1382,7 @@ function openStudio(id) {
   <button class="btn btn-ghost" style="flex:1" id="detailShareBtn" type="button">Share</button>
   </div>
   <button class="btn btn-ghost btn-block btn-sm report-studio-btn" id="reportStudioBtn" type="button">Report this studio</button>
-  <p class="fine">Questions for the studio? Add a note while booking — communication stays inside the app.</p>
+  <p class="fine">Add a note while booking — messages stay in the app.</p>
   </aside>
   </div>
   <div class="mobile-book-bar">
@@ -1668,7 +1667,7 @@ function todaySlotsHtml(s) {
   ).join('');
   return `<h3>Today's slots</h3>${head}
   <div class="today-slot-strip">${chips}</div>
-  <p class="fine">Tap a green time to select it — then choose services and barber. SOLD = all barbers busy at that time. Sold slots update live.</p>
+  <p class="fine">Tap a time to start booking. SOLD = all barbers busy.</p>
   ${a.free.length? '' : `<p style="margin-top:8px">${tomorrowBtn}</p>`}`;
 }
 function wireTodaySlots(s) {
@@ -2035,7 +2034,7 @@ function renderSheet(direction = 'next') {
  ? 'Pick a new date & time · same services, same booking ID'
  : sheetStep <= 4
  ? `Step ${sheetStep} of 4 · ${STEP_LABELS[sheetStep]}`
-  : STEP_LABELS[5]) + (s.isDemo ? ' · DEMO studio — for testing' : '');
+  : STEP_LABELS[5]);
   $('sheetTitle').textContent = sheetStep === 5? 'Booking confirmed'
  : booking.reschedule? 'Reschedule booking' : 'Book a slot';
 
@@ -2094,7 +2093,7 @@ function stepHtml(s) {
   }
   if (sheetStep === 2) {
   const options = [{ id: 'any', name: 'Any barber', role: 'First available — fastest', rating: null },...s.barbers];
-  return `<p class="multi-hint">Barber preference — subject to availability. If unavailable, another barber will serve you.</p>
+  return `<p class="multi-hint">Barber preference · subject to availability.</p>
   <div class="option-list">${options.map(b => `
   <button class="option ${booking.barberId === b.id? 'is-selected' : ''}" data-barber="${esc(b.id)}" aria-pressed="${booking.barberId === b.id}">
   <span><strong>${esc(b.name)}</strong><p>${esc(b.role)}${b.exp? ' · ' + esc(b.exp) : ''}</p></span>
@@ -2135,7 +2134,7 @@ function stepHtml(s) {
   <strong>Small verification to book</strong>
   <p>Login with Google so fake bookings with random numbers cannot be made. Your mobile number will be linked to your account.</p>
   <button class="btn btn-google btn-block" id="sheetGoogleLogin" type="button"><span class="google-g" aria-hidden="true">G</span> Continue with Google</button>
-  <p class="fine">Your slot selection will be remembered after login.</p>
+  <p class="fine">Your slot is saved.</p>
   </div>`;
   } else if (blocked) {
   details = `<div class="verify-card warn">
@@ -2160,7 +2159,7 @@ function stepHtml(s) {
   <div class="sheet-form">
   <label>Your name *<input id="custName" type="text" maxlength="60" placeholder="e.g. Arjun Kumar" autocomplete="name" aria-required="true" aria-describedby="errName" value="${esc(profileName() || (legacy? legacy.name : ''))}"><small class="err" id="errName" role="alert"></small></label>
   <label>Mobile number *<input id="custPhone" type="tel" inputmode="numeric" maxlength="10" placeholder="10-digit mobile" autocomplete="tel" aria-required="true" aria-describedby="errPhone" value="${esc(legacy? legacy.phone : '')}"><small class="err" id="errPhone" role="alert"></small></label>
-  <p class="fine">This number will be linked to your account. It can be changed only once in 30 days — please check it carefully.</p>
+  <p class="fine">Linked to your account · change once in 30 days.</p>
   </div>`;
   } else {
   details = `<div class="saved-customer verified">
@@ -2178,18 +2177,18 @@ function stepHtml(s) {
   <button type="button" class="family-chip ${booking.bookedForMode === 'other'? 'is-selected' : ''}" data-booked-for="other" role="radio" aria-checked="${String(booking.bookedForMode === 'other')}">Someone else</button>
   </div>
   ${selectedServices().some(isKidsService) && booking.bookedForMode === 'myself'? '<p class="fine">Kids service selected — please choose My child so the studio knows.</p>' : ''}
-  ${selectedServices().some(isAdultOnlyService)? '<p class="fine">Adult services selected — My child is not available for this booking. Kids need a separate booking with a kids service (use Back to change services).</p>' : ''}
+  ${selectedServices().some(isAdultOnlyService)? '<p class="fine">Adult services selected — kids need a separate booking.</p>' : ''}
   ${booking.bookedForMode !== 'myself'? `<label>${booking.bookedForMode === 'child' ? 'Child name *' : 'Their name *'}
   <input id="bookedForName" type="text" maxlength="60" placeholder="${booking.bookedForMode === 'child' ? 'e.g. Aarav, age 8' : 'e.g. Appa / Anna / Son name'}" aria-required="true" aria-describedby="errBookedFor" value="${esc(booking.bookedForName || '')}">
   <small class="err" id="errBookedFor" role="alert"></small>
-  <small class="fine">Booking stays on your account and mobile — the studio will see both names. Family members need separate bookings.</small>
+  <small class="fine">Family members need separate bookings.</small>
   </label>` : ''}
   </div>
   <div class="sheet-form">
   <label>Note for the studio (optional)
   <textarea id="custNote" maxlength="200" rows="2" placeholder="e.g. Please keep it short on the sides" aria-describedby="errNote">${esc(booking.note || '')}</textarea>
   <small class="err" id="errNote" role="alert"></small>
-  <small class="fine">Shown to the studio in the app. Please do not add phone numbers.</small>
+  <small class="fine">No phone numbers, please.</small>
   </label>
   </div>
   <div class="summary">
@@ -2197,7 +2196,7 @@ function stepHtml(s) {
   <div><span>Services</span><strong>${esc(servicesLabel())}</strong></div>
   <div><span>Total time</span><strong>${totalDuration()} mins</strong></div>
   <div><span>Barber</span><strong>${esc(selectedBarberName())}</strong></div>
-  <p class="fine">Barber preference — subject to availability. If unavailable, another barber will serve you.</p>
+  <p class="fine">Barber preference · subject to availability.</p>
   <div><span>When</span><strong>${fmtDate(booking.date)} · ${esc(timeRangeLabel(booking.time))}</strong></div>
   ${booking.bookedForMode !== 'myself' && booking.bookedForName? `<div><span>Booking for</span><strong>${esc(booking.bookedForName)}</strong></div>` : ''}
   </div>
@@ -2752,7 +2751,7 @@ function renderAccountCard() {
   <strong>Booking reminders</strong>
   <p>${reminderStatusText()}</p>
   <button class="btn btn-ghost btn-sm" id="reminderToggle" type="button">${remindersEnabled()? 'Turn off reminders' : 'Turn on reminders'}</button>
-  <p class="fine">We remind you about 1 hour and 15 minutes before your slot while the app is open or installed. Keep notifications allowed for best results.</p>
+  <p class="fine">Reminders before your slot, while the app is open.</p>
   </div>
   ${blocked? `<p class="account-warn">Booking blocked until ${esc(blocked.toLocaleDateString('en-IN', { day: 'numeric', month: 'short', year: 'numeric' }))} due to repeated no-shows.</p>` : ''}
   ${profileMobile()? `<div class="mobile-change">
@@ -2809,7 +2808,7 @@ function renderProfilePage() {
     <form class="profile-edit" id="profileEditForm" hidden>
       <label>Name<input id="profileNameInput" type="text" maxlength="60" autocomplete="name" aria-required="true" aria-describedby="profileEditErr" value="${esc(name)}"></label>
       <label>Mobile<input id="profileMobileInput" type="tel" inputmode="numeric" maxlength="10" autocomplete="tel" aria-required="true" aria-describedby="profileEditErr" value="${esc(profileMobile()||'')}" placeholder="10-digit mobile"></label>
-      <p class="fine">Mobile is linked to your account. Changing it is allowed once in 30 days.</p>
+      <p class="fine">Change once in 30 days.</p>
       <small class="err" id="profileEditErr" role="alert"></small>
       <button class="btn btn-gold" type="submit">Save profile</button>
     </form>
@@ -3391,7 +3390,7 @@ function reviewBoxHtml(e, b) {
   </div>`;
   }
   if (!e.account) {
-  return `<p class="fine">You can review only bookings made after logging in with Google.</p>`;
+  return `<p class="fine">Reviews need a Google-login booking.</p>`;
   }
   if (!currentUser) return '';
   return `<div class="review-box" data-review-box="${esc(e.code)}">
@@ -3897,9 +3896,10 @@ function renderBookingMiniBar() {
   const day = b.date === today ? 'Today'
     : b.date === addDaysStr(today, 1) ? 'Tomorrow' : fmtDate(b.date);
   bar.innerHTML = `<button class="booking-mini-main" type="button" id="bookingMiniOpen">
-    <span class="booking-mini-dot" aria-hidden="true"></span>
-    <span class="booking-mini-text"><strong>${esc(day)} ${esc(fmtTime(b.time))} · ${esc(b.studioName || 'Studio')}</strong>
-    <small>${esc(statusText)} · tap for messages &amp; confirmation</small></span>
+    <span class="booking-mini-logo"><img src="./logo.png" alt="" width="34" height="34"></span>
+    <span class="booking-mini-text"><strong>${esc(b.studioName || 'Studio')}</strong>
+    <small>${esc(day)} ${esc(fmtTime(b.time))}${b.serviceNames ? ' · ' + esc(b.serviceNames) : ''}</small></span>
+    <span class="booking-mini-status"><span class="booking-mini-dot" aria-hidden="true"></span>${esc(statusText)}</span>
     <span class="booking-mini-go" aria-hidden="true">›</span></button>
     <button class="booking-mini-close" type="button" id="bookingMiniClose" aria-label="Hide booking bar">✕</button>`;
   bar.hidden = false;
@@ -4628,131 +4628,104 @@ function notifReadIds() {
     return new Set(Array.isArray(v) ? v.filter(x => typeof x === 'string') : []);
   } catch (e) { return new Set(); }
 }
+function notifDayLabel(date){
+  if(!date) return '';
+  const today=istToday();
+  return date===today?'Today':date===addDaysStr(today,1)?'Tomorrow':fmtDate(date);
+}
 function notificationEvents() {
   const events = [];
   if (!currentUser) return events;
   mergedBookings().forEach(e => {
     const b = e.snapshot || {};
-    const when = b.date && b.time ? `${fmtDate(b.date)} · ${fmtTime(b.time)}` : '';
-    const base = `${b.studioName || 'Studio'}${when ? ' · ' + when : ''} · Booking ID ${e.code}`;
+    const when = b.date && b.time ? `${notifDayLabel(b.date)} · ${fmtTime(b.time)}` : '';
+    const meta = [when, b.serviceNames || ''].filter(Boolean).join(' · ');
+    const studio = b.studioName || 'Studio';
     if (b.status === 'confirmed' && b.date && b.time && !isPastSlot(b.date, b.time)) {
-      events.push({
-        id: `confirmed:${e.code}:${b.date}:${b.time}`,
-        title: (b.rescheduleCount || 0) > 0 ? 'Booking rescheduled' : 'Booking confirmed',
-        text: base, sort: new Date(`${b.date}T${b.time}:00+05:30`).getTime() - 86400000
-      });
       const start = new Date(`${b.date}T${b.time}:00+05:30`).getTime();
       const mins = Math.round((start - Date.now()) / 60000);
       if (mins > 0 && mins <= 120) {
-        events.push({
-          id: `reminder:${e.code}:${b.date}:${b.time}`,
-          title: 'Appointment reminder',
-          text: `${base} — in about ${mins} minute${mins === 1 ? '' : 's'}. Please reach 5 minutes early.`,
-          sort: Date.now() - 3600000
-        });
+        events.push({ id:`reminder:${e.code}:${b.date}:${b.time}`, icon:'◷', tone:'gold',
+          title:`Reminder · in ${mins} min${mins===1?'':'s'}`, studio, meta,
+          note:'Please reach 5 minutes early.', sort:Date.now()-3600000 });
+      } else {
+        events.push({ id:`confirmed:${e.code}:${b.date}:${b.time}`, icon:'✓', tone:'green',
+          title:(b.rescheduleCount||0)>0?'Booking rescheduled':'Booking confirmed', studio, meta,
+          note:'Pay at the shop.', sort:start-86400000 });
       }
     } else if (b.status === 'cancelled') {
-      events.push({
-        id: `cancelled:${e.code}:${b.date}:${b.time}`,
-        title: b.cancelledBy === 'partner' ? 'Cancelled by studio' : 'Booking cancelled',
-        text: base + (b.cancelNote ? ` · ${b.cancelNote}` : ''),
-        sort: b.date && b.time ? new Date(`${b.date}T${b.time}:00+05:30`).getTime() : 0
-      });
+      events.push({ id:`cancelled:${e.code}:${b.date}:${b.time}`, icon:'✕', tone:'red',
+        title:b.cancelledBy==='partner'?'Cancelled by studio':'Booking cancelled', studio, meta,
+        note:b.cancelNote||'', sort:b.date&&b.time?new Date(`${b.date}T${b.time}:00+05:30`).getTime():0 });
     } else if (b.status === 'completed') {
-      events.push({
-        id: `completed:${e.code}`,
-        title: 'Visit completed',
-        text: `${base} — you can write a review in My Bookings.`,
-        sort: b.date && b.time ? new Date(`${b.date}T${b.time}:00+05:30`).getTime() : 0
-      });
+      events.push({ id:`completed:${e.code}`, icon:'★', tone:'gold', title:'Visit completed',
+        studio, meta, note:'Rate your visit in My Bookings.',
+        sort:b.date&&b.time?new Date(`${b.date}T${b.time}:00+05:30`).getTime():0 });
     }
   });
-  const bookingsByDbId = new Map(
-    mergedBookings().filter(e => e.dbId).map(e => [String(e.dbId), e]));
+  const bookingsByDbId = new Map(mergedBookings().filter(e=>e.dbId).map(e=>[String(e.dbId),e]));
   (bookingStatusFeed || []).forEach(r => {
     if (!r || (r.kind !== 'chair_ready' && r.kind !== 'delay_15')) return;
     if (r.sender_role && r.sender_role !== 'partner') return;
-    const entry = bookingsByDbId.get(String(r.booking_id));
-    if (!entry) return;
-    const b = entry.snapshot || {};
-    if (safeStatus(b.status) !== 'confirmed') return;
-    const when = b.date && b.time ? `${fmtDate(b.date)} · ${fmtTime(b.time)}` : '';
-    const base = `${b.studioName || 'Studio'}${when ? ' · ' + when : ''} · Booking ID ${entry.code}`;
-    const delay = statusDelayMins(r);
-    const expected = expectedStartLabel(b, r);
-    events.push({
-      id: `booking-status:${r.booking_id}:${r.kind}:${r.created_at || ''}`,
-      title: r.kind === 'chair_ready' ? 'Chair ready' : 'Studio running late',
-      text: base + (r.kind === 'chair_ready'
-        ? ' — the studio is ready for you.'
-        : ` — running about ${delay} mins late${expected ? ', expected start around ' + expected : ''}.`),
-      sort: r.created_at ? new Date(r.created_at).getTime() : 0
-    });
+    const entry = bookingsByDbId.get(String(r.booking_id)); if (!entry) return;
+    const b = entry.snapshot || {}; if (safeStatus(b.status) !== 'confirmed') return;
+    const when = b.date && b.time ? `${notifDayLabel(b.date)} · ${fmtTime(b.time)}` : '';
+    const delay = statusDelayMins(r); const expected = expectedStartLabel(b, r);
+    events.push({ id:`booking-status:${r.booking_id}:${r.kind}:${r.created_at||''}`,
+      icon:r.kind==='chair_ready'?'✓':'◷', tone:r.kind==='chair_ready'?'green':'gold',
+      title:r.kind==='chair_ready'?'Chair ready':'Studio running late',
+      studio:b.studioName||'Studio', meta:[when,b.serviceNames||''].filter(Boolean).join(' · '),
+      note:r.kind==='chair_ready'?'Your chair is ready.':`About ${delay} mins late${expected?' · expected '+expected:''}.`,
+      sort:r.created_at?new Date(r.created_at).getTime():0 });
   });
   (myWaitlist || []).filter(w => w.status === 'notified').forEach(w => {
-    events.push({
-      id: `waitlist:${w.id}`,
-      title: 'Waiting-list slot open',
-      text: `${w.studio_name} · ${fmtDate(w.booking_date)} · ${fmtTime(String(w.slot_time).slice(0, 5))} — book it before the claim window ends. Not confirmed until you book.`,
-      sort: Date.now()
-    });
+    events.push({ id:`waitlist:${w.id}`, icon:'↗', tone:'gold', title:'Slot open — book now',
+      studio:w.studio_name||'Studio',
+      meta:`${notifDayLabel(w.booking_date)} · ${fmtTime(String(w.slot_time).slice(0,5))}`,
+      note:'Not confirmed until you book.', sort:Date.now() });
   });
   (myFeedback || []).forEach(f => {
-    if (f.admin_reply) {
-      events.push({
-        id: `feedback-reply:${f.id}:${f.replied_at || ''}`,
-        title: 'Mudizo team replied',
-        text: f.admin_reply,
-        sort: new Date(f.replied_at || f.created_at || 0).getTime() || 0
-      });
-    } else if (f.status === 'resolved') {
-      events.push({
-        id: `feedback-resolved:${f.id}`,
-        title: 'Feedback resolved',
-        text: feedbackCategoryLabel(f.category) + ' — marked resolved by the Mudizo team.',
-        sort: new Date(f.created_at || 0).getTime() || 0
-      });
-    }
+    if (f.admin_reply) events.push({ id:`feedback-reply:${f.id}:${f.replied_at||''}`, icon:'✉', tone:'gold',
+      title:'Mudizo team replied', studio:'', meta:'', note:f.admin_reply,
+      sort:new Date(f.replied_at||f.created_at||0).getTime()||0 });
+    else if (f.status === 'resolved') events.push({ id:`feedback-resolved:${f.id}`, icon:'✓', tone:'green',
+      title:'Feedback resolved', studio:'', meta:'', note:feedbackCategoryLabel(f.category),
+      sort:new Date(f.created_at||0).getTime()||0 });
   });
   const seen = new Set();
-  return events
-    .filter(ev => !seen.has(ev.id) && seen.add(ev.id))
-    .sort((a, b) => (Number(b.sort) || 0) - (Number(a.sort) || 0))
-    .slice(0, 30);
+  return events.filter(ev=>!seen.has(ev.id)&&seen.add(ev.id))
+    .sort((a,b)=>(Number(b.sort)||0)-(Number(a.sort)||0)).slice(0,30);
 }
 function unreadNotificationCount() {
   const read = notifReadIds();
   return notificationEvents().filter(ev => !read.has(ev.id)).length;
 }
 function renderNotificationSection() {
-  const wrap = $('notificationSection');
-  if (!wrap) return;
-  if (!currentUser) { wrap.innerHTML = ''; return; }
-  const events = notificationEvents();
-  const read = notifReadIds();
-  const unread = events.filter(ev => !read.has(ev.id)).length;
+  const wrap = $('notificationSection'); if (!wrap) return;
+  if (!currentUser) { wrap.innerHTML=''; return; }
+  const events = notificationEvents(); const read = notifReadIds();
+  const unread = events.filter(ev=>!read.has(ev.id)).length;
   wrap.innerHTML = `<div class="account-card notification-card">
-    <div class="feedback-head">
-      <div><strong>Updates</strong>
-      <p>Booking, waiting-list and feedback updates — inside the app only.</p></div>
-      ${unread ? '<button class="btn btn-ghost btn-sm" id="notifMarkRead" type="button">Mark all read</button>' : ''}
+    <div class="feedback-head"><div><strong>Updates</strong></div>
+      ${unread?'<button class="btn btn-ghost btn-sm" id="notifMarkRead" type="button">Mark all read</button>':''}
     </div>
-    ${events.length ? events.map(ev => `
-      <article class="notification-item${read.has(ev.id) ? '' : ' is-unread'}">
-        <strong>${esc(ev.title)}</strong>
-        <p>${esc(ev.text)}</p>
+    ${events.length ? events.map(ev=>`
+      <article class="notification-item${read.has(ev.id)?'':' is-unread'}">
+        <span class="notif-icon tone-${esc(ev.tone||'gold')}" aria-hidden="true">${esc(ev.icon||'✓')}</span>
+        <div class="notif-body">
+          <div class="notif-title"><strong>${esc(ev.title)}</strong>${read.has(ev.id)?'':'<span class="notif-dot" aria-label="Unread"></span>'}</div>
+          ${ev.studio?`<p class="notif-studio">${esc(ev.studio)}</p>`:''}
+          ${ev.meta?`<p class="notif-meta">${esc(ev.meta)}</p>`:''}
+          ${ev.note?`<p class="notif-note">${esc(ev.note)}</p>`:''}
+        </div>
       </article>`).join('')
-      : '<p class="fine">No updates yet. Booking confirmations and replies will appear here.</p>'}
+      : '<p class="fine">No updates yet.</p>'}
   </div>`;
   const btn = $('notifMarkRead');
   if (btn) btn.addEventListener('click', () => {
-    try {
-      localStorage.setItem(NOTIF_READ_KEY,
-        JSON.stringify(events.map(ev => ev.id).slice(0, 100)));
-    } catch (e) { /* private mode */ }
-    renderNotificationSection();
-    refreshBadges();
-    if (typeof renderProfilePage === 'function') renderProfilePage();
+    try { localStorage.setItem(NOTIF_READ_KEY, JSON.stringify(events.map(ev=>ev.id).slice(0,100))); } catch(e){}
+    renderNotificationSection(); refreshBadges();
+    if (typeof renderProfilePage==='function') renderProfilePage();
   });
 }
 async function openUpdates() {
@@ -5402,7 +5375,7 @@ document.addEventListener('DOMContentLoaded', init);
   const showOffline = () => {
     clearTimeout(onlineTimer);
     banner.classList.remove('is-online');
-    banner.textContent = 'You are offline. Check your connection — live bookings and updates will work again when you are back online.';
+    banner.textContent = 'You are offline — bookings will refresh when you reconnect.';
     banner.hidden = false;
   };
   const showOnline = () => {

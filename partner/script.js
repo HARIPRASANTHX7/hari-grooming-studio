@@ -1337,7 +1337,7 @@ function bookingStatusHtml(b) {
   <button class="btn btn-gold btn-sm" data-booking-status="chair_ready" data-booking="${b.id}" type="button"${chairReadySent ? ' disabled' : ''}>${chairReadySent ? 'Chair ready sent ✓' : 'Chair ready'}</button>
   <button class="btn btn-ghost btn-sm" data-booking-status="delay_15" data-booking="${b.id}" type="button">15 mins delay</button>
   </div>
-  <p class="booking-status-hint">Updates go to the customer in the app. The confirmed time does not change.</p>`;
+  <p class="booking-status-hint">Sent to the customer in the app.</p>`;
 }
 function bookingCard(b, opts = {}) {
   const service = bookingServiceNames(b);
@@ -3413,7 +3413,7 @@ function delayNextPanelHtml(studio) {
   const result = lastDelayResult[studio.id];
   return `<div class="panel delay-panel">
   <h3>Running late?</h3>
-  <p style="color:var(--muted);font-size:.9rem">Tell the next confirmed customer you need about 15 more minutes. Their confirmed time does not move — the customer is informed in the app to expect the delay.</p>
+  <p style="color:var(--muted);font-size:.9rem">Tell the next customer you need 15 more minutes.</p>
   <button class="btn btn-gold" data-delay-next="${studio.id}" type="button">Delay next slot by 15 min</button>
   ${result ? `<p class="delay-result" role="status">${esc(result.text)}</p>` : ''}
   </div>`;
@@ -6590,7 +6590,7 @@ document.addEventListener('DOMContentLoaded', init);
   const showOffline = () => {
     clearTimeout(onlineTimer);
     banner.classList.remove('is-online');
-    banner.textContent = 'You are offline. Check your connection — live bookings and updates will work again when you are back online.';
+    banner.textContent = 'You are offline — bookings will refresh when you reconnect.';
     banner.hidden = false;
   };
   const showOnline = () => {

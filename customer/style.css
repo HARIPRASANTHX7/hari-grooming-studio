@@ -2131,3 +2131,25 @@ body.has-mini-bar{padding-bottom:84px}
 .booking-id{margin:10px 0 0;color:var(--muted);font-size:.78rem}
 .bookings-section-title{margin:18px 0 10px;font-size:1rem}
 @media(max-width:420px){.booking-mini-bar{left:8px;right:8px}.booking-card.simple{padding:14px}}
+
+/* Simple premium Updates + booking mini bar */
+.notification-card{padding:16px}
+.notification-card .feedback-head{align-items:center;margin-bottom:6px}
+.notification-item{display:flex;gap:12px;align-items:flex-start;border-top:1px solid var(--line,#e3ebf0);padding:13px 2px;border-left:0}
+.notification-item.is-unread{border-left:0;padding-left:2px}
+.notif-icon{flex:none;width:36px;height:36px;border-radius:50%;display:grid;place-items:center;font-weight:800;background:rgba(212,175,55,.16);color:var(--gold,#c9971c);border:1px solid rgba(212,175,55,.35)}
+.notif-icon.tone-green{background:rgba(55,214,122,.14);color:#1f9d5c;border-color:rgba(55,214,122,.35)}
+.notif-icon.tone-red{background:rgba(220,70,60,.12);color:#c0392b;border-color:rgba(220,70,60,.3)}
+.notif-body{flex:1;min-width:0}
+.notif-title{display:flex;align-items:center;gap:8px}
+.notif-title strong{font-size:.98rem}
+.notif-dot{width:8px;height:8px;border-radius:50%;background:var(--gold,#d4af37);flex:none}
+.notif-studio{margin:1px 0 0;font-weight:600}
+.notif-meta{margin:1px 0 0;color:var(--muted,#5c6b76);font-size:.86rem;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.notif-note{margin:2px 0 0;color:var(--muted,#5c6b76);font-size:.86rem;line-height:1.4}
+.booking-mini-bar{background:linear-gradient(135deg,#211806,#100d06 62%);border:1px solid rgba(212,175,55,.65);border-radius:18px;box-shadow:0 16px 38px rgba(0,0,0,.45),inset 0 1px 0 rgba(255,225,150,.18);padding:7px;backdrop-filter:blur(8px)}
+.booking-mini-logo{flex:none;width:38px;height:38px;border-radius:50%;overflow:hidden;border:1px solid rgba(212,175,55,.55);display:grid;place-items:center;background:#000}
+.booking-mini-logo img{width:100%;height:100%;object-fit:cover}
+.booking-mini-status{flex:none;display:inline-flex;align-items:center;gap:6px;font-size:.74rem;font-weight:700;color:#ffe9a8;background:rgba(212,175,55,.14);border:1px solid rgba(212,175,55,.35);border-radius:999px;padding:5px 9px;white-space:nowrap}
+.booking-mini-status .booking-mini-dot{width:7px;height:7px}
+@media(max-width:420px){.booking-mini-status{display:none}.booking-mini-logo{width:34px;height:34px}}

@@ -146,14 +146,14 @@ html.splash-off .splash{display:none !important}
   <span>Continue with Google</span>
   </button>
   <div class="auth-divider" aria-hidden="true"><span>or</span></div>
-  <label>Email address *<input id="loginEmail" maxlength="254" type="email" placeholder="you@example.com" autocomplete="email" aria-describedby="loginErr" aria-required="true"><small class="err" id="loginErr" role="alert"></small><p class="fine" id="loginStatus" role="status" aria-live="polite" hidden></p></label>
+  <label>Email address *<input id="loginEmail" maxlength="254" type="email" placeholder="you@example.com" autocomplete="email" aria-describedby="loginErr" aria-required="true"><small class="err" id="loginErr" role="alert"></small></label>
   <button class="btn btn-gold btn-block btn-lg" type="submit" id="sendLinkBtn">Send login link →</button>
-  <p class="fine" style="margin-top:12px">Google and email login are free. Mobile OTP login comes later (SMS charges apply per message).</p>
+  
   </div>
   <div id="loginStepCheck" hidden>
   <h3>Check your email </h3>
   <p class="page-sub" style="margin-bottom:16px" id="loginSentTo"></p>
-  <p class="fine" style="margin-top:0">Open the email on this device and click the login link — you will come straight back here, logged in. If you do not see it in a minute, check your spam folder.</p>
+  <p class="fine" style="margin-top:0">Open the login link in your email. Check spam if needed.</p>
   <small class="err" id="checkErr" role="alert"></small>
   <div class="btn-row" style="margin-top:12px">
   <button class="btn btn-ghost btn-sm" type="button" id="resendLink">Resend link</button>
@@ -164,7 +164,7 @@ html.splash-off .splash{display:none !important}
 
   <form class="panel auth-panel" id="partnerForm" novalidate hidden>
   <h3>Register your studio</h3>
-  <p class="page-sub" style="margin-bottom:16px">Fill your shop details once. Customers see your shop, services and location — your phone and WhatsApp stay private (admin contact only), and customers contact you only through the app. Login first, then submit; the Mudizo team approves your studio before customers can book it.</p>
+  <p class="page-sub" style="margin-bottom:16px">Your phone stays private. Mudizo approves your studio before listing.</p>
 
   <h4 class="form-section">Owner &amp; contact</h4>
   <div class="form-grid">
@@ -210,7 +210,7 @@ html.splash-off .splash{display:none !important}
 
   <h4 class="form-section">Shop photos (max 6)</h4>
   <label>Add photos<input id="pPhotos" type="file" accept="image/jpeg,image/png,image/webp" multiple></label>
-  <p class="fine" style="margin-top:0">First photo becomes your cover photo. Photos upload when you submit (after login). No photo? No problem — add later from dashboard.</p>
+  <p class="fine" style="margin-top:0">First photo is your cover. Add more later.</p>
   <div class="photo-preview" id="pPhotoPreview"></div>
   <small class="err" id="err-pPhotos" data-err="pPhotos" role="alert"></small>
 
@@ -295,12 +295,12 @@ html.splash-off .splash{display:none !important}
   <div class="filter-chips" id="adminBookingChips" role="group" aria-label="Filter bookings"></div>
   </div>
   <div id="adminBookings"></div>
-  <p class="fine" id="adminBookingsNote"></p>
+  
   </div>
 
   <div class="admin-panel" id="adminPanelFeedback" role="tabpanel" aria-labelledby="adminTabFeedback" hidden>
   <h3 class="admin-head">Complaints &amp; feedback</h3>
-  <p class="fine" style="margin-bottom:12px">Problem, suggestion or question from customers. Reply here — logged-in customers see your reply in My Bookings.</p>
+  <p class="fine" style="margin-bottom:12px">Replies appear in the customer's My Bookings.</p>
   <div class="admin-toolbar">
   <div class="filter-chips" id="adminFeedbackChips" role="group" aria-label="Filter feedback by status"></div>
   </div>
@@ -321,7 +321,7 @@ html.splash-off .splash{display:none !important}
 
   <div class="admin-panel" id="adminPanelCustomers" role="tabpanel" aria-labelledby="adminTabCustomers" hidden>
   <h3 class="admin-head">Customers</h3>
-  <p class="fine" style="margin-bottom:12px">Search by name, mobile or role. Blocking stops new bookings for 30 days; partners never see these numbers.</p>
+  <p class="fine" style="margin-bottom:12px">Blocking stops bookings for 30 days. Partners never see numbers.</p>
   <div class="admin-toolbar">
   <input type="search" id="adminCustomerSearch" placeholder="Search customer name or mobile…" aria-label="Search customers">
   </div>
@@ -330,25 +330,25 @@ html.splash-off .splash{display:none !important}
 
   <div class="admin-panel" id="adminPanelReviews" role="tabpanel" aria-labelledby="adminTabReviews" hidden>
   <h3 class="admin-head">Review moderation</h3>
-  <p class="fine" style="margin-bottom:12px">Hide abusive or fake reviews. Hidden reviews disappear for customers and partners, and the studio rating is recalculated.</p>
+  <p class="fine" style="margin-bottom:12px">Hidden reviews are removed from ratings.</p>
   <div id="adminReviews"></div>
   </div>
 
   <div class="admin-panel" id="adminPanelAudit" role="tabpanel" aria-labelledby="adminTabAudit" hidden>
   <h3 class="admin-head">Audit log</h3>
-  <p class="fine" style="margin-bottom:12px">Recent admin actions: shop status changes, customer blocks, feedback updates and review moderation.</p>
+  <p class="fine" style="margin-bottom:12px">Recent admin actions.</p>
   <div id="adminAudit"></div>
   </div>
   <div class="admin-panel" id="adminPanelAdmins" role="tabpanel" aria-labelledby="adminTabAdmins" hidden>
   <h3 class="admin-head">Admin access</h3>
-  <p class="fine" style="margin-bottom:14px">Only you (super admin) can give or remove admin access. The person must first sign in to Mudizo once with that email. Admins can approve and edit studios, but deleting a studio needs your approval below. A studio owner cannot become admin.</p>
+  <p class="fine" style="margin-bottom:14px">Only you can change admin access. Studio owners cannot be admins.</p>
   <div class="admin-add-row">
   <input type="email" id="adminAddEmail" placeholder="Person's login email" autocomplete="off" aria-label="Email to give admin access">
   <button class="btn btn-gold" id="adminAddBtn" type="button">Give admin access</button>
   </div>
   <div id="adminAdmins"></div>
   <h3 class="admin-head">Studio delete requests</h3>
-  <p class="fine" style="margin-bottom:14px">Admins cannot delete a studio directly. Approve to remove the studio (future bookings are cancelled), or reject to keep it.</p>
+  <p class="fine" style="margin-bottom:14px">Approve to delete, or reject to keep.</p>
   <div id="adminDeleteRequests"></div>
   </div>
   </div>
