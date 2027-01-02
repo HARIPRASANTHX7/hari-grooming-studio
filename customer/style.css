@@ -2416,3 +2416,5 @@ body.keyboard-open .toast{bottom:calc(18px + env(safe-area-inset-bottom))}
 @media(prefers-reduced-motion:reduce){
   .header .header-kural-line{transition:none !important}
 }
+.barber-off-tag{display:inline-block;margin-left:6px;padding:2px 8px;border-radius:999px;background:rgba(180,60,60,.14);color:#b03a3a;font-size:.68rem;font-weight:700;vertical-align:middle}
+.option.is-offline-barber{opacity:.55;cursor:not-allowed}

@@ -105,5 +105,23 @@
       "destination": "/customer/icons/icon-192.png",
       "permanent": false
     }
+  ],
+  "rewrites": [
+    {
+      "source": "/partner",
+      "destination": "/partner/"
+    },
+    {
+      "source": "/customer",
+      "destination": "/customer/"
+    },
+    {
+      "source": "/supabase/(.*)",
+      "destination": "/404.html"
+    },
+    {
+      "source": "/(.*)\\.sql",
+      "destination": "/404.html"
+    }
   ]
 }

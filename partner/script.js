@@ -612,10 +612,12 @@ function watchHeaderShadow() {
 
 function busy(btn, label) {
   if (!btn) return () => {};
+  if (btn.disabled || btn.dataset.busy) return () => {}; /* double-tap guard */
+  btn.dataset.busy = '1';
   const old = btn.innerHTML; /* keep icons (e.g. Google "G") intact */
   btn.disabled = true;
   btn.textContent = label;
-  return () => { btn.disabled = false; btn.innerHTML = old; };
+  return () => { btn.disabled = false; delete btn.dataset.busy; btn.innerHTML = old; };
 }
 
 /* ---------- View switching (in place, animated, no scroll jumping) ---------- */
@@ -1498,6 +1500,13 @@ function showCustomerStatusPopup(fresh) {
   });
 }
 async function sendBookingStatus(bookingId, kind, btn) {
+  const __k = 'status:' + bookingId + ':' + kind;
+  if (__inFlight.has(__k)) return;
+  __inFlight.add(__k);
+  try { return await sendBookingStatusInner(bookingId, kind, btn); }
+  finally { __inFlight.delete(__k); }
+}
+async function sendBookingStatusInner(bookingId, kind, btn) {
   const done = busy(btn, 'Sending…');
   try {
     const { error } = await sb.rpc('send_booking_status',
@@ -1564,7 +1573,15 @@ function bookingCard(b, opts = {}) {
   </article>`;
 }
 
+const __inFlight = new Set();
 async function markOutcome(bookingId, outcome, btn) {
+  const __k = 'outcome:' + bookingId;
+  if (__inFlight.has(__k)) return;
+  __inFlight.add(__k);
+  try { return await markOutcomeInner(bookingId, outcome, btn); }
+  finally { __inFlight.delete(__k); }
+}
+async function markOutcomeInner(bookingId, outcome, btn) {
   if (outcome === 'completed' &&
  !window.confirm('Mark this booking as completed? The customer will see it as "Completed".')) return;
   if (outcome === 'no_show' &&
@@ -1590,7 +1607,7 @@ async function markOutcome(bookingId, outcome, btn) {
   } else if (outcome === 'no_show') {
   toast('No-show recorded (' + ((result && result.no_show_count) || 1) + ' of 2 before block)');
   } else {
-  toast('Marked completed ✓');
+  toast(result && result.already ? 'Already completed ✓' : 'Marked completed ✓');
   }
   await loadMyData();
   if (isAdmin()) await loadAdminData();
@@ -2590,6 +2607,7 @@ function renderAdminStats() {
   setBadge('adminBlockedBadge', o.blocked);
   setBadge('adminFeedbackBadge', o.newFeedback);
   setBadge('adminAdminsBadge', o.deleteRequests);
+  renderShowDemoToggle();
 }
 /* ----- Shops tab ----- */
 function adminShopCard(s) {
@@ -3815,6 +3833,13 @@ function delayNextPanelHtml(studio) {
   </div>`;
 }
 async function delayNextSlot(studioId, btn) {
+  const __k = 'delay:' + studioId;
+  if (__inFlight.has(__k)) return;
+  __inFlight.add(__k);
+  try { return await delayNextSlotInner(studioId, btn); }
+  finally { __inFlight.delete(__k); }
+}
+async function delayNextSlotInner(studioId, btn) {
   if (!window.confirm(
     'Delay the next slot by 15 minutes?\n\n' +
     'The confirmed time will not move. The next customer will be ' +
@@ -7086,3 +7111,40 @@ window.addEventListener('error', () => {
     apply(document.documentElement.dataset.theme === 'dark' ? 'light' : 'dark', true);
   if (btn) btn.addEventListener('click', window.__mudizoTogglePartnerTheme);
 })();
+
+/* Global demo show/hide (app_config; tolerates missing migration) */
+let showDemoCfg = null;
+async function renderShowDemoToggle() {
+  const host = $('adminStats'); if (!host || !sb) return;
+  if (showDemoCfg === null) {
+    try {
+      const { data, error } = await sb.from('app_config')
+        .select('value').eq('key', 'show_demo').maybeSingle();
+      showDemoCfg = error ? 'missing' : !(data && data.value === false);
+    } catch (e) { showDemoCfg = 'missing'; }
+  }
+  let el = $('showDemoToggle');
+  if (!el) {
+    el = document.createElement('div');
+    el.id = 'showDemoToggle'; el.className = 'panel show-demo-panel';
+    host.after(el);
+  }
+  if (showDemoCfg === 'missing') {
+    el.innerHTML = '<strong>Demo studios</strong><p class="fine">Run supabase/gemini-next-round.sql to enable show/hide.</p>';
+    return;
+  }
+  el.innerHTML = `<strong>Demo studios on customer site: ${showDemoCfg ? 'Shown' : 'Hidden'}</strong>
+    <p class="fine">${showDemoCfg ? 'Hide them when Shop #1 goes live.' : 'Customers see real studios only.'}</p>
+    <button class="btn ${showDemoCfg ? 'btn-danger' : 'btn-gold'}" id="showDemoBtn" type="button">${showDemoCfg ? 'Hide demo studios' : 'Show demo studios'}</button>`;
+  $('showDemoBtn').addEventListener('click', async (e) => {
+    const next = !showDemoCfg;
+    if (!window.confirm(next ? 'Show demo studios to customers again?'
+      : 'Hide all demo studios from customers? Real studios stay visible.')) return;
+    const done = busy(e.currentTarget, 'Saving…');
+    const { error } = await sb.rpc('admin_set_show_demo', { p_show: next });
+    done();
+    if (error) { toast('Could not save — run the migration first.'); return; }
+    showDemoCfg = next; renderShowDemoToggle();
+    toast(next ? 'Demo studios shown.' : 'Demo studios hidden from customers.');
+  });
+}

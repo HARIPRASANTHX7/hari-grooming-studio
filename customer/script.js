@@ -372,7 +372,7 @@ async function loginWithGoogle() {
   does not lose the chosen studio/service/date/slot. */
   if (sheetOpen && booking.studioId) {
   try {
-  sessionStorage.setItem(SS_PENDING, JSON.stringify({
+  localStorage.setItem(SS_PENDING, JSON.stringify({
   studioId: booking.studioId, serviceId: booking.serviceId,
   serviceIds: booking.serviceIds,
   barberId: booking.barberId, date: booking.date,
@@ -536,7 +536,7 @@ async function loadStudios() {
   try {
   const loadTimeout = new Promise((_, reject) =>
   setTimeout(() => reject(new Error('studios_load_timeout')), 12000));
-  const [studios, services, barbers, reviews] = await Promise.race([Promise.all([
+  const [studios, services, barbers, appCfg, reviews] = await Promise.race([Promise.all([
   sb.from('studios')
  .select('id, slug, name, area, city, address, pincode, maps_url, latitude, longitude, image_url, gallery_urls, about, tags, rating, review_count, distance_km, offer_text, open_time, close_time, hours_label, weekly_off, break_start, break_end, is_open, status, starting_price, created_at, is_demo')
  .eq('status', 'approved')
@@ -564,6 +564,8 @@ async function loadStudios() {
   }
   return r;
   }),
+  sb.from('app_config').select('key, value').eq('key', 'show_demo')
+    .maybeSingle().then(r => r, () => ({ data: null, error: null })),
   sb.from('reviews').select('id, studio_id, customer_name, rating, review_text, partner_reply, created_at')
  .order('created_at', { ascending: false }).limit(500)
  .then(async (r) => {
@@ -586,10 +588,18 @@ async function loadStudios() {
   const svcBy = byStudio(services.data), barBy = byStudio(barbers.data), revBy = byStudio(reviews.data);
   /* Approved = live on the customer site, even before the owner
   adds services — never hide an approved studio. */
+  const showDemo = !(appCfg && appCfg.data && appCfg.data.value === false);
+  window.__hgShowDemo = showDemo;
   STUDIOS = studios.data
+ .filter(row => showDemo || row.is_demo !== true)
  .map(row => mapStudio(row, svcBy[row.id] || [], barBy[row.id] || [], revBy[row.id] || []));
+  if (!STUDIOS.length && !showDemo) {
+    const note2 = $('dataNote');
+    if (note2) { note2.hidden = false;
+      note2.textContent = 'Real studios are joining soon — check back shortly.'; }
+  }
   demoMode = false;
-  if (note) note.hidden = true;
+  if (note && STUDIOS.length) note.hidden = true;
   } catch (e) {
   STUDIOS = DEMO_STUDIOS;
   demoMode = true;
@@ -2324,8 +2334,8 @@ function stepHtml(s) {
   const options = [{ id: 'any', name: 'Any barber', role: 'First available — fastest', rating: null },...s.barbers];
   return `<p class="multi-hint">Barber preference · subject to availability.</p>
   <div class="option-list">${options.map(b => `
-  <button class="option ${booking.barberId === b.id? 'is-selected' : ''}" data-barber="${esc(b.id)}" aria-pressed="${booking.barberId === b.id}">
-  <span><strong>${esc(b.name)}</strong><p>${esc(b.role)}${b.exp? ' · ' + esc(b.exp) : ''}</p></span>
+  <button class="option ${booking.barberId === b.id? 'is-selected' : ''}${b.onlineEnabled === false ? ' is-offline-barber' : ''}" data-barber="${esc(b.id)}" aria-pressed="${booking.barberId === b.id}"${b.onlineEnabled === false ? ' disabled aria-disabled="true"' : ''}>
+  <span><strong>${esc(b.name)}</strong>${b.onlineEnabled === false ? ' <span class="barber-off-tag">Not taking online bookings</span>' : ''}<p>${esc(b.role)}${b.exp? ' · ' + esc(b.exp) : ''}</p></span>
   ${b.rating? `<span class="stars">${stars(b.rating)}</span>` : ''}
   <span class="check-mark">✓</span>
   </button>`).join('')}</div>`;
@@ -4675,6 +4685,7 @@ async function loadHolidays() {
   if (sheetOpen && sheetStep === 3) renderSheet('next');
 }
 function haversineKm(lat1, lng1, lat2, lng2) {
+  if (![lat1, lng1, lat2, lng2].every(Number.isFinite)) return Infinity;
   const rad = (d) => d * Math.PI / 180;
   const dLat = rad(lat2 - lat1), dLng = rad(lng2 - lng1);
   const a = Math.sin(dLat / 2) ** 2 +
@@ -4684,8 +4695,9 @@ function haversineKm(lat1, lng1, lat2, lng2) {
 function distanceOf(s) {
   if (userLocation) {
     if (s.latitude == null || s.longitude == null) return Infinity;
-    return haversineKm(userLocation.lat, userLocation.lng,
+    const km = haversineKm(userLocation.lat, userLocation.lng,
       Number(s.latitude), Number(s.longitude));
+    return Number.isFinite(km) ? km : Infinity;
   }
   return Number(s.distanceKm) || 99;
 }
@@ -4714,7 +4726,14 @@ function syncLocationUi() {
     : '◎ Use my location — Near me';
 }
 function applyUserLocation(pos, { sortNearest = true } = {}) {
-  userLocation = { lat: pos.coords.latitude, lng: pos.coords.longitude };
+  const lat = Number(pos && pos.coords && pos.coords.latitude);
+  const lng = Number(pos && pos.coords && pos.coords.longitude);
+  if (!Number.isFinite(lat) || !Number.isFinite(lng)
+      || Math.abs(lat) > 90 || Math.abs(lng) > 180) {
+    nearMeShow('Could not get your location — browse by area instead.');
+    return;
+  }
+  userLocation = { lat, lng };
   setLocChoice('granted');
   if (sortNearest) {
     filters.sort = 'distance';
@@ -4732,8 +4751,11 @@ function startLocationWatch() {
     const moved = haversineKm(userLocation.lat, userLocation.lng,
       pos.coords.latitude, pos.coords.longitude);
     if (moved >= 0.5) { /* only re-sort on a real move */
-      userLocation = { lat: pos.coords.latitude, lng: pos.coords.longitude };
-      renderStudios(true);
+      const la = Number(pos.coords.latitude), lo = Number(pos.coords.longitude);
+      if (Number.isFinite(la) && Number.isFinite(lo)) {
+        userLocation = { lat: la, lng: lo };
+        renderStudios(true);
+      }
     }
   }, () => { /* watch errors are silent; manual refresh still works */ },
   { timeout: 20000, maximumAge: 120000 });
@@ -5568,12 +5590,15 @@ function bindKeyboardNavHide() {
 function restorePendingBooking() {
   let pending = null;
   try {
-  const raw = sessionStorage.getItem(SS_PENDING);
+  const raw = localStorage.getItem(SS_PENDING)
+    || sessionStorage.getItem(SS_PENDING);
   if (raw) pending = JSON.parse(raw);
-  sessionStorage.removeItem(SS_PENDING);
   } catch (e) { return; }
-  if (!pending ||!currentUser || demoMode) return;
-  if (!pending.ts || Date.now() - pending.ts > 30 * 60 * 1000) return;
+  if (!pending || !currentUser || demoMode || window.__hgPendingRestored) return;
+  if (!pending.ts || Date.now() - pending.ts > 30 * 60 * 1000) {
+    try { localStorage.removeItem(SS_PENDING); } catch (e) {}
+    return;
+  }
   const s = findStudio(pending.studioId);
   const pendingIds = (Array.isArray(pending.serviceIds) && pending.serviceIds.length
  ? pending.serviceIds : [pending.serviceId])
@@ -5596,6 +5621,9 @@ function restorePendingBooking() {
   booking.note = String(pending.note || '').slice(0, 200);
   editingCustomer = false;
   lastBooking = null;
+  window.__hgPendingRestored = true;
+  try { localStorage.removeItem(SS_PENDING);
+    sessionStorage.removeItem(SS_PENDING); } catch (e) {}
   sheetStep = booking.time? 4 : 3;
   openSheet();
   toast('Welcome back — your slot selection is ready.');
@@ -5633,6 +5661,7 @@ async function initAuth() {
   refreshBadges();
   if (sheetOpen) renderSheet('next');
   if ($('view-bookings').classList.contains('is-active')) renderMyBookings();
+  if (currentUser && changed) restorePendingBooking();
   });
 }
 

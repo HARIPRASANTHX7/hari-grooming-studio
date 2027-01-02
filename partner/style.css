@@ -1706,3 +1706,5 @@ html[data-theme="dark"] .admin-tab-badge{background:#d4af37;color:#241b02}
 /* Admin People/Reports: same simple row as Shops */
 .admin-simple-row .admin-shop-main{flex:1 1 auto;min-width:0}
 .admin-simple-row .admin-shop-meta>span:last-child{min-width:0;overflow:hidden;text-overflow:ellipsis}
+.show-demo-panel{margin:12px 0;display:flex;flex-wrap:wrap;gap:8px;align-items:center}
+.show-demo-panel .fine{flex:1 1 180px;margin:0}
