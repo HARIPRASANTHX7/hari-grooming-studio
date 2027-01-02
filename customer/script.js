@@ -686,17 +686,18 @@ async function loadStudios() {
   ]), loadTimeout]);
   const err = studios.error || services.error || barbers.error || reviews.error;
   if (err) throw err;
-  if (!studios.data.length) throw new Error('no studios');
+  /* Zero approved studios is a valid live state (demo off / none yet) — never fall back to sample studios. */
   const byStudio = (rows) => rows.reduce((m, r) => {
   (m[r.studio_id] = m[r.studio_id] || []).push(r); return m;
   }, {});
   const svcBy = byStudio(services.data), barBy = byStudio(barbers.data), revBy = byStudio(reviews.data);
   /* Approved = live on the customer site, even before the owner
   adds services — never hide an approved studio. */
-  const showDemo = !(appCfg && appCfg.data && appCfg.data.value === false);
+  const showDemo = !(appCfg && appCfg.data && (appCfg.data.value === false || appCfg.data.value === 'false'));
   window.__hgShowDemo = showDemo;
+  try { localStorage.setItem('hg-show-demo', showDemo ? '1' : '0'); } catch (e) { /* ignore */ }
   STUDIOS = studios.data
- .filter((row, i, arr) => arr.findIndex(r => r.id === row.id) === i)
+ .filter((row, i, arr) => arr.findIndex(r => r.id === row.id || (row.slug && r.slug === row.slug)) === i)
  .filter(row => showDemo || row.is_demo !== true)
  .map(row => mapStudio(row, svcBy[row.id] || [], barBy[row.id] || [], revBy[row.id] || []));
   if (!STUDIOS.length && !showDemo) {
@@ -707,9 +708,11 @@ async function loadStudios() {
   demoMode = false;
   if (note && STUDIOS.length) note.hidden = true;
   } catch (e) {
-  STUDIOS = DEMO_STUDIOS;
-  demoMode = true;
-  showDemoNote();
+  let cachedShowDemo = true;
+  try { cachedShowDemo = localStorage.getItem('hg-show-demo') !== '0'; } catch (err) { /* ignore */ }
+  if (cachedShowDemo) { STUDIOS = DEMO_STUDIOS; demoMode = true; showDemoNote(); }
+  else { STUDIOS = []; demoMode = false; window.__hgShowDemo = false;
+    const n = $('dataNote'); if (n) { n.hidden = false; n.textContent = 'Real studios are joining soon — check back shortly.'; } }
   }
   renderAreaChips();
   renderStudios(true);
@@ -1282,7 +1285,15 @@ function renderStudios(immediate = false) {
   if (gridDrawnOnce) grid.classList.add('is-settled');
   gridDrawnOnce = true;
   $('filtersToggle').classList.toggle('has-active-filters',
-  filters.rating > 0 || filters.price < 9999 || filters.openNow || filters.availableToday);
+  filters.rating > 0 || filters.price < 9999 || filters.openNow || filters.availableToday || filters.favouritesOnly);
+  /* One source of truth: panel controls, quick chips and category
+     circles always mirror `filters`, whichever control changed it. */
+  const syncVal = (id, v) => { const el = $(id); if (el && String(el.value) !== String(v)) el.value = v; };
+  const syncChk = (id, v) => { const el = $(id); if (el && el.checked !== !!v) el.checked = !!v; };
+  syncVal('sortSelect', filters.sort); syncVal('ratingFilter', filters.rating);
+  syncVal('priceFilter', filters.price); syncChk('openFilter', filters.openNow);
+  syncChk('availableTodayFilter', filters.availableToday);
+  if (window.__syncHomeFilters) window.__syncHomeFilters();
   $('emptyState').hidden = list.length > 0;
   if (!list.length) renderEmptySuggestions();
   grid.innerHTML = list.map(s => {
@@ -5868,7 +5879,9 @@ function init() {
   setTimeout(() => {
   const grid = $('studioGrid');
   if (grid && grid.querySelector('.skeleton-card')) {
-  showDemoNote(); renderAreaChips(); renderStudios(true);
+  let sd = true; try { sd = localStorage.getItem('hg-show-demo') !== '0'; } catch (e) { /* ignore */ }
+  if (sd) showDemoNote(); else { STUDIOS = []; demoMode = false; }
+  renderAreaChips(); renderStudios(true);
   }
   }, 15000);
 
@@ -6603,6 +6616,14 @@ window.addEventListener('error', () => {
       }));
   }
 
+  window.__syncHomeFilters = function () {
+    renderQuickChips();
+    document.querySelectorAll('[data-cat]').forEach(btn => {
+      const on = filters.query.trim().toLowerCase() === btn.dataset.cat;
+      btn.classList.toggle('is-active', on);
+      btn.setAttribute('aria-pressed', String(on));
+    });
+  };
   window.__renderMarketplaceHome = function () {
     applySavedArea();
     renderBanners();
