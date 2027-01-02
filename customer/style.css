@@ -2430,3 +2430,12 @@ body.keyboard-open .toast{bottom:calc(18px + env(safe-area-inset-bottom))}
 .header{padding-top:env(safe-area-inset-top)}
 .sheet{max-height:92dvh;padding-bottom:env(safe-area-inset-bottom)}
 .toast{bottom:calc(26px + env(safe-area-inset-bottom))}
+
+/* Home screenshot fixes: kural full 2 lines, slogan back, one banner */
+@media(max-width:640px){
+  .header .brand-slogan{display:block;font-size:.4rem;letter-spacing:.04em}
+  .header .header-kural{width:clamp(168px,57vw,238px);font-size:clamp(.58rem,2.8vw,.68rem)}
+}
+body.has-install-banner #bannerCarousel{display:none}
+.cat-circle img.cat-crop-1{object-position:20% 50%}
+.cat-circle img.cat-crop-2{object-position:80% 50%}

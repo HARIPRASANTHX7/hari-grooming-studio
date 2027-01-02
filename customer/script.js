@@ -696,6 +696,7 @@ async function loadStudios() {
   const showDemo = !(appCfg && appCfg.data && appCfg.data.value === false);
   window.__hgShowDemo = showDemo;
   STUDIOS = studios.data
+ .filter((row, i, arr) => arr.findIndex(r => r.id === row.id) === i)
  .filter(row => showDemo || row.is_demo !== true)
  .map(row => mapStudio(row, svcBy[row.id] || [], barBy[row.id] || [], revBy[row.id] || []));
   if (!STUDIOS.length && !showDemo) {
@@ -1268,11 +1269,10 @@ function renderStudios(immediate = false) {
   list.sort(sorters[filters.sort] || sorters.rating);
   $('resultCount').textContent = `· ${list.length} studio${list.length === 1? '' : 's'}`;
   const titleEl = $('studiosTitle');
-  if (titleEl) titleEl.textContent = filters.area !== 'All' ? `Studios in ${filters.area}` : 'Studios near you';
+  if (titleEl) titleEl.textContent = filters.area !== 'All' ? `Studios in ${filters.area}` : userLocation ? 'Studios near you' : 'Studios';
   const sortNote = $('sortNote');
   if (sortNote) {
-    const note = userLocation && filters.sort === 'distance' ? '· nearest first'
-      : filters.sort === 'rating' ? '· top rated first' : '';
+    const note = userLocation && filters.sort === 'distance' ? '· nearest first' : '';
     sortNote.textContent = note;
     sortNote.hidden = !note;
   }
@@ -6073,9 +6073,9 @@ document.addEventListener('input', (e) => {
   window.addEventListener('beforeinstallprompt', (event) => {
   event.preventDefault();
   deferredPrompt = event;
-  if (!dismissed) banner.hidden = false;
+  if (!dismissed) { banner.hidden = false; document.body.classList.add('has-install-banner'); }
   });
-  window.addEventListener('appinstalled', () => { banner.hidden = true; deferredPrompt = null; });
+  window.addEventListener('appinstalled', () => { banner.hidden = true; document.body.classList.remove('has-install-banner'); deferredPrompt = null; });
   const installBtn = document.getElementById('installBtn');
   if (installBtn) installBtn.addEventListener('click', async () => {
   if (!deferredPrompt) return;
@@ -6083,10 +6083,12 @@ document.addEventListener('input', (e) => {
   try { await deferredPrompt.userChoice; } catch (e) { /* ignore */ }
   deferredPrompt = null;
   banner.hidden = true;
+  document.body.classList.remove('has-install-banner');
   });
   const dismissBtn = document.getElementById('installDismiss');
   if (dismissBtn) dismissBtn.addEventListener('click', () => {
   banner.hidden = true;
+  document.body.classList.remove('has-install-banner');
   try { localStorage.setItem('hg-install-dismissed', '1'); } catch (e) { /* ignore */ }
   });
   } catch (e) { /* PWA is progressive enhancement only */ }
@@ -6284,7 +6286,7 @@ window.addEventListener('error', () => {
     let size = parseFloat(getComputedStyle(box).fontSize) || 11;
     const lines = box.querySelectorAll('.header-kural-line');
     let guard = 0;
-    while (guard++ < 14 && size > 8) {
+    while (guard++ < 30 && size > 7) {
       const over = Array.from(lines).some((l) => l.scrollWidth > l.clientWidth + 1);
       if (!over) break;
       size -= 0.5;
@@ -6293,6 +6295,8 @@ window.addEventListener('error', () => {
   }
   window.__mudizoFitKural = fit;
   window.addEventListener('resize', fit);
+  window.addEventListener('load', fit);
+  if (document.fonts && document.fonts.ready) document.fonts.ready.then(fit).catch(() => {});
   function render() {
     const data = window.MUDIZO_KURAL;
     if (!data || !data.kurals || data.kurals.length !== 1330) return;
@@ -6519,16 +6523,28 @@ window.addEventListener('error', () => {
     const wrap = $('serviceCats');
     if (!wrap) return;
     const studios = getAllStudios();
-    const cats = CATS.map(([label, term]) => {
+    const usedPhotos = new Set();
+    const cats = CATS.map(([label, term], ci) => {
       const offering = studios.filter(s => (s.services || []).some(x =>
         String(x.name || '').toLowerCase().includes(term) ||
         (term === 'colour' && /color/.test(String(x.name || '').toLowerCase()))));
-      return { label, term, count: offering.length, photo: offering[0] && offering[0].photo };
+      /* Distinct image per category: first unused studio photo,
+         else an unused gallery photo, else reuse with a shifted crop. */
+      let photo = null;
+      for (const st of offering) {
+        for (const cand of [st.photo, ...(st.gallery || [])]) {
+          if (cand && !usedPhotos.has(cand)) { photo = cand; break; }
+        }
+        if (photo) break;
+      }
+      if (!photo && offering[0]) photo = offering[0].photo;
+      if (photo) usedPhotos.add(photo);
+      return { label, term, count: offering.length, photo, crop: ci % 3 };
     }).filter(c => c.count > 0);
     if (!cats.length) { wrap.innerHTML = ''; return; }
     wrap.innerHTML = `<div class="cat-row" role="group" aria-label="Service categories">${cats.map(c => `
       <button type="button" class="cat-item ${filters.query.trim().toLowerCase() === c.term ? 'is-active' : ''}" data-cat="${esc(c.term)}" aria-pressed="${filters.query.trim().toLowerCase() === c.term}">
-        <span class="cat-circle">${c.photo ? `<img src="${esc(imgAt(c.photo, 300))}" srcset="${esc(imgSrcset(c.photo, [200, 300]))}" sizes="72px" alt="" loading="lazy" decoding="async">` : ''}</span>
+        <span class="cat-circle">${c.photo ? `<img class="cat-crop-${c.crop}" src="${esc(imgAt(c.photo, 300))}" srcset="${esc(imgSrcset(c.photo, [200, 300]))}" sizes="72px" alt="" loading="lazy" decoding="async">` : ''}</span>
         <span class="cat-label">${esc(c.label)}</span>
       </button>`).join('')}</div>`;
     wrap.querySelectorAll('[data-cat]').forEach(btn =>
@@ -6548,7 +6564,6 @@ window.addEventListener('error', () => {
     if (!wrap) return;
     const nearFast = filters.availableToday && filters.sort === 'distance';
     wrap.innerHTML = `
-      <button type="button" class="quick-chip" data-quick="filters">Filters</button>
       <button type="button" class="quick-chip ${nearFast ? 'is-active' : ''}" data-quick="nearfast" aria-pressed="${nearFast}">Near &amp; Fast</button>
       <button type="button" class="quick-chip ${filters.openNow ? 'is-active' : ''}" data-quick="open" aria-pressed="${filters.openNow}">Open now</button>
       <button type="button" class="quick-chip ${filters.sort === 'rating' && filters.rating >= 4.5 ? 'is-active' : ''}" data-quick="top" aria-pressed="${filters.sort === 'rating' && filters.rating >= 4.5}">Top rated</button>
@@ -6557,7 +6572,6 @@ window.addEventListener('error', () => {
     wrap.querySelectorAll('[data-quick]').forEach(btn =>
       btn.addEventListener('click', () => {
         const k = btn.dataset.quick;
-        if (k === 'filters') { $('filtersToggle').click(); $('filtersPanel').scrollIntoView({ behavior: reducedMotion() ? 'auto' : 'smooth', block: 'center' }); return; }
         if (k === 'nearfast') {
           const on = !(filters.availableToday && filters.sort === 'distance');
           filters.availableToday = on;
