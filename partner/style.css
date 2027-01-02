@@ -1650,3 +1650,17 @@ html[data-theme="dark"] .admin-tab-badge{background:#d4af37;color:#241b02}
 }
 @media(max-width:380px){.partner-chrome{gap:6px}.chrome-icon,.chrome-profile{width:38px;height:38px}.accept-toggle{font-size:.84rem;padding:7px 10px}}
 @media(prefers-reduced-motion:reduce){.walkin-banner,.accept-toggle{transition:none}}
+
+/* Gemini checks: toast undo spacing, compact progress, alerts list */
+.toast{display:flex;align-items:center;justify-content:center;gap:14px;text-align:left}
+.toast-undo{margin-left:0;flex:none;min-height:44px;padding:8px 18px}
+.today-progress{padding:10px 14px}
+.progress-grid{grid-template-columns:repeat(4,1fr)}
+.progress-grid button{padding:6px 4px;min-height:52px;text-align:center;border-top:0}
+.progress-grid button:nth-child(odd){border-right:0;padding-right:4px}
+.progress-grid button:nth-child(even){padding-left:4px}
+.progress-grid button + button{border-left:1px solid var(--line)}
+.progress-grid strong{font-size:1.05rem}
+.progress-grid span{font-size:.72rem}
+.alert-row{display:flex;flex-direction:column;gap:2px;padding:10px 0;border-bottom:1px solid var(--line)}
+.alert-row small{color:var(--muted)}

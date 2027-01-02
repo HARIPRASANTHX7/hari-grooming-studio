@@ -698,6 +698,7 @@ async function toggleAccepting(btn) {
     ? 'Go online?\n\nAll chairs will accept online bookings again.'
     : 'Go offline?\n\nCustomers cannot book online until you go online again. Walk-ins still work, and existing bookings stay.')) return;
   btn.disabled = true;
+  const prevStates = barbers.map(b => ({ id: b.id, studioId: b.studioId, on: b.online_enabled !== false }));
   try {
     for (const b of barbers) {
       if ((b.online_enabled !== false) === next) continue;
@@ -707,9 +708,19 @@ async function toggleAccepting(btn) {
       const local = (myBarbers[b.studioId] || []).find(x => x.id === b.id);
       if (local) local.online_enabled = next;
     }
-    toast(next ? 'Online — customers can book your chairs.'
-      : 'Offline — online booking paused. Walk-ins still work.');
     renderDashboard(); refreshChrome();
+    toastUndo(next ? 'Online — customers can book your chairs.'
+      : 'Offline — online booking paused. Walk-ins still work.', async () => {
+      for (const prev of prevStates) {
+        const { error } = await sb.rpc('partner_set_barber_online',
+          { p_barber_id: prev.id, p_enabled: prev.on });
+        if (error) throw error;
+        const local = (myBarbers[prev.studioId] || []).find(x => x.id === prev.id);
+        if (local) local.online_enabled = prev.on;
+      }
+      renderDashboard(); refreshChrome();
+      toast('Undone — back to how it was.');
+    });
   } catch (e) {
     toast(isMissingBackend(e) ? MIGRATION_MSG : 'Could not update — please try again.');
     refreshChrome();
@@ -720,9 +731,26 @@ function bindPartnerChrome() {
   tgl.dataset.bound = '1';
   tgl.addEventListener('click', () => toggleAccepting(tgl));
   $('chromeBell').addEventListener('click', () => {
-    const had = newBookingBadge; newBookingBadge = 0;
-    goPartnerGroup('today'); refreshChrome();
-    if (!had) toast('No new bookings — today\u2019s list is below.');
+    newBookingBadge = 0; refreshChrome();
+    const bookingAlerts = myBookings
+      .filter(b => b.status === 'confirmed' && !b.is_walk_in)
+      .slice().sort((a, b) => String(b.created_at || b.booking_date).localeCompare(String(a.created_at || a.booking_date)))
+      .slice(0, 5).map(b => ({ at: b.created_at || '', title: 'Booking · ' + b.customer_name,
+        sub: fmtDate(b.booking_date) + ' · ' + fmtTime(b.slot_time) + ' · ' + bookingServiceNames(b) }));
+    const updateAlerts = bookingStatusFeed
+      .filter(r => bookingStatusSender(r) === 'customer')
+      .slice().sort((a, b) => String(b.created_at || '').localeCompare(String(a.created_at || '')))
+      .slice(0, 5).map(r => { const b = myBookings.find(x => x.id === r.booking_id);
+        return { at: r.created_at || '', title: (b ? b.customer_name + ' · ' : '') + customerStatusLabel(r),
+          sub: b ? fmtDate(b.booking_date) + ' · ' + fmtTime(b.slot_time) : '' }; });
+    const alerts = [...bookingAlerts, ...updateAlerts]
+      .sort((a, b) => String(b.at).localeCompare(String(a.at))).slice(0, 8);
+    openModal(`<h3>Live alerts</h3>` + (alerts.length
+      ? alerts.map(a => `<div class="alert-row"><strong>${esc(a.title)}</strong><small>${esc(a.sub)}${a.at ? ' · ' + esc(fmtStatusTime(a.at)) : ''}</small></div>`).join('')
+      : '<p>No new bookings or customer updates yet.</p>') +
+      `<div class="modal-actions"><button class="btn btn-gold" id="alertsViewBtn" type="button">View today</button></div>`);
+    const vb = $('alertsViewBtn');
+    if (vb) vb.addEventListener('click', () => { closeModal(); goPartnerGroup('today'); });
   });
   $('chromeHelp').addEventListener('click', () => showView('about'));
   $('chromeProfile').addEventListener('click', () => goPartnerGroup('settings'));
@@ -2012,11 +2040,11 @@ function renderDashboard() {
   const completedToday = todayAll.filter(b => b.status === 'completed');
   const earnedToday = completedToday.reduce((sum, b) => sum + (Number(b.price) || 0), 0);
   const upcomingCount = dayLists.today.length + dayLists.tomorrow.length + dayLists.upcoming.length;
-  const progressHtml = `<div class="panel today-progress"><h3>Today's progress</h3><div class="progress-grid">
-  <button type="button" data-progress-jump="insights" data-studio="${studio.id}"><strong>${inr(earnedToday)}</strong><span>Earned today →</span></button>
-  <button type="button" data-progress-jump="today" data-studio="${studio.id}"><strong>${todayAll.filter(b => b.status === 'confirmed' || b.status === 'completed').length}</strong><span>Bookings →</span></button>
-  <button type="button" data-progress-jump="past" data-studio="${studio.id}"><strong>${completedToday.length}</strong><span>Completed →</span></button>
-  <button type="button" data-progress-jump="upcoming" data-studio="${studio.id}"><strong>${upcomingCount}</strong><span>Upcoming →</span></button>
+  const progressHtml = `<div class="panel today-progress" aria-label="Today's progress"><div class="progress-grid">
+  <button type="button" data-progress-jump="insights" data-studio="${studio.id}"><strong>${inr(earnedToday)}</strong><span>Earned</span></button>
+  <button type="button" data-progress-jump="today" data-studio="${studio.id}"><strong>${todayAll.filter(b => b.status === 'confirmed' || b.status === 'completed').length}</strong><span>Bookings</span></button>
+  <button type="button" data-progress-jump="past" data-studio="${studio.id}"><strong>${completedToday.length}</strong><span>Done</span></button>
+  <button type="button" data-progress-jump="upcoming" data-studio="${studio.id}"><strong>${upcomingCount}</strong><span>Upcoming</span></button>
   </div></div>`;
   const walkinBannerHtml = `<button type="button" class="walkin-banner" data-poster="${studio.id}"><span class="walkin-banner-qr" aria-hidden="true"><svg viewBox="0 0 24 24" width="26" height="26" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round"><path d="M4 4h6v6H4zM14 4h6v6h-6zM4 14h6v6H4zM14 14h3v3h-3zM20 14v.01M14 20v.01M20 20v.01"/></svg></span><span><strong>Walk-in? Scan &amp; join the queue</strong><small>Show the QR — customer books the next available chair</small></span><span class="walkin-banner-arrow" aria-hidden="true">›</span></button>`;
   const settingsRows = [['services','Services & prices','Edit price, Popular, add/remove'],['barbers','Barbers','Online chair, add/remove'],['details','Studio details & photos','Name, address, photos'],['hours','Hours & holidays','Break, weekly off, holidays'],['poster','Walk-in QR poster','Print or share queue link']];
@@ -2024,10 +2052,10 @@ function renderDashboard() {
   return `
   ${partnerGroup === 'today' ? `<section class="dash-group" aria-label="Today">
   ${dashGroupHead('today', studio.id, 'Today')}
-  ${walkinBannerHtml}
-  ${progressHtml}
-  ${todayQuickHtml(studio)}
   ${nextUpHtml(studio, dayLists)}
+  ${progressHtml}
+  ${walkinBannerHtml}
+  ${todayQuickHtml(studio)}
   <div class="panel studio-status-card">
   <img src="${esc(imgAt(safeImg(studio.image_url, DEFAULT_PHOTO), 1400))}" srcset="${esc(imgSrcset(safeImg(studio.image_url, DEFAULT_PHOTO), [800, 1200, 1600]))}" sizes="(max-width: 900px) 100vw, 900px" alt="${esc(studio.name)}" loading="eager" decoding="async" fetchpriority="high">
   <div>
