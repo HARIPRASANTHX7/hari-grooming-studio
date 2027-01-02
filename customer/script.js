@@ -397,6 +397,7 @@ async function logoutCustomer() {
   if (sb) { try { await sb.auth.signOut(); } catch (e) { /* already gone */ } }
   currentUser = null;
   currentProfile = null;
+  try { localStorage.removeItem('hg-booking-pass-cache'); } catch (e) {}
   accountBookings = [];
   accountBookingsLoadedFor = null;
   myReviews = {};
@@ -3932,21 +3933,62 @@ function renderBookingMiniBar() {
 }
 
 const PASS_CACHE_KEY = 'hg-booking-pass-cache';
+function clearBookingPassCache() {
+  try { localStorage.removeItem(PASS_CACHE_KEY); } catch (e) {}
+}
+/* A pass stays useful through the visit itself (show it at the
+   counter even a few minutes late), then expires at visit end. */
+function bookingPassEnded(b) {
+  if (!b || !b.date || !b.time) return true;
+  const today = istToday();
+  if (b.date < today) return true;
+  if (b.date > today) return false;
+  const dur = Number(b.totalDuration) || 30;
+  return (toMins(b.time) + dur) * 60 <= istNowSeconds();
+}
+function isLivePassEntry(e) {
+  const b = (e && e.snapshot) || {};
+  return !!(e && e.code && safeStatus(b.status) === 'confirmed' &&
+    b.date && b.time && !bookingPassEnded(b));
+}
 function cacheBookingPasses(entries) {
   try {
-    const upcoming = (entries || []).filter(e => {
-      const b = e.snapshot || {};
-      return safeStatus(b.status) === 'confirmed' && b.date && b.time && !isPastSlot(b.date, b.time);
-    }).slice(0, 3).map(e => ({ code: e.code, snapshot: e.snapshot }));
-    if (upcoming.length) writeLS(PASS_CACHE_KEY, { userId: currentUser ? currentUser.id : null, at: Date.now(), entries: upcoming });
+    const list = entries || [];
+    const upcoming = list.filter(isLivePassEntry)
+      .slice(0, 3).map(e => ({ code: e.code, snapshot: e.snapshot }));
+    if (upcoming.length) {
+      writeLS(PASS_CACHE_KEY, { userId: currentUser ? currentUser.id : null, at: Date.now(), entries: upcoming });
+      return;
+    }
+    /* No live pass now. Clear the saved pass when this list is
+       authoritative (account bookings actually loaded), or when
+       a saved code now shows completed/cancelled/no-show/ended
+       in the list. Never clear just because data has not loaded
+       yet — that would defeat the offline pass. */
+    const authoritative = !!(currentUser &&
+      accountBookingsLoadedFor === currentUser.id);
+    if (authoritative) { clearBookingPassCache(); return; }
+    const c = readLS(PASS_CACHE_KEY, null);
+    if (!c || !Array.isArray(c.entries) || !c.entries.length) return;
+    const byCode = new Map(list.map(e => [e.code, e]));
+    const kept = c.entries.filter(e =>
+      isLivePassEntry(e) && !(byCode.has(e.code) && !isLivePassEntry(byCode.get(e.code))));
+    if (!kept.length) clearBookingPassCache();
+    else if (kept.length !== c.entries.length)
+      writeLS(PASS_CACHE_KEY, { ...c, entries: kept });
   } catch (err) {}
 }
 function cachedBookingPassHtml() {
   const c = readLS(PASS_CACHE_KEY, null);
   if (!c || !Array.isArray(c.entries) || !c.entries.length) return '';
-  if (currentUser && c.userId && c.userId !== currentUser.id) return '';
-  const live = c.entries.filter(e => { const b=e.snapshot||{}; return b.date && b.time && !isPastSlot(b.date,b.time); });
-  if (!live.length) return '';
+  /* A signed-in user's saved pass must never show to a guest or
+     to a different account on the same phone. */
+  const ownerId = currentUser ? currentUser.id : null;
+  if ((c.userId || null) !== ownerId) { clearBookingPassCache(); return ''; }
+  const live = c.entries.filter(isLivePassEntry);
+  if (!live.length) { clearBookingPassCache(); return ''; }
+  if (live.length !== c.entries.length)
+    writeLS(PASS_CACHE_KEY, { ...c, entries: live });
   return `<h3 class="bookings-section-title">Booking Pass (saved on this phone)</h3>` + live.map(e => {
     const b = e.snapshot || {};
     return `<article class="booking-card simple confirmed"><div class="booking-pass">
@@ -5072,27 +5114,74 @@ function bookAgain(code) {
   const s = findStudio(b.studioId) ||
   STUDIOS.find(x => x.dbId && x.dbId === b.studioDbId);
   if (!s) { toast('This studio is not available right now.'); return; }
+  /* Clean fallback: if anything from the last visit is gone
+     (a removed service, or the barber left / is offline for
+     online booking), open the studio page fresh instead of a
+     half-filled booking sheet with silent substitutions. */
+  const fallbackToStudio = (msg) => {
+    booking.studioId = null;
+    booking.serviceIds = [];
+    booking.serviceId = null;
+    booking.barberId = 'any';
+    booking.date = null;
+    booking.time = null;
+    booking.reschedule = null;
+    openStudio(s.id);
+    toast(msg);
+  };
+  if (!s.services.length) {
+    fallbackToStudio('Services are being updated at this studio — please check back soon.');
+    return;
+  }
   let ids = [];
+  let expected = 0;
   if (Array.isArray(b.serviceDbIds) && b.serviceDbIds.length) {
-  ids = b.serviceDbIds
- .map(dbId => (s.services.find(x => x.dbId === dbId) || {}).id)
- .filter(Boolean);
+    expected = b.serviceDbIds.length;
+    ids = b.serviceDbIds
+      .map(dbId => (s.services.find(x => x.dbId === dbId) || {}).id)
+      .filter(Boolean);
+  } else if (Array.isArray(b.serviceIds) && b.serviceIds.length) {
+    expected = b.serviceIds.length;
+    ids = b.serviceIds.filter(id => s.services.some(x => x.id === id));
+  } else if (b.serviceId) {
+    expected = 1;
+    ids = s.services.some(x => x.id === b.serviceId) ? [b.serviceId] : [];
+  } else if (b.serviceNames) {
+    const names = String(b.serviceNames).split(' + ')
+      .map(x => x.trim().toLowerCase()).filter(Boolean);
+    expected = names.length;
+    ids = names
+      .map(n => (s.services.find(x => x.name.toLowerCase() === n) || {}).id)
+      .filter(Boolean);
   }
-  if (!ids.length && Array.isArray(b.serviceIds)) {
-  ids = b.serviceIds.filter(id => s.services.some(x => x.id === id));
+  ids = [...new Set(ids)];
+  /* The old combination must still be selectable as-is: no
+     removed service, and no overlap/kids-adult conflict that
+     setSelectedServices would silently strip. */
+  const pickedSvcs = ids.map(id => s.services.find(x => x.id === id)).filter(Boolean);
+  const cleanSvcs = [];
+  pickedSvcs.forEach(svc => {
+    if (!overlapWithSelection(svc, cleanSvcs) &&
+        !incompatibleWithSelection(svc, cleanSvcs)) cleanSvcs.push(svc);
+  });
+  if (!expected || ids.length !== expected ||
+      cleanSvcs.length !== pickedSvcs.length ||
+      ids.length > MAX_SERVICES) {
+    fallbackToStudio('Some services from your last visit are no longer available — pick from the current services.');
+    return;
   }
-  if (!ids.length && b.serviceId && s.services.some(x => x.id === b.serviceId))
-  ids = [b.serviceId];
-  if (!ids.length && b.serviceNames) {
-  const names = String(b.serviceNames).split(' + ').map(x => x.trim().toLowerCase());
-  ids = s.services.filter(x => names.includes(x.name.toLowerCase()))
- .map(x => x.id);
+  const wantsBarber = b.barberName && b.barberName !== 'Any barber';
+  const barber = wantsBarber
+    ? s.barbers.find(x => x.name === b.barberName) : null;
+  if (wantsBarber && (!barber || barber.onlineEnabled === false)) {
+    fallbackToStudio('Your last barber is not available for online booking — pick a barber or Any barber.');
+    return;
   }
-  const barber = b.barberName ? s.barbers.find(x => x.name === b.barberName) : null;
-  startBooking(s.id, ids[0] || null, { serviceIds: ids, step: ids.length ? 3 : 1, barberId: barber ? barber.id : 'any' });
-  toast(ids.length
- ? 'Same services selected — pick your slot.'
-  : 'Pick your services, date and time.');
+  startBooking(s.id, ids[0], {
+    serviceIds: ids, step: 3,
+    barberId: barber ? barber.id : 'any'
+  });
+  toast('Same services selected — pick your slot.');
 }
 /* Reminders: opt-in browser notifications + in-app banner.
   No push server on the free plan, so notifications fire
@@ -5269,7 +5358,7 @@ async function initAuth() {
   accountBookings = [];
   accountBookingsLoadedFor = null;
   if (currentUser) { await loadProfile(); loadFavourites(); loadAccountBookings().then(renderReminderBanners); }
-  else { currentProfile = null; favouriteIds = new Set(); favouritesLoadedFor = null; myReviews = {}; myReviewsLoadedFor = null; myFeedback = []; myFeedbackLoadedFor = null; myWaitlist = []; myWaitlistLoadedFor = null; bookingStatusFeed = []; bookingStatusFeedLoadedFor = null; accountBookings = []; renderStudios(true); }
+  else { try { localStorage.removeItem('hg-booking-pass-cache'); } catch (e) {} currentProfile = null; favouriteIds = new Set(); favouritesLoadedFor = null; myReviews = {}; myReviewsLoadedFor = null; myFeedback = []; myFeedbackLoadedFor = null; myWaitlist = []; myWaitlistLoadedFor = null; bookingStatusFeed = []; bookingStatusFeedLoadedFor = null; accountBookings = []; renderStudios(true); }
   }
   authReady = true;
   renderAuthChrome();
