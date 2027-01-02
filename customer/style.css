@@ -2109,3 +2109,25 @@ header.site-header,.site-header{box-shadow:0 1px 0 rgba(212,175,55,.18),0 10px 3
   .header .brand-logo{width:32px;height:32px}
   .header .brand-slogan{letter-spacing:0}
 }
+
+/* Upcoming booking mini bar + simple My Bookings */
+.booking-mini-bar{position:fixed;left:12px;right:12px;bottom:calc(12px + env(safe-area-inset-bottom));z-index:65;display:flex;align-items:stretch;gap:6px;max-width:560px;margin:0 auto;background:var(--dark,#171106);color:#f7ecd2;border:1px solid rgba(212,175,55,.55);border-radius:16px;box-shadow:0 14px 34px rgba(0,0,0,.4);padding:8px;animation:riseIn .35s cubic-bezier(.22,.9,.3,1) backwards}
+.booking-mini-bar[hidden]{display:none}
+.booking-mini-main{flex:1;min-width:0;display:flex;align-items:center;gap:10px;background:none;border:0;color:inherit;text-align:left;cursor:pointer;padding:6px 8px;min-height:48px}
+.booking-mini-dot{flex:none;width:10px;height:10px;border-radius:50%;background:#37d67a;box-shadow:0 0 0 4px rgba(55,214,122,.18)}
+.booking-mini-text{flex:1;min-width:0;display:flex;flex-direction:column;gap:1px}
+.booking-mini-text strong{white-space:nowrap;overflow:hidden;text-overflow:ellipsis;font-size:.95rem}
+.booking-mini-text small{opacity:.78;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.booking-mini-go{font-size:1.4rem;opacity:.8}
+.booking-mini-close{flex:none;width:40px;border:0;border-radius:12px;background:rgba(255,255,255,.08);color:inherit;cursor:pointer}
+body.has-mini-bar .assistant-fab{bottom:calc(92px + env(safe-area-inset-bottom))}
+body.has-mini-bar{padding-bottom:84px}
+.booking-card.simple{padding:16px}
+.booking-top{display:flex;justify-content:space-between;align-items:flex-start;gap:12px}
+.booking-when{display:flex;flex-direction:column;gap:1px}
+.booking-when strong{font-size:1.12rem}
+.booking-when span{color:var(--muted);font-size:.85rem}
+.booking-studio{margin:10px 0 2px;font-size:1.05rem}
+.booking-id{margin:10px 0 0;color:var(--muted);font-size:.78rem}
+.bookings-section-title{margin:18px 0 10px;font-size:1rem}
+@media(max-width:420px){.booking-mini-bar{left:8px;right:8px}.booking-card.simple{padding:14px}}

@@ -6437,6 +6437,17 @@ async function init() {
   });
   startAdminPoll();
   startPartnerPoll();
+  /* Customer status (On the way / late / help) must arrive even
+     after tab switch: refresh feed on focus/visibility. */
+  const refreshStatusFeed = async () => {
+    if (!currentUser || document.hidden) return;
+    await loadBookingStatusFeed();
+    detectNewCustomerStatuses();
+    if ($('view-dashboard') && $('view-dashboard').classList.contains('is-active') &&
+        !$('modalRoot').innerHTML) renderDashboard();
+  };
+  document.addEventListener('visibilitychange', refreshStatusFeed);
+  window.addEventListener('focus', refreshStatusFeed);
   $('changeEmail').addEventListener('click', () => showLoginStep('email'));
   $('resendLink').addEventListener('click', async (ev) => {
   if (!loginEmailAddress || ev.target.disabled) return;
