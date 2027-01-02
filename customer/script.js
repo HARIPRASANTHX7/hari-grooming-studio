@@ -1153,8 +1153,7 @@ function renderStudios(immediate = false) {
   aria-pressed="${String(!!(s.dbId && favouriteIds.has(s.dbId)))}">${s.dbId && favouriteIds.has(s.dbId)? '♥' : '♡'}</button>
   <div class="studio-body">
   <div class="studio-top">
-  <button class="studio-name" data-open="${esc(s.id)}">${esc(s.name)} ${demoBadge(s)} <span class="verified-badge" title="Approved by Mudizo">✓ Verified Studio</span></button>
-  ${ratingPillHtml(s)}
+  <button class="studio-name" data-open="${esc(s.id)}">${esc(s.name)} ${demoBadge(s)}</button>
   </div>
   <p class="studio-meta">${esc(s.area)}${distanceLabel(s)? ' · ' + esc(distanceLabel(s)) : ''} · <span class="${open? 'open-now' : 'closed-now'}">${open? 'Open now' : 'Closed'}</span></p>
   ${availabilityLineHtml(s)}
@@ -4015,7 +4014,7 @@ function cachedBookingPassHtml() {
     const b = e.snapshot || {};
     return `<article class="booking-card simple confirmed"><div class="booking-pass">
     <span class="booking-pass-dot" aria-hidden="true"></span>
-    <div class="booking-pass-main"><strong>Booking Pass · ${esc(String(e.code).replace(/^MDZ-/, '').slice(-6))}</strong>
+    <div class="booking-pass-main"><span class="booking-pass-label">Booking Pass</span><strong class="booking-pass-code">${esc(String(e.code).replace(/^MDZ-/, '').slice(-6))}</strong><span class="booking-pass-divider" aria-hidden="true"></span>
     <span>${esc(b.studioName || 'Studio')} · ${esc(b.barberName || 'Any barber')} · ${esc(fmtDate(b.date))} ${esc(fmtTime(b.time))}</span>
     <small>${esc(b.serviceNames || b.serviceName || '')} · Pay at shop ${inr(b.price || 0)} · Show this pass when you arrive. Works offline.</small></div></div></article>`;
   }).join('');
@@ -4057,7 +4056,7 @@ function bookingCardHtml(e) {
   <p class="booking-meta">${esc(b.serviceNames || b.serviceName || '')} · with ${esc(b.barberName || 'Any barber')}</p>
   ${upcoming ? `<div class="booking-pass">
     <span class="booking-pass-dot" aria-hidden="true"></span>
-    <div class="booking-pass-main"><strong>Booking Pass · ${esc(String(e.code).replace(/^MDZ-/, '').slice(-6))}</strong>
+    <div class="booking-pass-main"><span class="booking-pass-label">Booking Pass</span><strong class="booking-pass-code">${esc(String(e.code).replace(/^MDZ-/, '').slice(-6))}</strong><span class="booking-pass-divider" aria-hidden="true"></span>
     <span>${esc(b.studioName || 'Studio')} · ${esc(b.barberName || 'Any barber')} · ${esc(dayLabel)} ${b.time ? esc(fmtTime(b.time)) : ''}</span>
     <small>Show this pass when you arrive.${visitNumberFor(e) >= 2 ? ' · Regular Visit #' + visitNumberFor(e) : ''}</small></div>
   </div>` : ''}

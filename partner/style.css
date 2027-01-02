@@ -1438,3 +1438,17 @@ input:focus,select:focus,textarea:focus{border-color:var(--gold);box-shadow:0 0 
 .today-strip{display:flex;gap:16px;flex-wrap:wrap;padding-top:10px;border-top:1px solid var(--border);font-size:.92rem}
 
 .regular-badge{display:inline-block;padding:2px 10px;border-radius:999px;background:rgba(245,197,66,.18);border:1px solid #c9a227;font-size:.78rem;font-weight:700;vertical-align:middle}
+
+/* UI polish pass — breathing, contrast, gold discipline */
+:root{--bg:#faf6ec;--surface:#fffdf7;--ink:#211d16;--muted:#57503f;--line:#e3dac7}
+body{line-height:1.6}
+.panel,.booking-card,.app-card{padding:20px}
+.sheet-progress span{height:3px}
+.sheet-progress span.is-done{background:var(--gold)}
+.next-up{border:1.5px solid var(--gold);padding:22px}
+.next-up-name{font-size:1.55rem;line-height:1.25;margin:6px 0 4px}
+.next-up-time{font-size:1.12rem;font-weight:700;line-height:1.45}
+.next-up-actions{gap:12px;margin:16px 0 4px}
+.next-up-actions .btn{flex:1;min-height:52px;height:52px;font-size:1.02rem;font-weight:800}
+.next-up-actions .btn-ghost{background:var(--dark);color:var(--on-dark);border-color:var(--dark)}
+@media(max-width:420px){.panel,.booking-card,.app-card{padding:16px}.next-up{padding:18px}.next-up-name{font-size:1.35rem}.next-up-actions .btn{min-height:52px}}
