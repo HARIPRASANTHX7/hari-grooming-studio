@@ -130,14 +130,8 @@ html.splash-cached .splash-skip{display:none}
   <button class="nav-link" type="button" data-nav="bookings">Bookings<span class="nav-badge" id="navBookingsBadge" hidden></span></button>
   <button class="nav-link" type="button" data-nav="updates">Updates<span class="nav-badge" id="navUpdatesBadge" hidden></span></button>
   <button class="nav-link" type="button" data-nav="about">About</button>
+  <button class="nav-link" type="button" data-nav="profile">Account<span class="nav-badge" id="navAccountBadge" hidden></span></button>
   </nav>
-  <div class="auth-area" id="authArea">
-  <button class="auth-profile-btn" id="authProfileBtn" type="button" aria-label="My account">
-  <span class="auth-avatar" id="authAvatar" aria-hidden="true">M</span>
-  <span class="auth-profile-name" id="authProfileName">Account</span>
-  <span class="auth-dot" id="accountBadge" hidden aria-hidden="true"></span>
-  </button>
-  </div>
   </div>
   </div>
 </header>
@@ -241,9 +235,9 @@ html.splash-cached .splash-skip{display:none}
   <div class="empty" id="emptyState" hidden>
   <div class="empty-ico">M</div>
   <h3>No studios match that search</h3>
-  <p>Try a different area or clear the filters.</p>
+  <p>Try a different area, or reset the filters.</p>
   <div id="emptySuggest"></div>
-  <button class="btn btn-gold" id="emptyClear">Clear all filters</button>
+  <button class="btn btn-gold" id="emptyClear">Reset filters</button>
   </div>
 
   </div>
@@ -462,7 +456,7 @@ html.splash-cached .splash-skip{display:none}
   </button>
   <button class="bottom-nav-btn" type="button" data-bottom-nav="profile">
     <svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><circle cx="12" cy="8" r="4"/><path d="M4.5 20.5c1.4-3.4 4.2-5 7.5-5s6.1 1.6 7.5 5"/></svg>
-    <span>Account</span>
+    <span>Account</span><span class="bottom-nav-badge" id="bottomAccountBadge" hidden></span>
   </button>
 </nav>
 

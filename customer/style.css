@@ -2388,3 +2388,31 @@ body.keyboard-open .toast{bottom:calc(18px + env(safe-area-inset-bottom))}
 .slot.is-sold .slot-tag{letter-spacing:1.4px}
 .slot-duration-note strong{color:var(--gold-text)}
 .slot-duration-note{position:sticky;top:-12px;z-index:2;background:var(--bg);padding:6px 0}
+
+/* Hari: logo left, kural right corner (2 lines), no avatar.
+   Account = bottom nav / desktop nav. On scroll the kural
+   clamps to 1 line so the header stays slim, no sideways push. */
+.header-in{grid-template-columns:auto minmax(0,1fr) auto}
+.header .brand{grid-column:1;justify-self:start}
+.header-actions{grid-column:2;justify-self:center}
+.header .header-kural{grid-column:3;justify-self:end;text-align:right;
+  width:clamp(132px,42vw,300px);max-width:300px}
+.header-kural-line{text-align:right}
+.header .header-kural-line{transition:opacity .35s ease,max-height .35s ease;
+  max-height:1.6em;overflow:hidden}
+.header.is-scrolled .header-kural-line:last-child{opacity:0;max-height:0}
+@media(max-width:1023px){
+  .header-in{grid-template-columns:auto minmax(0,1fr)}
+  .header-actions{display:none !important}
+  .header .header-kural{grid-column:2}
+}
+@media(max-width:640px){
+  .header .header-kural{width:clamp(150px,52vw,220px);
+    font-size:clamp(.6rem,2.9vw,.7rem);line-height:1.35}
+}
+@media(min-width:1024px){
+  .header .header-kural{width:clamp(200px,24vw,300px)}
+}
+@media(prefers-reduced-motion:reduce){
+  .header .header-kural-line{transition:none !important}
+}

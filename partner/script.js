@@ -2008,7 +2008,7 @@ function nextUpHtml(studio, dayLists) {
   const todayAll = countableBookings(myBookings.filter(b => b.studio_id === studio.id && b.booking_date === istDateStr(new Date())));
   const completed = todayAll.filter(b => b.status === 'completed');
   const earned = bookingValue(completed);
-  if (!next) return `<div class="panel next-up"><p class="empty-note" style="margin-top:8px">No upcoming booking right now — new bookings will appear here.</p></div>`;
+  if (!next) return `<div class="panel next-up"><p class="next-up-label">Next up</p><p class="empty-note" style="margin:8px 0 12px">No upcoming booking right now. Walk-in customer? Show the QR — they book the next available chair.</p><button class="btn btn-gold" data-poster="${studio.id}" type="button">Show walk-in QR</button></div>`;
   const chairReadySent = bookingStatusFeed.some(r => r.booking_id === next.id && r.kind === 'chair_ready' && bookingStatusSender(r) === 'partner');
   const when = next.booking_date === istDateStr(new Date()) ? 'Today' : 'Tomorrow';
   return `<div class="panel next-up">
@@ -2982,31 +2982,27 @@ function adminNotLiveHtml(what) {
     <h3>${esc(what)} is not live yet</h3>
     <p>${esc(MIGRATION_MSG)}</p></div>`;
 }
-function renderAdminCustomersTab() {
-  const wrap = $('adminCustomers');
-  if (!wrap || !adminData) return;
-  const search = $('adminCustomerSearch');
-  if (search && document.activeElement !== search) search.value = adminCustomerSearch;
-  if (adminData.customersMissing) { wrap.innerHTML = adminNotLiveHtml('Customer management'); return; }
-  const list = adminData.customers || [];
-  wrap.innerHTML = list.length ? list.map(c => {
-    const blocked = c.blocked_until && new Date(c.blocked_until) > new Date();
-    return `<article class="booking-card${blocked ? ' cancelled' : ''}">
-      <div class="booking-head">
-        <strong>${esc(c.name || 'Customer')}</strong>
-        <span class="status ${blocked ? 'cancelled' : 'confirmed'}">${blocked ? 'Blocked' : esc(c.role === 'super_admin' ? 'Super admin' : c.role === 'admin' ? 'Admin' : c.role || 'customer')}</span>
-      </div>
-      <p class="booking-meta">${esc(c.mobile || 'no mobile saved')} · ${Number(c.bookings_count || 0)} booking(s) · ${Number(c.completed_count || 0)} completed · ${Number(c.no_show_count || 0)} no-show(s)
-      ${blocked ? `<br>Blocked until ${esc(fmtDate(String(c.blocked_until).slice(0, 10)))}` : ''}</p>
-      ${!['admin','super_admin'].includes(c.role) ? `<div class="booking-actions">
-        ${blocked
-          ? `<button class="btn btn-gold btn-sm" data-customer-unblock="${esc(c.profile_id || c.id)}" data-customer-mobile="${esc(c.mobile || '')}" type="button">Unblock</button>`
-          : `<button class="btn btn-danger btn-sm" data-customer-block="${esc(c.profile_id || c.id)}" type="button">Block 30 days</button>`}
-      </div>` : '<p class="fine">Admin account — cannot be blocked here.</p>'}
-    </article>`;
-  }).join('')
-  : '<div class="empty"><div class="empty-ico">M</div><h3>No customers found</h3><p>Try another name or mobile search.</p></div>';
-  wrap.querySelectorAll('[data-customer-block]').forEach(btn =>
+/* Admin People / Reports: same simple row + Manage sheet as Shops.
+   Row = name + status + one meta line + Manage. All actions and
+   detail live in the sheet, so lists stay fast to scan. */
+function adminRowHtml(title, statusHtml, meta, manageKey, btnLabel = 'Manage') {
+  return `<article class="admin-shop-card admin-shop-row admin-simple-row">
+  <div class="admin-shop-main">
+  <strong class="admin-shop-name">${title}</strong>
+  <p class="booking-meta admin-shop-meta">${statusHtml}<span>${meta}</span></p>
+  </div>
+  <button class="btn btn-ghost btn-sm admin-manage-btn" data-admin-manage="${esc(manageKey)}" type="button">${btnLabel}</button>
+  </article>`;
+}
+function adminSheetHtml(title, statusHtml, bodyHtml, actionsHtml = '') {
+  return `<div class="modal-head"><div><h3>${title} ${statusHtml}</h3></div>
+  <button class="sheet-close" data-close-modal aria-label="Close">✕</button></div>
+  <div class="detail-rows">${bodyHtml}</div>
+  ${actionsHtml ? `<div class="modal-actions">${actionsHtml}</div>` : ''}`;
+}
+function bindAdminPeopleActions(root) {
+  if (!root) return;
+  root.querySelectorAll('[data-customer-block]').forEach(btn =>
     btn.addEventListener('click', async () => {
       if (!window.confirm('Block this customer for 30 days? They cannot make new bookings.')) return;
       const done = busy(btn, 'Blocking…');
@@ -3015,49 +3011,33 @@ function renderAdminCustomersTab() {
           p_profile_id: btn.dataset.customerBlock, p_days: 30
         });
         if (error) throw error;
-        toast('Customer blocked for 30 days');
+        closeModal(); toast('Customer blocked for 30 days');
         await refreshAdmin();
       } catch (e) {
         toast(isMissingBackend(e) ? MIGRATION_MSG : 'Could not block — please try again.');
       } finally { done(); }
     }));
-  wrap.querySelectorAll('[data-customer-unblock]').forEach(btn =>
-    btn.addEventListener('click', async () => {
-      if (!window.confirm('Unblock this customer? They can book again immediately.')) return;
-      const done = busy(btn, 'Unblocking…');
-      try {
-        const { error } = await sb.rpc('admin_unblock_customer', {
-          p_profile_id: btn.dataset.customerUnblock || null,
-          p_mobile: btn.dataset.customerMobile || null
-        });
-        if (error) throw error;
-        toast('Customer unblocked ✓');
-        await refreshAdmin();
-      } catch (e) {
-        toast(isMissingBackend(e) ? MIGRATION_MSG : 'Could not unblock — please try again.');
-      } finally { done(); }
-    }));
-}
-function renderAdminReviewsTab() {
-  const wrap = $('adminReviews');
-  if (!wrap || !adminData) return;
-  if (adminData.reviewsMissing) { wrap.innerHTML = adminNotLiveHtml('Review moderation'); return; }
-  const list = adminData.reviews || [];
-  wrap.innerHTML = list.length ? list.map(r => `<article class="booking-card${r.is_hidden ? ' cancelled' : ''}">
-      <div class="booking-head">
-        <strong>${esc(r.studio_name || 'Studio')} · ${Number(r.rating || 0)} ★</strong>
-        <span class="status ${r.is_hidden ? 'cancelled' : 'confirmed'}">${r.is_hidden ? 'Hidden' : r.is_seeded ? 'Demo/seeded' : 'Visible'}</span>
-      </div>
-      <p class="feedback-message">${esc(r.review_text || '(rating only)')}</p>
-      <p class="booking-meta">${esc(r.customer_name || 'Customer')}${r.created_at ? ' · ' + esc(fmtDate(String(r.created_at).slice(0, 10))) : ''}</p>
-      <div class="booking-actions">
-        <button class="btn ${r.is_hidden ? 'btn-gold' : 'btn-danger'} btn-sm"
-          data-review-hidden="${esc(r.id)}" data-hidden="${r.is_hidden ? '0' : '1'}" type="button">
-          ${r.is_hidden ? 'Restore review' : 'Hide review'}</button>
-      </div>
-    </article>`).join('')
-  : '<div class="empty"><div class="empty-ico">M</div><h3>No reviews yet</h3><p>Customer reviews will appear here for moderation.</p></div>';
-  wrap.querySelectorAll('[data-review-hidden]').forEach(btn =>
+  const unblock = async (btn, id, mobile) => {
+    if (!window.confirm('Unblock this customer? They can book again immediately.')) return;
+    const done = busy(btn, 'Unblocking…');
+    try {
+      const { error } = await sb.rpc('admin_unblock_customer', {
+        p_profile_id: id || null, p_mobile: mobile || null
+      });
+      if (error) throw error;
+      closeModal(); toast('Customer unblocked ✓');
+      await refreshAdmin();
+    } catch (e) {
+      toast(isMissingBackend(e) ? MIGRATION_MSG : 'Could not unblock — please try again.');
+    } finally { done(); }
+  };
+  root.querySelectorAll('[data-customer-unblock]').forEach(btn =>
+    btn.addEventListener('click', () =>
+      unblock(btn, btn.dataset.customerUnblock, btn.dataset.customerMobile)));
+  root.querySelectorAll('[data-unblock]').forEach(btn =>
+    btn.addEventListener('click', () =>
+      unblock(btn, btn.dataset.unblock, btn.dataset.unblockMobile)));
+  root.querySelectorAll('[data-review-hidden]').forEach(btn =>
     btn.addEventListener('click', async () => {
       const hide = btn.dataset.hidden === '1';
       if (!window.confirm(hide
@@ -3069,53 +3049,177 @@ function renderAdminReviewsTab() {
           p_review_id: btn.dataset.reviewHidden, p_hidden: hide
         });
         if (error) throw error;
-        toast(hide ? 'Review hidden' : 'Review restored');
+        closeModal(); toast(hide ? 'Review hidden' : 'Review restored');
         await refreshAdmin();
       } catch (e) {
         toast(isMissingBackend(e) ? MIGRATION_MSG : 'Could not update review — please try again.');
       } finally { done(); }
     }));
+  root.querySelectorAll('[data-revoke-admin]').forEach(btn =>
+    btn.addEventListener('click', async () => {
+      const email = btn.dataset.revokeAdmin;
+      if (!window.confirm(`Remove admin access for ${email}? They become a normal customer account.`)) return;
+      const done = busy(btn, 'Removing…');
+      try {
+        const { error } = await sb.rpc('admin_set_role',
+          { p_email: email, p_role: 'customer' });
+        if (error) throw error;
+        closeModal(); toast('Admin access removed');
+        await refreshAdmin();
+      } catch (e) {
+        toast(isMissingBackend(e) ? MIGRATION_MSG : 'Could not remove access — please try again.');
+      } finally { done(); }
+    }));
+  const decide = async (btn, approve) => {
+    const name = btn.dataset.studioName || 'this studio';
+    if (!window.confirm(approve
+      ? `Approve deletion of "${name}"? The studio is removed permanently and future bookings are cancelled.`
+      : 'Reject this delete request? The studio stays as it is.')) return;
+    const done = busy(btn, approve ? 'Removing…' : 'Rejecting…');
+    try {
+      const { error } = await sb.rpc('super_admin_decide_delete_request', {
+        p_request_id: approve ? btn.dataset.deleteApprove : btn.dataset.deleteReject,
+        p_approve: approve
+      });
+      if (error) throw error;
+      closeModal();
+      toast(approve ? 'Studio removed' : 'Delete request rejected — studio kept');
+      await refreshAdmin();
+    } catch (e) {
+      toast(isMissingBackend(e) ? MIGRATION_MSG : 'Could not update the request — please try again.');
+    } finally { done(); }
+  };
+  root.querySelectorAll('[data-delete-approve]').forEach(btn =>
+    btn.addEventListener('click', () => decide(btn, true)));
+  root.querySelectorAll('[data-delete-reject]').forEach(btn =>
+    btn.addEventListener('click', () => decide(btn, false)));
+}
+function bindAdminManage(root) {
+  if (!root) return;
+  root.querySelectorAll('[data-admin-manage]').forEach(btn =>
+    btn.addEventListener('click', () => {
+      const [kind, idx] = btn.dataset.adminManage.split(':');
+      openAdminManage(kind, Number(idx));
+    }));
+}
+function openAdminManage(kind, idx) {
+  if (!adminData) return;
+  let html = '';
+  if (kind === 'customer') {
+    const c = (adminData.customers || [])[idx]; if (!c) return;
+    const blocked = c.blocked_until && new Date(c.blocked_until) > new Date();
+    const role = c.role === 'super_admin' ? 'Super admin' : c.role === 'admin' ? 'Admin' : c.role || 'customer';
+    html = adminSheetHtml(esc(c.name || 'Customer'),
+      `<span class="status ${blocked ? 'cancelled' : 'confirmed'}">${blocked ? 'Blocked' : esc(role)}</span>`,
+      `<p>Mobile: <strong>${esc(c.mobile || 'no mobile saved')}</strong></p>
+       <p>${Number(c.bookings_count || 0)} booking(s) · ${Number(c.completed_count || 0)} completed · ${Number(c.no_show_count || 0)} no-show(s)</p>
+       ${blocked ? `<p>Blocked until ${esc(fmtDate(String(c.blocked_until).slice(0, 10)))}</p>` : ''}
+       ${['admin', 'super_admin'].includes(c.role) ? '<p class="fine">Admin account — cannot be blocked here.</p>' : ''}`,
+      ['admin', 'super_admin'].includes(c.role) ? '' : blocked
+        ? `<button class="btn btn-gold" data-customer-unblock="${esc(c.profile_id || c.id)}" data-customer-mobile="${esc(c.mobile || '')}" type="button">Unblock</button>`
+        : `<button class="btn btn-danger" data-customer-block="${esc(c.profile_id || c.id)}" type="button">Block 30 days</button>`);
+  } else if (kind === 'blocked') {
+    const c = (adminData.blockedCustomers || [])[idx]; if (!c) return;
+    html = adminSheetHtml(esc(c.name || 'Customer'),
+      '<span class="status cancelled">Blocked</span>',
+      `<p>Mobile: <strong>${esc(c.mobile || '—')}</strong></p>
+       <p>${esc(String(c.no_show_count || 0))} no-show(s) · blocked until ${esc(fmtDate(String(c.blocked_until).slice(0, 10)))}</p>`,
+      `<button class="btn btn-gold" data-unblock="${esc(c.profile_id || '')}" data-unblock-mobile="${esc(c.mobile || '')}" type="button">Unblock customer</button>`);
+  } else if (kind === 'review') {
+    const r = (adminData.reviews || [])[idx]; if (!r) return;
+    html = adminSheetHtml(esc(r.studio_name || 'Studio'),
+      `<span class="status ${r.is_hidden ? 'cancelled' : 'confirmed'}">${r.is_hidden ? 'Hidden' : r.is_seeded ? 'Demo/seeded' : 'Visible'}</span>`,
+      `<p><strong>${Number(r.rating || 0)} ★</strong> · ${esc(r.customer_name || 'Customer')}${r.created_at ? ' · ' + esc(fmtDate(String(r.created_at).slice(0, 10))) : ''}</p>
+       <p class="feedback-message">${esc(r.review_text || '(rating only)')}</p>`,
+      `<button class="btn ${r.is_hidden ? 'btn-gold' : 'btn-danger'}" data-review-hidden="${esc(r.id)}" data-hidden="${r.is_hidden ? '0' : '1'}" type="button">${r.is_hidden ? 'Restore review' : 'Hide review'}</button>`);
+  } else if (kind === 'audit') {
+    const a = (adminData.audit || [])[idx]; if (!a) return;
+    html = adminSheetHtml(esc(String(a.action || '').replaceAll('_', ' ')),
+      `<span class="status confirmed">${esc(a.entity_type || '')}</span>`,
+      `${a.detail ? `<p>${esc(a.detail)}</p>` : ''}
+       ${a.created_at ? `<p>${esc(new Date(a.created_at).toLocaleString('en-IN', { day: 'numeric', month: 'short', hour: 'numeric', minute: '2-digit' }))}</p>` : ''}`);
+  } else if (kind === 'admin') {
+    const a = (adminData.admins || [])[idx]; if (!a) return;
+    const isSuper = a.role === 'super_admin';
+    html = adminSheetHtml(esc(a.name || 'Admin'),
+      `<span class="status ${isSuper ? 'pending' : 'confirmed'}">${isSuper ? 'Super admin' : 'Admin'}</span>`,
+      `<p>${esc(a.email || '')}</p>
+       ${isSuper ? '<p class="fine">Super admin access cannot be removed.</p>' : ''}`,
+      isSuper ? '' : `<button class="btn btn-danger" data-revoke-admin="${esc(a.email || '')}" type="button">Remove admin access</button>`);
+  } else if (kind === 'deleterequest') {
+    const r = (adminData.deleteRequests || [])[idx]; if (!r) return;
+    const when = r.created_at
+      ? new Date(r.created_at).toLocaleString('en-IN',
+        { day: 'numeric', month: 'short', hour: 'numeric', minute: '2-digit' }) : '';
+    const statusLabel = r.status === 'pending' ? 'Waiting for super admin'
+      : r.status === 'approved' ? 'Approved — studio removed' : 'Rejected — studio kept';
+    const statusCls = r.status === 'pending' ? 'pending'
+      : r.status === 'approved' ? 'cancelled' : 'confirmed';
+    html = adminSheetHtml(esc(r.studio_name || 'Studio'),
+      `<span class="status ${statusCls}">${statusLabel}</span>`,
+      `<p>Requested by ${esc(r.requested_by_name || 'Admin')}${when ? ' · ' + esc(when) : ''}</p>
+       ${r.reason ? `<p>Reason: ${esc(r.reason)}</p>` : ''}`,
+      isSuperAdmin() && r.status === 'pending'
+        ? `<button class="btn btn-danger" data-delete-approve="${esc(r.id)}" data-studio-name="${esc(r.studio_name || '')}" type="button">Approve — remove studio</button>
+           <button class="btn btn-ghost" data-delete-reject="${esc(r.id)}" type="button">Reject — keep studio</button>` : '');
+  } else if (kind === 'topstudio') {
+    const s = (adminTopStudios || [])[idx]; if (!s) return;
+    html = adminSheetHtml(esc(s.name || 'Studio'),
+      `<span class="rating">${Number(s.rating || 0).toFixed(1)} ★</span>`,
+      `<p>${esc(s.area || '')} · ${s.bookings} bookings · ✓ ${s.completed} completed</p>
+       <p>Revenue (pay at shop): <strong>${inr(s.revenue)}</strong> · ${(s.review_count || 0)} reviews</p>`);
+  }
+  if (!html) return;
+  openModal(html, true);
+  bindAdminPeopleActions($('modalRoot'));
+}
+function renderAdminCustomersTab() {
+  const wrap = $('adminCustomers');
+  if (!wrap || !adminData) return;
+  const search = $('adminCustomerSearch');
+  if (search && document.activeElement !== search) search.value = adminCustomerSearch;
+  if (adminData.customersMissing) { wrap.innerHTML = adminNotLiveHtml('Customer management'); return; }
+  const list = adminData.customers || [];
+  wrap.innerHTML = list.length ? list.map((c, i) => {
+    const blocked = c.blocked_until && new Date(c.blocked_until) > new Date();
+    const role = c.role === 'super_admin' ? 'Super admin' : c.role === 'admin' ? 'Admin' : c.role || 'customer';
+    return adminRowHtml(esc(c.name || 'Customer'),
+      `<span class="status ${blocked ? 'cancelled' : 'confirmed'}">${blocked ? 'Blocked' : esc(role)}</span>`,
+      `${esc(c.mobile || 'no mobile')} · ${Number(c.bookings_count || 0)} bookings`,
+      'customer:' + i);
+  }).join('')
+  : '<div class="empty"><div class="empty-ico">M</div><h3>No customers found</h3><p>Try another name or mobile search.</p></div>';
+  bindAdminManage(wrap);
+}
+function renderAdminReviewsTab() {
+  const wrap = $('adminReviews');
+  if (!wrap || !adminData) return;
+  if (adminData.reviewsMissing) { wrap.innerHTML = adminNotLiveHtml('Review moderation'); return; }
+  const list = adminData.reviews || [];
+  wrap.innerHTML = list.length ? list.map((r, i) => adminRowHtml(
+    `${esc(r.studio_name || 'Studio')} · ${Number(r.rating || 0)} ★`,
+    `<span class="status ${r.is_hidden ? 'cancelled' : 'confirmed'}">${r.is_hidden ? 'Hidden' : r.is_seeded ? 'Demo/seeded' : 'Visible'}</span>`,
+    `${esc(r.customer_name || 'Customer')}${r.created_at ? ' · ' + esc(fmtDate(String(r.created_at).slice(0, 10))) : ''}`,
+    'review:' + i)).join('')
+  : '<div class="empty"><div class="empty-ico">M</div><h3>No reviews yet</h3><p>Customer reviews will appear here for moderation.</p></div>';
+  bindAdminManage(wrap);
 }
 function renderAdminAuditTab() {
   const wrap = $('adminAudit');
   if (!wrap || !adminData) return;
   if (adminData.auditMissing) { wrap.innerHTML = adminNotLiveHtml('Audit log'); return; }
   const list = adminData.audit || [];
-  wrap.innerHTML = list.length ? list.map(a => `<article class="booking-card">
-      <div class="booking-head">
-        <strong>${esc(String(a.action || '').replaceAll('_', ' '))}</strong>
-        <span class="status confirmed">${esc(a.entity_type || '')}</span>
-      </div>
-      <p class="booking-meta">${esc(a.detail || '')}${a.detail ? '<br>' : ''}${a.created_at
-        ? esc(new Date(a.created_at).toLocaleString('en-IN',
-          { day: 'numeric', month: 'short', hour: 'numeric', minute: '2-digit' })) : ''}</p>
-    </article>`).join('')
+  wrap.innerHTML = list.length ? list.map((a, i) => adminRowHtml(
+    esc(String(a.action || '').replaceAll('_', ' ')),
+    `<span class="status confirmed">${esc(a.entity_type || '')}</span>`,
+    a.created_at ? esc(new Date(a.created_at).toLocaleString('en-IN',
+      { day: 'numeric', month: 'short', hour: 'numeric', minute: '2-digit' })) : '',
+    'audit:' + i, 'View')).join('')
   : '<div class="empty"><div class="empty-ico">✓</div><h3>No admin actions logged yet</h3><p>Approvals, suspensions, blocks, feedback updates and review moderation will appear here.</p></div>';
+  bindAdminManage(wrap);
 }
-
 
 /* ----- Admins tab (super admin only) + delete requests ----- */
-function deleteRequestCard(r, canDecide) {
-  const when = r.created_at
-    ? new Date(r.created_at).toLocaleString('en-IN',
-      { day: 'numeric', month: 'short', hour: 'numeric', minute: '2-digit' })
-    : '';
-  const statusLabel = r.status === 'pending' ? 'Waiting for super admin'
-    : r.status === 'approved' ? 'Approved — studio removed' : 'Rejected — studio kept';
-  const statusCls = r.status === 'pending' ? 'pending'
-    : r.status === 'approved' ? 'cancelled' : 'confirmed';
-  return `<article class="booking-card${r.status === 'pending' ? '' : ' cancelled'}">
-    <div class="booking-head">
-      <strong>${esc(r.studio_name || 'Studio')}</strong>
-      <span class="status ${statusCls}">${statusLabel}</span>
-    </div>
-    <p class="booking-meta">Requested by ${esc(r.requested_by_name || 'Admin')}${when ? ' · ' + esc(when) : ''}${r.reason ? `<br>Reason: ${esc(r.reason)}` : ''}</p>
-    ${canDecide && r.status === 'pending' ? `<div class="booking-actions">
-      <button class="btn btn-danger btn-sm" data-delete-approve="${esc(r.id)}" data-studio-name="${esc(r.studio_name || '')}" type="button">Approve — remove studio</button>
-      <button class="btn btn-ghost btn-sm" data-delete-reject="${esc(r.id)}" type="button">Reject — keep studio</button>
-    </div>` : ''}
-  </article>`;
-}
 function renderOwnDeleteRequests() {
   const wrap = $('adminOwnDeleteRequests');
   if (!wrap || !adminData) return;
@@ -3123,8 +3227,11 @@ function renderOwnDeleteRequests() {
   const mine = adminData.deleteRequests || [];
   wrap.innerHTML = mine.length
     ? `<h3 class="admin-head">Your studio delete requests</h3>`
-      + mine.map(r => deleteRequestCard(r, false)).join('')
+      + mine.map((r, i) => adminRowHtml(esc(r.studio_name || 'Studio'),
+        `<span class="status ${r.status === 'pending' ? 'pending' : r.status === 'approved' ? 'cancelled' : 'confirmed'}">${r.status === 'pending' ? 'Waiting' : r.status === 'approved' ? 'Approved' : 'Rejected'}</span>`,
+        'Delete request', 'deleterequest:' + i, 'View')).join('')
     : '';
+  bindAdminManage(wrap);
 }
 function renderAdminAdminsTab() {
   const wrap = $('adminAdmins');
@@ -3137,43 +3244,20 @@ function renderAdminAdminsTab() {
     return;
   }
   const list = adminData.admins || [];
-  wrap.innerHTML = list.length ? list.map(a => {
+  wrap.innerHTML = list.length ? list.map((a, i) => {
     const isSuper = a.role === 'super_admin';
-    return `<article class="booking-card">
-      <div class="booking-head">
-        <strong>${esc(a.name || 'Admin')}</strong>
-        <span class="status ${isSuper ? 'pending' : 'confirmed'}">${isSuper ? 'Super admin' : 'Admin'}</span>
-      </div>
-      <p class="booking-meta">${esc(a.email || '')}</p>
-      ${isSuper
-        ? '<p class="fine">Super admin access cannot be removed.</p>'
-        : `<div class="booking-actions">
-            <button class="btn btn-danger btn-sm" data-revoke-admin="${esc(a.email || '')}" type="button">Remove admin access</button>
-          </div>`}
-    </article>`;
+    return adminRowHtml(esc(a.name || 'Admin'),
+      `<span class="status ${isSuper ? 'pending' : 'confirmed'}">${isSuper ? 'Super admin' : 'Admin'}</span>`,
+      esc(a.email || ''), 'admin:' + i);
   }).join('')
   : '<div class="empty"><div class="empty-ico">M</div><h3>No admins yet</h3><p>Give admin access using the email box above.</p></div>';
-  wrap.querySelectorAll('[data-revoke-admin]').forEach(btn =>
-    btn.addEventListener('click', async () => {
-      const email = btn.dataset.revokeAdmin;
-      if (!window.confirm(`Remove admin access for ${email}? They become a normal customer account.`)) return;
-      const done = busy(btn, 'Removing…');
-      try {
-        const { error } = await sb.rpc('admin_set_role',
-          { p_email: email, p_role: 'customer' });
-        if (error) throw error;
-        toast('Admin access removed');
-        await refreshAdmin();
-      } catch (e) {
-        toast(isMissingBackend(e) ? MIGRATION_MSG : 'Could not remove access — please try again.');
-      } finally { done(); }
-    }));
+  bindAdminManage(wrap);
   const addBtn = $('adminAddBtn');
   if (addBtn && !addBtn.dataset.bound) {
     addBtn.dataset.bound = '1';
     addBtn.addEventListener('click', async () => {
       const email = ($('adminAddEmail').value || '').trim().toLowerCase();
-      if (!/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(email)) {
+      if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) {
         toast('Enter a correct email address'); return;
       }
       if (!window.confirm(`Give admin access to ${email}? They can approve and edit studios. Only you can remove this access, and studio deletion will still need your approval.`)) return;
@@ -3201,63 +3285,26 @@ function renderAdminAdminsTab() {
   }
   const reqs = adminData.deleteRequests || [];
   reqWrap.innerHTML = reqs.length
-    ? reqs.map(r => deleteRequestCard(r, true)).join('')
+    ? reqs.map((r, i) => adminRowHtml(esc(r.studio_name || 'Studio'),
+      `<span class="status ${r.status === 'pending' ? 'pending' : r.status === 'approved' ? 'cancelled' : 'confirmed'}">${r.status === 'pending' ? 'Waiting' : r.status === 'approved' ? 'Approved' : 'Rejected'}</span>`,
+      `Requested by ${esc(r.requested_by_name || 'Admin')}`,
+      'deleterequest:' + i, r.status === 'pending' ? 'Review' : 'View')).join('')
     : '<div class="empty"><div class="empty-ico">✓</div><h3>No delete requests</h3><p>When an admin asks to delete a studio, it will appear here for your approval.</p></div>';
-  const decide = async (btn, approve) => {
-    const name = btn.dataset.studioName || 'this studio';
-    if (!window.confirm(approve
-      ? `Approve deletion of "${name}"? The studio is removed permanently and future bookings are cancelled.`
-      : 'Reject this delete request? The studio stays as it is.')) return;
-    const done = busy(btn, approve ? 'Removing…' : 'Rejecting…');
-    try {
-      const { error } = await sb.rpc('super_admin_decide_delete_request', {
-        p_request_id: approve ? btn.dataset.deleteApprove : btn.dataset.deleteReject,
-        p_approve: approve
-      });
-      if (error) throw error;
-      toast(approve ? 'Studio removed' : 'Delete request rejected — studio kept');
-      await refreshAdmin();
-    } catch (e) {
-      toast(isMissingBackend(e) ? MIGRATION_MSG : 'Could not update the request — please try again.');
-    } finally { done(); }
-  };
-  reqWrap.querySelectorAll('[data-delete-approve]').forEach(btn =>
-    btn.addEventListener('click', () => decide(btn, true)));
-  reqWrap.querySelectorAll('[data-delete-reject]').forEach(btn =>
-    btn.addEventListener('click', () => decide(btn, false)));
+  bindAdminManage(reqWrap);
 }
 
 /* ----- Blocked tab ----- */
 function renderAdminBlockedTab() {
   if (!adminData) return;
+  const wrap = $('blockedCustomers');
   const blockedList = adminData.blockedCustomers || [];
-  $('blockedCustomers').innerHTML = blockedList.length? blockedList.map(c => `
-  <article class="booking-card cancelled">
-  <div class="booking-head"><strong>${esc(c.name || 'Customer')} · ${esc(c.mobile || '—')}</strong>
-  <span class="status cancelled">Blocked</span></div>
-  <p class="booking-meta">${esc(String(c.no_show_count || 0))} no-show(s) · blocked until ${esc(fmtDate(String(c.blocked_until).slice(0, 10)))}</p>
-  <div class="booking-actions">
-  <button class="btn btn-gold btn-sm" data-unblock="${esc(c.profile_id || '')}" data-unblock-mobile="${esc(c.mobile || '')}">Unblock customer</button>
-  </div>
-  </article>`).join('')
+  wrap.innerHTML = blockedList.length ? blockedList.map((c, i) => adminRowHtml(
+    esc(c.name || 'Customer'),
+    '<span class="status cancelled">Blocked</span>',
+    `${esc(c.mobile || '—')} · until ${esc(fmtDate(String(c.blocked_until).slice(0, 10)))}`,
+    'blocked:' + i)).join('')
   : `<div class="empty"><div class="empty-ico">✓</div><h3>No blocked customers</h3><p>2 no-shows will block a customer automatically for 30 days.</p></div>`;
-  $('blockedCustomers').querySelectorAll('[data-unblock]').forEach(btn =>
-  btn.addEventListener('click', async () => {
-  if (!window.confirm('Unblock this customer? They can book again immediately.')) return;
-  const done = busy(btn, 'Unblocking…');
-  try {
-  const { error } = await sb.rpc('admin_unblock_customer', {
-  p_profile_id: btn.dataset.unblock || null,
-  p_mobile: btn.dataset.unblockMobile || null
-  });
-  if (error) throw error;
-  toast('Customer unblocked ✓');
-  await refreshAdmin();
-  } catch (e) {
-  if (isMissingBackend(e)) toast(MIGRATION_MSG);
-  else toast('Could not unblock — please try again.');
-  } finally { done(); }
-  }));
+  bindAdminManage(wrap);
 }
 async function renderAdmin() {
   if (!isAdmin()) {
@@ -4396,16 +4443,13 @@ function renderAdminReportTab() {
   return;
   }
   topWrap.innerHTML = adminTopStudios.length
- ? adminTopStudios.map((s, i) => `<article class="admin-shop-card">
-  <div class="admin-shop-main">
-  <div class="booking-head" style="margin-bottom:2px">
-  <strong class="admin-shop-name">${i + 1}. ${esc(s.name)}</strong>
-  <span class="rating">${Number(s.rating || 0).toFixed(1)} ★</span>
-  </div>
-  <p class="booking-meta">${esc(s.area || '')} · ${s.bookings} bookings · ✓ ${s.completed} completed · ${inr(s.revenue)} · ${(s.review_count || 0)} reviews</p>
-  </div>
-  </article>`).join('')
+ ? adminTopStudios.map((s, i) => adminRowHtml(
+    `${i + 1}. ${esc(s.name)}`,
+    `<span class="rating">${Number(s.rating || 0).toFixed(1)} ★</span>`,
+    `${esc(s.area || '')} · ${s.bookings} bookings · ${inr(s.revenue)}`,
+    'topstudio:' + i)).join('')
   : '<p class="empty-note">No live studios yet.</p>';
+  bindAdminManage(topWrap);
 }
 
 

@@ -361,17 +361,8 @@ async function loadProfile() {
 }
 
 function renderAuthChrome() {
-  const profileBtn = $('authProfileBtn');
-  if (!profileBtn) return;
-  profileBtn.hidden = false;
-  if (currentUser) {
-    const name = profileName() || 'Account';
-    $('authProfileName').textContent = name.split(' ')[0];
-    $('authAvatar').textContent = (name.trim()[0] || 'M').toUpperCase();
-  } else {
-    $('authProfileName').textContent = 'Account';
-    $('authAvatar').textContent = 'M';
-  }
+  /* No header avatar: Account lives in bottom nav (phone) and
+     desktop nav, so the header stays logo left + kural right. */
   if (currentView === 'profile') renderProfilePage();
 }
 
@@ -1094,11 +1085,10 @@ function refreshBadges() {
   setBadge('navBookingsBadge', waitlistOpen);
   setBadge('bottomUpdatesBadge', unread);
   setBadge('navUpdatesBadge', unread);
-  /* Header avatar dot retired: badges live on Bookings/Updates. */
-  const ab = $('accountBadge');
-  if (ab) { ab.hidden = true; ab.textContent = ''; }
-  const btn = $('authProfileBtn');
-  if (btn) btn.setAttribute('aria-label', 'My account');
+  /* Account dot lives on the bottom-nav Account item (and the
+     desktop Account link) — no header avatar duplicate. */
+  setBadge('bottomAccountBadge', unread);
+  setBadge('navAccountBadge', unread);
 }
 
 /* ---------- Listing: search / filter / sort (updates in place) ---------- */
@@ -1376,7 +1366,7 @@ function clearAllFilters() {
   syncSearchClear();
   renderAreaChips();
   renderStudios();
-  toast('Filters cleared');
+  toast('Filters reset');
 }
 
 /* ---------- Studio detail (essentials only) ---------- */
@@ -5732,7 +5722,6 @@ function init() {
   }
   }, 15000);
 
-  $('authProfileBtn').addEventListener('click', () => showView('profile'));
 
   /* Filtering updates the grid in place — the page never moves. */
   $('searchInput').addEventListener('input', (e) => { filters.query = e.target.value; syncSearchClear(); renderStudios(); renderSuggestions(); });
