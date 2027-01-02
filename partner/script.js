@@ -216,6 +216,27 @@ function toast(msg) {
   clearTimeout(toastTimer);
   toastTimer = setTimeout(() => { el.hidden = true; }, 4200);
 }
+/* Toast with a 5-second Undo action (delay / quick block). */
+function toastUndo(msg, onUndo) {
+  const el = $('toast');
+  el.innerHTML = '';
+  const span = document.createElement('span');
+  span.textContent = msg + ' ';
+  const btn = document.createElement('button');
+  btn.type = 'button';
+  btn.className = 'toast-undo';
+  btn.textContent = 'Undo';
+  btn.addEventListener('click', async () => {
+    btn.disabled = true;
+    clearTimeout(toastTimer);
+    el.hidden = true;
+    try { await onUndo(); } catch (e) { toast('Undo failed — please check the booking.'); }
+  });
+  el.appendChild(span); el.appendChild(btn);
+  el.hidden = false;
+  clearTimeout(toastTimer);
+  toastTimer = setTimeout(() => { el.hidden = true; }, 5000);
+}
 
 const demoBadge = (s) => s && s.is_demo === true
   ? '<span class="demo-badge" title="Demo studio — for testing">DEMO</span>' : '';
@@ -2110,18 +2131,34 @@ function adminBookingStatus(b) {
   const [label, cls] = map[b.status] || [cap(String(b.status || '')), String(b.status || '')];
   return { label, cls };
 }
+/* Approve gate: a studio cannot go live missing the basics. */
+function studioMissingForApproval(s) {
+  const missing = [];
+  if (!s.address || String(s.address).trim().length < 10) missing.push('full address');
+  if (s.latitude == null || s.longitude == null) missing.push('map location (latitude/longitude)');
+  if (!s.open_time || !s.close_time || String(s.close_time) <= String(s.open_time)) missing.push('opening hours');
+  if (!(adminData.services[s.id] || []).some(x => x.is_active)) missing.push('at least 1 service');
+  if (!(adminData.barbers[s.id] || []).some(x => x.is_active)) missing.push('at least 1 barber');
+  return missing;
+}
 function adminActionButtons(s, small = true) {
   const cls = small? 'btn-sm' : '';
   const btns = [`<button class="btn btn-ghost ${cls}" data-admin-view="${s.id}">View</button>`];
   if (s.status === 'pending') {
-  btns.push(`<button class="btn btn-gold ${cls}" data-admin-status="approved" data-studio="${s.id}">✓ Approve</button>`);
+  const missing = studioMissingForApproval(s);
+  btns.push(missing.length
+    ? `<button class="btn btn-gold ${cls}" data-admin-approve-blocked="${s.id}" aria-disabled="true" title="Missing: ${esc(missing.join(', '))}">✓ Approve</button>`
+    : `<button class="btn btn-gold ${cls}" data-admin-status="approved" data-studio="${s.id}">✓ Approve</button>`);
   btns.push(`<button class="btn btn-danger ${cls}" data-admin-status="rejected" data-studio="${s.id}">Reject</button>`);
   } else if (s.status === 'approved') {
   btns.push(`<button class="btn btn-danger ${cls}" data-admin-status="suspended" data-studio="${s.id}">Suspend</button>`);
   } else if (s.status === 'suspended') {
   btns.push(`<button class="btn btn-gold ${cls}" data-admin-status="approved" data-studio="${s.id}">Reactivate</button>`);
   } else if (s.status === 'rejected') {
-  btns.push(`<button class="btn btn-gold ${cls}" data-admin-status="approved" data-studio="${s.id}">Approve</button>`);
+  const missing = studioMissingForApproval(s);
+  btns.push(missing.length
+    ? `<button class="btn btn-gold ${cls}" data-admin-approve-blocked="${s.id}" aria-disabled="true" title="Missing: ${esc(missing.join(', '))}">Approve</button>`
+    : `<button class="btn btn-gold ${cls}" data-admin-status="approved" data-studio="${s.id}">Approve</button>`);
   }
   btns.push(`<button class="btn btn-ghost ${cls}" data-admin-demo="${s.id}" data-demo-next="${s.is_demo === true ? '0' : '1'}">${s.is_demo === true ? 'Mark real' : 'Mark demo'}</button>`);
   if (small) btns.push(`<button class="btn btn-ghost ${cls}" data-admin-edit-btn="${s.id}">Edit</button>`);
@@ -2133,6 +2170,12 @@ function bindAdminButtons(root) {
   btn.addEventListener('click', () => openAdminStudio(btn.dataset.adminView)));
   root.querySelectorAll('[data-admin-status]').forEach(btn =>
   btn.addEventListener('click', () => setStatus(btn.dataset.studio, btn.dataset.adminStatus, btn)));
+  root.querySelectorAll('[data-admin-approve-blocked]').forEach(btn =>
+  btn.addEventListener('click', () => {
+    const st = adminData.studios.find(x => x.id === btn.dataset.adminApproveBlocked);
+    const missing = st ? studioMissingForApproval(st) : [];
+    toast('Cannot approve yet — missing: ' + missing.join(', ') + '. Ask the owner to complete these, or Edit the studio.');
+  }));
   root.querySelectorAll('[data-admin-edit-btn]').forEach(btn =>
   btn.addEventListener('click', () => openAdminEdit(btn.dataset.adminEditBtn)));
   root.querySelectorAll('[data-admin-demo]').forEach(btn =>
@@ -2194,8 +2237,12 @@ function adminOverview() {
   const todays = bookings.filter(b => b.booking_date === today && b.status!== 'cancelled');
   const upcoming = bookings.filter(b => b.status === 'confirmed' && b.booking_date >= today);
   const completedToday = bookings.filter(b => b.booking_date === today && b.status === 'completed');
+  const demoIds = new Set(studios.filter(s => s.is_demo === true).map(s => s.id));
   const revenueToday = bookings
- .filter(b => b.booking_date === today && (b.status === 'completed' || b.status === 'confirmed'))
+ .filter(b => b.booking_date === today && (b.status === 'completed' || b.status === 'confirmed') && !demoIds.has(b.studio_id))
+ .reduce((sum, b) => sum + (Number(b.price) || 0), 0);
+  const demoRevenueToday = bookings
+ .filter(b => b.booking_date === today && (b.status === 'completed' || b.status === 'confirmed') && demoIds.has(b.studio_id))
  .reduce((sum, b) => sum + (Number(b.price) || 0), 0);
   return {
   totalShops: studios.length,
@@ -2204,7 +2251,7 @@ function adminOverview() {
   todays: todays.length,
   upcoming: upcoming.length,
   completedToday: completedToday.length,
-  revenueToday,
+  revenueToday, demoRevenueToday,
   blocked: (adminData.blockedCustomers || []).length,
   newFeedback: (adminData.feedback || []).filter(f => f.status === 'new').length,
   deleteRequests: (adminData.deleteRequests || []).filter(r => r.status === 'pending').length
@@ -2223,7 +2270,7 @@ function renderAdminStats() {
   card(o.upcoming, 'Upcoming', 'Confirmed, today onwards', 'bookings:upcoming') +
   card(o.completedToday, 'Completed today', '', 'bookings:completed') +
   card(o.newFeedback, 'New feedback', o.newFeedback? 'Tap to read & reply' : 'All caught up', 'feedback:all', o.newFeedback? 'is-alert' : '') +
-  card(inr(o.revenueToday), "Today's value", 'Pay at shop', 'bookings:today') +
+  card(inr(o.revenueToday), "Today's value (real studios)", o.demoRevenueToday ? 'Demo excluded: ' + inr(o.demoRevenueToday) : 'Pay at shop · demo excluded', 'bookings:today') +
   card(o.deleteRequests, 'Delete requests',
     isSuperAdmin()
       ? (o.deleteRequests? 'Tap to approve / reject' : 'None waiting')
@@ -2272,6 +2319,8 @@ function adminShopCard(s) {
   <span class="count-pill${todayBk? ' has' : ''}">Today: ${todayBk} booking${todayBk === 1? '' : 's'}</span>
   <span class="count-pill">Total: ${allBk.length}${adminData.bookings.length >= 500? ' (latest 500)' : ''}</span>
   </p>
+  ${(s.status === 'pending' || s.status === 'rejected') && studioMissingForApproval(s).length
+    ? `<p class="admin-missing">Cannot approve yet — missing: ${esc(studioMissingForApproval(s).join(', '))}</p>` : ''}
   <div class="booking-actions">${adminActionButtons(s)}</div>
   </div>
   </article>`;
@@ -3062,7 +3111,8 @@ async function setStatus(studioId, status, btn) {
   done();
   if (error) {
   const msg = String(error.message || '');
-  if (/admin_only/.test(msg)) toast('Admin access only — your account is not admin yet.');
+  if (/studio_incomplete/.test(msg)) toast('Cannot approve yet — missing: ' + msg.replace(/^.*studio_incomplete:\s*/, '') + '.');
+  else if (/admin_only/.test(msg)) toast('Admin access only — your account is not admin yet.');
   else if (status === 'suspended' && (isMissingBackend(error) || /check|violates/i.test(msg))) toast(MIGRATION_MSG);
   else if (isMissingBackend(error)) toast(MIGRATION_MSG);
   else toast('Could not update — please try again.');
@@ -3338,15 +3388,13 @@ function alertPanelHtml() {
   </div>
   <div class="alert-actions">
   <button class="btn btn-ghost btn-sm" id="alertSoundToggle" type="button">${alertSoundOn()? 'Sound on' : 'Sound off'}</button>
-  <button class="btn btn-gold btn-sm" id="pushAlertsBtn" type="button"${(!pushReady || pushAlertsEnabled) ? ' disabled' : ''}>${pushAlertsEnabled ? 'Booking alerts enabled on this device ✓' : 'Enable booking alerts on this device'}</button>
+  ${pushReady ? `<button class="btn btn-gold btn-sm" id="pushAlertsBtn" type="button"${pushAlertsEnabled ? ' disabled' : ''}>${pushAlertsEnabled ? 'Booking alerts enabled on this device ✓' : 'Enable booking alerts on this device'}</button>` : ''}
   </div>
-  <p class="push-note">${pushAlertsEnabled
+  ${pushReady ? `<p class="push-note">${pushAlertsEnabled
     ? 'Booking alerts are on for this device.'
-    : !pushReady
-    ? 'Push alerts setup is pending from the Mudizo team — this button will start working once setup is complete. Until then, sound and popup alerts work while this dashboard is open.'
     : pushBlocked
     ? 'Notifications are blocked for Mudizo in this browser — allow notifications in browser settings, then tap the button.'
-    : 'Get booking alerts on this device, even when the dashboard is not open.'}</p>
+    : 'Get booking alerts on this device, even when the dashboard is not open.'}</p>` : ''}
   </div>`;
 }
 function urlBase64ToUint8Array(base64String) {
@@ -3440,9 +3488,16 @@ async function delayNextSlot(studioId, btn) {
       `${slot ? ' at ' + fmtTime(slot) : ''} informed — expected delay ` +
       `about ${mins} mins. Confirmed time unchanged.`;
     lastDelayResult[studioId] = { text };
-    toast(text);
     await loadMyData();
     renderDashboard();
+    toastUndo(text, async () => {
+      const { error: undoErr } = await sb.rpc('partner_undo_delay',
+        { p_booking_id: row.booking_id });
+      if (undoErr) throw undoErr;
+      delete lastDelayResult[studioId];
+      await loadMyData(); renderDashboard();
+      toast('Delay undone — customer informed time is back to normal.');
+    });
   } catch (e) {
     const msg = String((e && e.message) || '');
     if (isMissingBackend(e)) toast(MIGRATION_MSG);
@@ -3822,8 +3877,16 @@ async function quickBlock(studioId, minutes, btn) {
     const { data, error } = await sb.rpc('partner_quick_block', { p_studio_id: studioId, p_minutes: minutes });
     if (error) throw error;
     const row = Array.isArray(data) ? data[0] : data;
-    toast(`Walk-in slot blocked for ${minutes} minutes${row && row.slot_time ? ' from ' + fmtTime(row.slot_time) : ''}. Online booking cannot take it.`);
     await loadMyData(); renderDashboard();
+    toastUndo(`Walk-in slot blocked for ${minutes} minutes${row && row.slot_time ? ' from ' + fmtTime(row.slot_time) : ''}. Online booking cannot take it.`,
+      async () => {
+        if (!row || !row.id) throw new Error('no_block_id');
+        const { error: undoErr } = await sb.rpc('partner_cancel_booking',
+          { p_booking_id: row.id, p_reason: 'other', p_note: null });
+        if (undoErr) throw undoErr;
+        await loadMyData(); renderDashboard();
+        toast('Walk-in block removed — slot is open again.');
+      });
   } catch (e) {
     const msg = String((e && e.message) || '');
     if (isMissingBackend(e)) toast(MIGRATION_MSG);
@@ -3953,7 +4016,8 @@ function adminReportText(r) {
   return [
   `Mudizo daily report — ${fmtDate(r.date)}`,
   `Bookings: ${r.bookings} (confirmed ${r.confirmed}, completed ${r.completed}, cancelled ${r.cancelled}, no-show ${r.no_show})`,
-  `Income value: ${inr(r.income)} (completed ${inr(r.completed_income)}) — pay at shop`,
+  `Income value (real studios): ${inr(r.income)} (completed ${inr(r.completed_income)}) — pay at shop`,
+  ...(r.demo_bookings != null ? [`Demo studios (excluded above): ${r.demo_bookings} bookings, ${inr(r.demo_income || 0)}`] : []),
   `Shops: ${r.live_shops} live, ${r.pending_shops} pending, ${r.new_shops} new today`,
   `Feedback: ${r.feedback} today, ${r.new_feedback} waiting`,
   `Reviews today: ${r.reviews}`,
@@ -3988,8 +4052,9 @@ function renderAdminReportTab() {
   ${stat(r.completed, '✓ Completed')}
   ${stat(r.cancelled, 'Cancelled')}
   ${stat(r.no_show, 'No-show')}
-  ${stat(inr(r.income), 'Income value (pay at shop)')}
+  ${stat(inr(r.income), 'Income value — real studios (pay at shop)')}
   ${stat(inr(r.completed_income), 'Completed income')}
+  ${r.demo_bookings != null ? stat(r.demo_bookings + ' · ' + inr(r.demo_income || 0), 'Demo bookings · value (excluded)') : ''}
   ${stat(r.new_shops, 'New shops')}
   ${stat(r.live_shops, 'Live shops')}
   ${stat(r.pending_shops, 'Pending shops')}

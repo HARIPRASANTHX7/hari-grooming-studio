@@ -507,6 +507,7 @@ function mapStudio(row, services, barbers, reviews) {
   barbers: barbers.map(b => ({
   id: b.slug || b.id, dbId: b.id, name: b.name, role: b.role || 'Barber',
   exp: b.experience_label || '', rating: Number(b.rating) || 0,
+  onlineEnabled: b.online_enabled !== false,
   img: safeImg(b.image_url, FACE(11))
   })),
   reviewsList: reviews.map(r => ({ name: r.customer_name, rating: r.rating, text: r.review_text || '', date: r.created_at || null, reply: r.partner_reply || '' }))
@@ -535,7 +536,13 @@ async function loadStudios() {
   return r;
   }),
   sb.from('services').select('id, studio_id, slug, name, description, price, duration_min, is_active').eq('is_active', true),
-  sb.from('barbers').select('id, studio_id, slug, name, role, experience_label, rating, image_url, is_active').eq('is_active', true),
+  sb.from('barbers').select('id, studio_id, slug, name, role, experience_label, rating, image_url, is_active, online_enabled').eq('is_active', true)
+ .then(async (r) => {
+  if (r.error && /online_enabled|column|schema cache/i.test(String(r.error.message || ''))) {
+  return sb.from('barbers').select('id, studio_id, slug, name, role, experience_label, rating, image_url, is_active').eq('is_active', true);
+  }
+  return r;
+  }),
   sb.from('reviews').select('id, studio_id, customer_name, rating, review_text, partner_reply, created_at')
  .order('created_at', { ascending: false }).limit(500)
  .then(async (r) => {
@@ -2224,6 +2231,7 @@ function stepHtml(s) {
   </div>
   ${payAtShopHtml(b.price)}
   <button class="btn btn-ghost btn-block" id="doneWhatsApp" type="button" style="margin-top:12px">Send confirmation to WhatsApp</button>
+  <button class="btn btn-ghost btn-block" id="doneCalendar" type="button" style="margin-top:8px">Add to Calendar</button>
   <div class="btn-row">
   <button class="btn btn-gold" id="doneBookings">View my bookings</button>
   <button class="btn btn-ghost" id="doneClose">Done</button>
@@ -2476,6 +2484,8 @@ function wireStep(s) {
   $('doneBookings').addEventListener('click', () => closeSheet(() => showView('bookings')));
   const waBtn = $('doneWhatsApp');
   if (waBtn) waBtn.addEventListener('click', () => shareBookingWhatsApp(lastBooking, lastBooking && lastBooking.id));
+  const calBtn = $('doneCalendar');
+  if (calBtn) calBtn.addEventListener('click', () => downloadBookingIcs(lastBooking, lastBooking && lastBooking.id));
   }
 }
 
@@ -3704,11 +3714,13 @@ async function renderPushAlertsRow() {
     btn.disabled = disabled;
     note.textContent = text;
   };
+  const row = btn.closest('.settings-push');
   if (!vapidPublicKey()) {
-    set('Pending', true,
-      'Push alerts setup pending — in-app Updates still work.');
+    /* No dead toggle: hide the whole row until push is set up. */
+    if (row) row.hidden = true;
     return;
   }
+  if (row) row.hidden = false;
   if (!('Notification' in window) ||
       !('serviceWorker' in navigator) ||
       !('PushManager' in window)) {
@@ -3907,6 +3919,8 @@ function bookingCardHtml(e) {
     : status === 'completed' ? `<p class="pay-line done">✓ Completed · ${inr(b.price || 0)} paid at shop</p>`
     : (status === 'confirmed' && past) ? '<p class="past-note">Visit time over — studio will mark it completed.</p>' : ''}
   ${b.bookedForName ? `<p class="booking-note">For: <strong>${esc(b.bookedForName)}</strong></p>` : ''}
+  ${upcoming && studio && b.barberName && b.barberName !== 'Any barber' && studio.barbers.some(x => x.name === b.barberName && x.onlineEnabled === false)
+    ? `<p class="booking-note">Your barber ${esc(b.barberName)} is currently offline for online bookings — another barber will serve you, or the studio will inform you here.</p>` : ''}
   ${status === 'confirmed' ? partnerStatusHtml(e, b) + ownStatusHtml(e) : ''}
   ${b.partnerMessage ? `<p class="booking-note">Studio message: ${esc(b.partnerMessage)}</p>` : ''}
   ${b.customerNote ? `<p class="booking-note">Your note: ${esc(b.customerNote)}</p>` : ''}
@@ -3916,6 +3930,7 @@ function bookingCardHtml(e) {
   ${status === 'completed' ? reviewBoxHtml(e, b) : ''}
   <div class="booking-actions">
   ${upcoming ? `<button class="btn btn-gold btn-sm" data-wa-confirm="${esc(e.code)}">WhatsApp confirmation</button>
+  <button class="btn btn-ghost btn-sm" data-ics="${esc(e.code)}">Add to Calendar</button>
   ${studio ? `<a class="btn btn-ghost btn-sm" href="${esc(directionsUrl(studio))}" target="_blank" rel="noopener">Directions</a>` : ''}
   ${e.dbId && (b.rescheduleCount || 0) < 3 ? `<button class="btn btn-ghost btn-sm" data-reschedule="${esc(e.code)}">Reschedule</button>` : ''}
   <button class="btn btn-danger btn-sm" data-cancel="${esc(e.code)}">Cancel</button>` : ''}
@@ -3993,6 +4008,11 @@ function renderMyBookings() {
   $('myBookings').querySelectorAll('[data-booking-status]').forEach(btn =>
   btn.addEventListener('click', () =>
   sendBookingStatus(btn.dataset.bookingCode, btn.dataset.bookingStatus)));
+  $('myBookings').querySelectorAll('[data-ics]').forEach(btn =>
+  btn.addEventListener('click', () => {
+  const entry = mergedBookings().find(x => x.code === btn.dataset.ics);
+  if (entry) downloadBookingIcs(entry.snapshot || {}, entry.code);
+  }));
   $('myBookings').querySelectorAll('[data-wa-confirm]').forEach(btn =>
   btn.addEventListener('click', () => {
   const entry = mergedBookings().find(x => x.code === btn.dataset.waConfirm);
@@ -4861,6 +4881,56 @@ function bookingWhatsAppText(b, code) {
   if (s) lines.push('Directions: ' + directionsUrl(s));
   lines.push('', 'Book your chair, no waiting: https://mudizo.vercel.app');
   return lines.join('\n');
+}
+/* Add to Calendar (.ics download, Asia/Kolkata). */
+function downloadBookingIcs(b, code) {
+  b = b || {};
+  if (!b.date || !b.time) { toast('Booking time not available.'); return; }
+  const s = (b.studioId && findStudio(b.studioId)) ||
+  STUDIOS.find(x => x.dbId && b.studioDbId && x.dbId === b.studioDbId) || null;
+  const dur = Number(b.totalDuration || b.duration) || 30;
+  const [y, mo, d] = String(b.date).slice(0, 10).split('-').map(Number);
+  const [hh, mm] = String(b.time).slice(0, 5).split(':').map(Number);
+  const pad = (n) => String(n).padStart(2, '0');
+  const stamp = (dt) => dt.getUTCFullYear() + pad(dt.getUTCMonth() + 1) +
+    pad(dt.getUTCDate()) + 'T' + pad(dt.getUTCHours()) + pad(dt.getUTCMinutes()) + '00';
+  const start = new Date(Date.UTC(y, mo - 1, d, hh, mm));
+  const end = new Date(start.getTime() + dur * 60000);
+  const escIcs = (t) => String(t || '').replace(/\\/g, '\\\\')
+    .replace(/;/g, '\\;').replace(/,/g, '\\,').replace(/\n/g, '\\n');
+  const studioName = b.studioName || (s && s.name) || 'Studio';
+  const lines = [
+    'BEGIN:VCALENDAR', 'VERSION:2.0', 'PRODID:-//Mudizo//Booking//EN',
+    'BEGIN:VTIMEZONE', 'TZID:Asia/Kolkata',
+    'BEGIN:STANDARD', 'DTSTART:19700101T000000',
+    'TZOFFSETFROM:+0530', 'TZOFFSETTO:+0530', 'TZNAME:IST',
+    'END:STANDARD', 'END:VTIMEZONE',
+    'BEGIN:VEVENT',
+    'UID:' + escIcs(code || b.id || ('mudizo-' + b.date + b.time)) + '@mudizo',
+    'DTSTAMP:' + stamp(new Date()) + 'Z',
+    'DTSTART;TZID=Asia/Kolkata:' + stamp(start),
+    'DTEND;TZID=Asia/Kolkata:' + stamp(end),
+    'SUMMARY:' + escIcs('Mudizo — ' + studioName),
+    'LOCATION:' + escIcs(s ? addressLine(s) : [studioName, b.area].filter(Boolean).join(', ')),
+    'DESCRIPTION:' + escIcs([
+      (b.serviceNames || b.serviceName) ? 'Services: ' + (b.serviceNames || b.serviceName) : '',
+      b.barberName ? 'Barber: ' + b.barberName : '',
+      b.price != null ? 'Pay at shop: ' + inr(b.price) : '',
+      (code || b.id) ? 'Booking ID: ' + (code || b.id) : '',
+      'Please reach 5 minutes early.'
+    ].filter(Boolean).join('\n')),
+    'BEGIN:VALARM', 'TRIGGER:-PT60M', 'ACTION:DISPLAY',
+    'DESCRIPTION:' + escIcs('Mudizo booking in 1 hour — ' + studioName),
+    'END:VALARM', 'END:VEVENT', 'END:VCALENDAR'
+  ];
+  const blob = new Blob([lines.join('\r\n')], { type: 'text/calendar;charset=utf-8' });
+  const url = URL.createObjectURL(blob);
+  const a = document.createElement('a');
+  a.href = url;
+  a.download = 'mudizo-booking-' + String(code || b.id || b.date).replace(/[^A-Za-z0-9-]/g, '') + '.ics';
+  document.body.appendChild(a); a.click(); a.remove();
+  setTimeout(() => URL.revokeObjectURL(url), 4000);
+  toast('Calendar file downloaded — open it to add the booking.');
 }
 function shareBookingWhatsApp(b, code) {
   shareWhatsApp(bookingWhatsAppText(b, code));
