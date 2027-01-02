@@ -592,10 +592,7 @@ function busy(btn, label) {
 /* ---------- View switching (in place, animated, no scroll jumping) ---------- */
 const VIEWS = ['landing', 'dashboard', 'admin', 'about'];
 let currentView = 'landing';
-function closeMenuInternal() {
-  $('mobileNav').hidden = true;
-  $('hamburger').setAttribute('aria-expanded', 'false');
-}
+function closeMenuInternal() {}
 function showViewInternal(name, restoreScroll) {
   currentView = name;
   VIEWS.forEach(v => $('view-' + v).classList.toggle('is-active', v === name));
@@ -638,7 +635,6 @@ function showView(name, opts = {}) {
 function refreshChrome() {
   const loggedIn =!!currentUser;
   $('partnerNav').hidden =!loggedIn;
-  $('hamburger').hidden =!loggedIn;
   document.querySelectorAll('.admin-only').forEach(el => { el.hidden =!isAdmin(); });
   document.querySelectorAll('.super-only').forEach(el => { el.hidden =!isSuperAdmin(); });
   syncAdminWorkspaceTabs();
@@ -1908,8 +1904,6 @@ function renderDashboard() {
   const body = $('dashboardBody');
   if (currentUser &&!dataLoaded) { body.setAttribute('aria-busy', 'true'); body.innerHTML = skeletonPanels(3, 'Loading your studio…'); return; }
   body.removeAttribute('aria-busy');
-  $('dashboardSub').textContent = currentUser
- ? `Logged in as ${currentUser.email}` : 'Your bookings and services.';
 
   if (!myStudios.length) {
   body.innerHTML = `
@@ -1925,7 +1919,7 @@ function renderDashboard() {
   }
 
   const today = localToday();
-  body.innerHTML = alertPanelHtml() + partnerGroupNavHtml(myStudios[0].id) + myStudios.map(studio => {
+  body.innerHTML = partnerGroupNavHtml(myStudios[0].id) + myStudios.map(studio => {
   const services = myServices[studio.id] || [];
   const dayLists = partnerDayLists(studio.id).lists;
   /* Upcoming = still in the future (today later + tomorrow +
@@ -2041,13 +2035,17 @@ function renderDashboard() {
   </section>` : ''}
   ${partnerGroup === 'settings' ? `<section class="dash-group" aria-label="Settings">${dashGroupHead('settings', studio.id, 'Settings')}
   <div class="panel settings-list">
-  <button type="button" class="settings-row" id="settingsTheme"><span><strong>Theme</strong><small>Light / Dark</small></span><span>›</span></button>
+  <div class="settings-row"><span><strong>Account</strong><small>${esc(currentUser ? currentUser.email : '')}</small></span></div>
+  <button type="button" class="settings-row" id="settingsTheme"><span><strong>Theme</strong><small>${document.documentElement.dataset.theme === 'dark' ? 'Dark' : 'Light'} — tap to change</small></span><span>›</span></button>
+  <button type="button" class="settings-row" data-nav="about"><span><strong>About Mudizo</strong><small>Trust, privacy and how Mudizo works</small></span><span>›</span></button>
   <button type="button" class="settings-row" id="settingsLogout"><span><strong>Logout</strong><small>Sign out of partner</small></span><span>›</span></button>
-  </div></section>` : ''}`;
-  }).join('') + (partnerGroup === 'settings' ? `
+  </div>
+  ${alertPanelHtml()}
+  </section>` : ''}`;
+  }).join('') + (partnerGroup === 'studio' ? `
   <div class="btn-row" style="margin-top:8px;margin-bottom:24px">
   <button class="btn btn-ghost" id="dashRegisterAnother">+ Register another studio</button>
-  </div>` + dangerZoneHtml() : '');
+  </div>` : partnerGroup === 'settings' ? dangerZoneHtml() : '');
 
   body.querySelectorAll('[data-dash-jump]').forEach(btn =>
   btn.addEventListener('click', () => {
@@ -2058,8 +2056,8 @@ function renderDashboard() {
   btn.addEventListener('click', () => { studioPanel = btn.dataset.studioPanel; renderDashboard(); window.scrollTo({top:0}); }));
   body.querySelectorAll('[data-studio-back]').forEach(btn =>
   btn.addEventListener('click', () => { studioPanel = null; renderDashboard(); window.scrollTo({top:0}); }));
-  const stTheme = $('settingsTheme'); if (stTheme) stTheme.addEventListener('click', () => $('themeToggle').click());
-  const stLogout = $('settingsLogout'); if (stLogout) stLogout.addEventListener('click', () => $('logoutBtn').click());
+  const stTheme = $('settingsTheme'); if (stTheme) stTheme.addEventListener('click', () => { if (window.__mudizoTogglePartnerTheme) window.__mudizoTogglePartnerTheme(); renderDashboard(); });
+  const stLogout = $('settingsLogout'); if (stLogout) stLogout.addEventListener('click', logout); bindNav(body);
   body.querySelectorAll('[data-toggle-open]').forEach(btn =>
   btn.addEventListener('click', () => toggleOpen(btn.dataset.toggleOpen, btn)));
   body.querySelectorAll('[data-save-prices]').forEach(btn =>
@@ -6603,16 +6601,6 @@ async function init() {
   watchReveal(document);
   refreshChrome();
 
-  $('hamburger').addEventListener('click', () => {
-  const nav = $('mobileNav');
-  if (!nav.hidden) {
-    if (navHas('menu')) navCloseType('menu'); else closeMenuInternal();
-    return;
-  }
-  nav.hidden = false;
-  $('hamburger').setAttribute('aria-expanded', 'true');
-  if (!navRestoring && !navHas('menu')) navPush('menu', closeMenuInternal);
-  });
   $('tabLogin').addEventListener('click', () => showAuth('login'));
   $('tabRegister').addEventListener('click', () => showAuth('register'));
   $('loginForm').addEventListener('submit', submitLogin);
@@ -6620,8 +6608,6 @@ async function init() {
   $('partnerForm').addEventListener('submit', submitPartnerForm);
   $('successLogin').addEventListener('click', () => showView('dashboard'));
   $('successRegisterAnother').addEventListener('click', () => showAuth('register'));
-  $('logoutBtn').addEventListener('click', logout);
-  $('logoutBtnMobile').addEventListener('click', logout);
   $('adminSearch').addEventListener('input', (ev) => {
   adminSearch = ev.target.value;
   if (adminData) renderAdminShopsTab(); /* list only — search box keeps focus */
@@ -6883,18 +6869,16 @@ window.addEventListener('error', () => {
    splash-boot.js applies the saved choice before first paint. */
 (function initThemeToggle() {
   const btn = document.getElementById('themeToggle');
-  if (!btn) return;
   const apply = (theme, save) => {
     document.documentElement.dataset.theme = theme;
     const dark = theme === 'dark';
-    btn.textContent = dark ? 'Light' : 'Dark';
-    btn.setAttribute('aria-pressed', String(dark));
-    btn.setAttribute('aria-label', dark ? 'Switch to light mode' : 'Switch to dark mode');
+    if (btn) { btn.textContent = dark ? 'Light' : 'Dark'; btn.setAttribute('aria-pressed', String(dark)); }
     const meta = document.querySelector('meta[name="theme-color"]');
     if (meta) meta.setAttribute('content', dark ? '#12100c' : '#000000');
     if (save) { try { localStorage.setItem('mudizo-partner-theme', theme); } catch (e) { /* private mode */ } }
   };
   apply(document.documentElement.dataset.theme === 'dark' ? 'dark' : 'light', false);
-  btn.addEventListener('click', () =>
-    apply(document.documentElement.dataset.theme === 'dark' ? 'light' : 'dark', true));
+  window.__mudizoTogglePartnerTheme = () =>
+    apply(document.documentElement.dataset.theme === 'dark' ? 'light' : 'dark', true);
+  if (btn) btn.addEventListener('click', window.__mudizoTogglePartnerTheme);
 })();
