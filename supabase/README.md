@@ -408,6 +408,9 @@ later file after it, in order):
    Suspend instead. Idempotent; run after `admin-roles.sql`.
    (Later feature migrations after 19 are documented in
    their own file headers.)
+21. `partner-waitlist-alerts.sql` — partner slot-opened
+    prompt; returns no customer name/mobile/id. Idempotent;
+    run after `delete-guard.sql`, before matching frontend.
 
 Deploy order: run migrations 3 and 4 first, then push the
 frontend. The mobile number itself is **not OTP-verified**
