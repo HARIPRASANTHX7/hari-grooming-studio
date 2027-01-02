@@ -506,8 +506,8 @@ function mapStudio(row, services, barbers, reviews) {
   about: row.about || '',
   services: services.map(x => ({
   id: x.slug || x.id, dbId: x.id, name: x.name, desc: x.description || '',
-  price: x.price, duration: x.duration_min
-  })),
+  price: x.price, duration: x.duration_min, isPopular: x.is_popular === true
+  })).sort((a, b) => (b.isPopular === a.isPopular) ? 0 : b.isPopular ? 1 : -1),
   barbers: barbers.map(b => ({
   id: b.slug || b.id, dbId: b.id, name: b.name, role: b.role || 'Barber',
   exp: b.experience_label || '', rating: Number(b.rating) || 0,
@@ -539,7 +539,13 @@ async function loadStudios() {
   }
   return r;
   }),
-  sb.from('services').select('id, studio_id, slug, name, description, price, duration_min, is_active').eq('is_active', true),
+  (async () => {
+  const cols = 'id, studio_id, slug, name, description, price, duration_min, is_active';
+  let res = await sb.from('services').select(cols + ', is_popular').eq('is_active', true);
+  if (res.error && /is_popular|column|schema cache/i.test(String(res.error.message || '')))
+    res = await sb.from('services').select(cols).eq('is_active', true);
+  return res;
+  })(),
   sb.from('barbers').select('id, studio_id, slug, name, role, experience_label, rating, image_url, is_active, online_enabled').eq('is_active', true)
  .then(async (r) => {
   if (r.error && /online_enabled|column|schema cache/i.test(String(r.error.message || ''))) {
@@ -728,6 +734,13 @@ const isOpenNow = (studio) => {
   return mins >= studio.openHour * 60 && mins < studio.closeHour * 60;
 };
 const demoBadge = (s) => s && s.isDemo ? '<span class="demo-badge" title="Demo studio — for testing">DEMO</span>' : '';
+/* Honest rating: demo studios keep sample rating (labelled DEMO);
+   real studios show stars only with 3+ real reviews. */
+const realReviewCount = (s) => (s && Array.isArray(s.reviewsList)) ? s.reviewsList.length : 0;
+const showRating = (s) => !!s && (s.isDemo || realReviewCount(s) >= 3);
+const ratingPillHtml = (s) => showRating(s)
+  ? `<span class="rating">${s.rating.toFixed(1)} ★</span>`
+  : '<span class="rating new-studio">New studio</span>';
 const stars = (r) => '★★★★★'.slice(0, Math.round(r)) + '☆☆☆☆☆'.slice(0, 5 - Math.round(r));
 const reducedMotion = () => window.matchMedia('(prefers-reduced-motion: reduce)').matches;
 
@@ -1128,8 +1141,8 @@ function renderStudios(immediate = false) {
   aria-pressed="${String(!!(s.dbId && favouriteIds.has(s.dbId)))}">${s.dbId && favouriteIds.has(s.dbId)? '♥' : '♡'}</button>
   <div class="studio-body">
   <div class="studio-top">
-  <button class="studio-name" data-open="${esc(s.id)}">${esc(s.name)} ${demoBadge(s)} <span class="verified-badge" title="Approved by Mudizo">✓ Verified</span></button>
-  <span class="rating">${s.rating.toFixed(1)} ★</span>
+  <button class="studio-name" data-open="${esc(s.id)}">${esc(s.name)} ${demoBadge(s)} <span class="verified-badge" title="Approved by Mudizo">✓ Verified Studio</span></button>
+  ${ratingPillHtml(s)}
   </div>
   <p class="studio-meta">${esc(s.area)}${distanceLabel(s)? ' · ' + esc(distanceLabel(s)) : ''} · <span class="${open? 'open-now' : 'closed-now'}">${open? 'Open now' : 'Closed'}</span></p>
   ${availabilityLineHtml(s)}
@@ -1203,7 +1216,7 @@ function buildSuggestions(raw) {
   studios.filter(s => s.name.toLowerCase().includes(q) || s.area.toLowerCase().includes(q))
     .sort((a, b) => rank(a.name) - rank(b.name) || b.rating - a.rating)
     .slice(0, 4)
-    .forEach(s => items.push({ type: 'Studio', label: s.name, sub: s.area + ' · ' + s.rating.toFixed(1) + ' ★', studioId: s.id }));
+    .forEach(s => items.push({ type: 'Studio', label: s.name, sub: s.area + (showRating(s) ? ' · ' + s.rating.toFixed(1) + ' ★' : ' · New studio'), studioId: s.id }));
   [...new Set(studios.map(s => s.area).filter(Boolean))]
     .filter(a => a.toLowerCase().includes(q))
     .sort((a, b) => rank(a) - rank(b))
@@ -1221,7 +1234,7 @@ function buildSuggestions(raw) {
   if (area) near.push({ type: 'Suggested', label: area, sub: 'Did you mean this area?', value: area });
   nearestStudios(4).forEach(s => near.push({
     type: 'Suggested', label: s.name,
-    sub: s.area + (userLocation && distanceLabel(s) ? ' · ' + distanceLabel(s) : ' · ' + s.rating.toFixed(1) + ' ★'),
+    sub: s.area + (userLocation && distanceLabel(s) ? ' · ' + distanceLabel(s) : showRating(s) ? ' · ' + s.rating.toFixed(1) + ' ★' : ' · New studio'),
     studioId: s.id
   }));
   return { heading: 'Not available here — suggested near you', items: near };
@@ -1348,8 +1361,8 @@ function openStudio(id) {
   <img src="${esc(imgAt(s.photo, 1400))}" srcset="${esc(imgSrcset(s.photo, [900, 1400, 1800]))}" sizes="(max-width: 1100px) 100vw, 1100px" alt="${esc(s.name)}" loading="eager" decoding="async" fetchpriority="high">
   <div class="shade"></div>
   <div class="detail-hero-text">
-  <h2>${esc(s.name)} ${demoBadge(s)} <span class="verified-badge">✓ Verified</span></h2>
-  <p><span class="rating">${s.rating.toFixed(1)} ★</span> ${s.reviews.toLocaleString('en-IN')} reviews · ${esc(s.area)}${distanceLabel(s)? ' · ' + esc(distanceLabel(s)) : ''} · ${open? 'Open now' : 'Closed now'}</p>
+  <h2>${esc(s.name)} ${demoBadge(s)} <span class="verified-badge">✓ Verified Studio</span></h2>
+  <p>${showRating(s) ? `<span class="rating">${s.rating.toFixed(1)} ★</span> ${s.reviews.toLocaleString('en-IN')} reviews · ` : 'New on Mudizo · '} ${esc(s.area)}${distanceLabel(s)? ' · ' + esc(distanceLabel(s)) : ''} · ${open? 'Open now' : 'Closed now'}</p>
   </div>
   </div>
   ${s.isDemo ? '<p class="demo-note">Demo studio · sample ratings & reviews</p>' : ''}
@@ -1360,7 +1373,7 @@ function openStudio(id) {
   <h3>Services</h3>
   ${s.services.length? s.services.map(x => `
   <div class="service-row">
-  <div><strong>${esc(x.name)}</strong><p>${x.duration} mins</p></div>
+  <div><strong>${esc(x.name)}${x.isPopular ? ' <span class="popular-badge">Popular</span>' : ''}</strong><p>${x.duration} mins</p></div>
   <div class="service-side">
   <div class="service-price"><strong>${inr(x.price)}</strong></div>
   <button class="btn btn-ghost btn-sm" data-book-service="${esc(x.id)}">Book</button>
@@ -1381,10 +1394,9 @@ function openStudio(id) {
   <span class="stars" aria-label="Rated ${b.rating}">${stars(b.rating)}</span>
   </div>`).join('')
   : '<p class="about">Barber details coming soon.</p>'}
-  <h3>Reviews</h3>
-  ${s.reviewsList.length? s.reviewsList.map(r => `
+  ${s.reviewsList.length? '<h3>Reviews</h3>' + s.reviewsList.map(r => `
   <div class="review"><strong>${esc(r.name)}</strong> <span class="stars">${stars(r.rating)}</span>${r.date? ` <span class="review-date">${esc(fmtReviewDate(r.date))}</span>` : ''}${r.text? `<p>${esc(r.text)}</p>` : ''}${r.reply? `<p class="review-reply">Studio reply: ${esc(r.reply)}</p>` : ''}</div>`).join('')
-  : '<p class="about">No reviews yet — be the first to visit.</p>'}
+  : ''}
   </div>
   </div>
   <aside class="panel sticky-book">
@@ -1433,7 +1445,7 @@ function openStudio(id) {
   slides in within the same sheet. Selecting auto-advances. */
 /* Multi-service: serviceIds is the selection (1..5); serviceId
   stays as the first/primary service for older code paths. */
-const booking = { studioId: null, serviceId: null, serviceIds: [], barberId: 'any', date: null, time: null, note: '', bookedForMode: 'myself', bookedForName: '', waitlistId: null, reschedule: null };
+const booking = { studioId: null, serviceId: null, serviceIds: [], barberId: 'any', date: null, time: null, note: '', bookedForMode: 'myself', bookedForName: '', waitlistId: null, reschedule: null, commitment: false };
 const MAX_SERVICES = 5;
 let sheetStep = 1; // 1 Service · 2 Barber · 3 Date & time · 4 Details · 5 Done
 let sheetOpen = false;
@@ -1924,6 +1936,7 @@ function startBooking(studioId, serviceId = null, opts = {}) {
   booking.note = '';
   booking.bookedForMode = 'myself';
   booking.bookedForName = '';
+  booking.commitment = false;
   const dur = totalDuration();
   /* Start on the first day that actually has a free FUTURE slot, so
   opening the sheet at 8 PM doesn't land on a dead today. */
@@ -2082,7 +2095,7 @@ function renderSheet(direction = 'next') {
  ? (!currentUser? 'Login to confirm' : 'Confirm booking ✓') : 'Next →';
   next.disabled = (sheetStep === 1 &&!picked.length) ||
   (sheetStep === 3 && (!booking.time || isPastSlot(booking.date, booking.time) || isClosedDay(s, booking.date))) ||
-  (sheetStep === 4 && (!!blockedUntil() || (currentUser &&!emailVerified()) || bookingForConsistency().inconsistent || !picked.length));
+  (sheetStep === 4 && (!!blockedUntil() || (currentUser &&!emailVerified()) || bookingForConsistency().inconsistent || !picked.length || (currentUser && !booking.commitment)));
 }
 
 function stepHtml(s) {
@@ -2104,7 +2117,7 @@ function stepHtml(s) {
   const incompatible = !pickedIds.has(x.id) && !included ? incompatibleWithSelection(x, picked) : null;
   return `
   <button class="option ${pickedIds.has(x.id)? 'is-selected' : ''} ${included || incompatible ? 'is-included' : ''}" data-service="${esc(x.id)}" aria-pressed="${pickedIds.has(x.id)}" ${included || incompatible ? 'aria-disabled="true"' : ''}>
-  <span><strong>${esc(x.name)}</strong><p>${x.duration} mins${included ? ' · Already included in your selection' : incompatible ? ' · ' + esc(incompatible) : ''}</p></span>
+  <span><strong>${esc(x.name)}${x.isPopular ? ' <span class="popular-badge">Popular</span>' : ''}</strong><p>${x.duration} mins${included ? ' · Already included in your selection' : incompatible ? ' · ' + esc(incompatible) : ''}</p></span>
   <span class="opt-price">${inr(x.price)}</span>
   <span class="check-mark">✓</span>
   </button>`; }).join('')}</div>
@@ -2140,7 +2153,7 @@ function stepHtml(s) {
   }).join('')}</div>
   <p class="sheet-subhead">Available slots</p>
   <p class="slot-duration-note">${esc(servicesLabel())} · total ${totalDuration()} mins${booking.time? ` · ${esc(timeRangeLabel(booking.time))}` : ' — select a start time to see the end time'}</p>
-  <div class="slot-legend"><span><i class="dot free"></i>Available</span><span><i class="dot sel"></i>Selected</span><span><i class="dot taken"></i>Sold — tap to join waiting list (not confirmed)</span></div>
+  <div class="slot-legend"><span><i class="dot free"></i>Available</span><span><i class="dot sel"></i>Selected</span><span><i class="dot taken"></i>Full — tap to join waiting list (not confirmed)</span></div>
   <div class="slot-groups" id="bookingSlots">${slotsHtml(s)}</div>`;
   }
   if (sheetStep === 4) {
@@ -2227,6 +2240,8 @@ function stepHtml(s) {
   ${booking.bookedForMode !== 'myself' && booking.bookedForName? `<div><span>Booking for</span><strong>${esc(booking.bookedForName)}</strong></div>` : ''}
   </div>
   ${payAtShopHtml(totalPrice())}
+  <label class="commitment-check"><input type="checkbox" id="commitmentCheck" ${booking.commitment ? 'checked' : ''}>
+  <span>I'll arrive 5 mins early — or cancel in the app if my plans change.</span></label>
   <p class="fine" style="text-align:center">Max 2 upcoming bookings per account.</p>`;
   }
   /* Step 5 — Done, still inside the same sheet */
@@ -2296,7 +2311,7 @@ function slotsHtml(s) {
  .filter(x => x.list.length);
   const anySold = times.some(t => stateOf(t) === 'sold');
   const waitNote = anySold
- ? '<p class="fine waitlist-fine">SOLD slots: you may join the waiting list if you wish. It is not a booking — getting the slot is not guaranteed. We will inform you in My Bookings only if someone cancels.</p>' : '';
+ ? '<p class="fine waitlist-fine">These times are full. You can join the waiting list if you wish — it is not a booking yet, and we will inform you in My Bookings if a slot opens.</p>' : '';
   return soldNoticeHtml(s) + note + waitNote + groups.map(x => `
   <div class="slot-group">
   <p class="slot-group-title">${x.g}</p>
@@ -2484,6 +2499,14 @@ function wireStep(s) {
   const err = $('errBookedFor');
   if (err) err.textContent = '';
   });
+  const commitEl = $('commitmentCheck');
+  if (commitEl) commitEl.addEventListener('change', () => {
+  booking.commitment = commitEl.checked;
+  const nextBtn = $('sheetNext');
+  if (nextBtn) nextBtn.disabled = !booking.commitment || !!blockedUntil() ||
+    (currentUser && !emailVerified()) || bookingForConsistency().inconsistent ||
+    !selectedServices().length;
+  });
   const noteEl = $('custNote');
   if (noteEl) noteEl.addEventListener('input', () => {
   booking.note = noteEl.value.slice(0, 200);
@@ -2540,6 +2563,7 @@ async function confirmBooking() {
   return;
   }
   if (!currentUser) { loginWithGoogle(); return; }
+  if (!booking.commitment) { toast('Please tick the arrival promise to confirm.'); return; }
   if (blockedUntil()) { toast(friendlyVerifyError({ message: 'booking_blocked' })); return; }
   if (!emailVerified()) { toast(friendlyVerifyError({ message: 'email_not_verified' })); return; }
   if (!verificationReady) { toast('Verification update is not live yet — please try again shortly.'); return; }
@@ -3548,7 +3572,7 @@ function partnerStatusHtml(e, b) {
     return '<p class="booking-status-line is-ready"><strong>Chair ready</strong> — the studio is ready for you.</p>';
   const delay = statusDelayMins(row);
   const expected = expectedStartLabel(b, row);
-  return `<p class="booking-status-line is-delay"><strong>Studio running about ${delay} mins late</strong>${expected ? ` — expected start around ${esc(expected)}` : ''}.</p>`;
+  return `<p class="booking-status-line is-delay"><strong>Studio is running a little late (about ${delay} mins)</strong>${expected ? ` — expected start around ${esc(expected)}` : ''}.</p>`;
 }
 function ownStatusHtml(e) {
   const row = e.dbId ? latestOwnStatus(e.dbId) : null;
@@ -3927,6 +3951,12 @@ function bookingCardHtml(e) {
   </div>
   <h3 class="booking-studio">${esc(b.studioName || 'Studio')}${b.area ? ' · ' + esc(b.area) : ''}</h3>
   <p class="booking-meta">${esc(b.serviceNames || b.serviceName || '')} · with ${esc(b.barberName || 'Any barber')}</p>
+  ${upcoming ? `<div class="booking-pass">
+    <span class="booking-pass-dot" aria-hidden="true"></span>
+    <div class="booking-pass-main"><strong>Booking Pass · ${esc(String(e.code).replace(/^MDZ-/, '').slice(-6))}</strong>
+    <span>${esc(b.studioName || 'Studio')} · ${esc(b.barberName || 'Any barber')} · ${esc(dayLabel)} ${b.time ? esc(fmtTime(b.time)) : ''}</span>
+    <small>Show this pass when you arrive.</small></div>
+  </div>` : ''}
   ${upcoming ? `<p class="pay-line">Pay at shop: <strong>${inr(b.price || 0)}</strong></p>`
     : status === 'completed' ? `<p class="pay-line done">✓ Completed · ${inr(b.price || 0)} paid at shop</p>`
     : (status === 'confirmed' && past) ? '<p class="past-note">Visit time over — studio will mark it completed.</p>' : ''}
@@ -4485,7 +4515,7 @@ function miniStudioCard(s) {
   return `<button class="mini-card" data-mini-open="${esc(s.id)}" type="button">
   <img src="${esc(imgAt(s.photo, 600))}" srcset="${esc(imgSrcset(s.photo, [400, 600]))}" sizes="200px" alt="" loading="lazy" decoding="async">
   <span class="mini-card-body"><strong>${esc(s.name)} ${demoBadge(s)}</strong>
-  <small>${esc(s.area)} · ${s.rating.toFixed(1)} ★ · From ${esc(priceLabel(s))}</small></span>
+  <small>${esc(s.area)}${showRating(s) ? ' · ' + s.rating.toFixed(1) + ' ★' : ' · New studio'} · From ${esc(priceLabel(s))}</small></span>
   </button>`;
 }
 function wireMiniCards(wrap) {

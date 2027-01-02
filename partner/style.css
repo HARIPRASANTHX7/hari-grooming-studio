@@ -1427,3 +1427,12 @@ input:focus,select:focus,textarea:focus{border-color:var(--gold);box-shadow:0 0 
 }
 .toast-undo{background:var(--gold,#c9a227);color:#111;border:0;border-radius:8px;padding:6px 14px;font-weight:700;margin-left:8px;cursor:pointer;min-height:36px}
 .admin-missing{color:#b3261e;font-size:.88rem;font-weight:600;margin:.35rem 0}
+
+/* Psychological polish */
+.popular-badge{display:inline-block;padding:1px 7px;border-radius:999px;background:#f5c542;color:#231a00;font-size:.65rem;font-weight:800;vertical-align:middle}
+.next-up{border:1.5px solid #c9a227}
+.next-up-label{letter-spacing:1.5px;text-transform:uppercase;font-size:.72rem;font-weight:800;color:var(--muted);margin:0}
+.next-up h3{margin:4px 0}
+.next-up-actions{display:flex;gap:10px;flex-wrap:wrap;margin:12px 0}
+.next-up-actions .btn{flex:1;min-height:52px;font-size:1rem}
+.today-strip{display:flex;gap:16px;flex-wrap:wrap;padding-top:10px;border-top:1px solid var(--border);font-size:.92rem}

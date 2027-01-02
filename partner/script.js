@@ -832,7 +832,13 @@ async function loadMyData() {
   if (!studios.length) { dataLoaded = true; return; }
   const ids = studios.map(s => s.id);
   const [services, barbers, bookings] = await Promise.all([
-  sb.from('services').select('id, studio_id, slug, name, description, price, duration_min, is_active').in('studio_id', ids).eq('is_active', true).order('price'),
+  (async () => {
+  const cols = 'id, studio_id, slug, name, description, price, duration_min, is_active';
+  let res = await sb.from('services').select(cols + ', is_popular').in('studio_id', ids).eq('is_active', true).order('price');
+  if (res.error && isMissingBackend(res.error))
+    res = await sb.from('services').select(cols).in('studio_id', ids).eq('is_active', true).order('price');
+  return res;
+  })(),
   (async () => {
   /* online_enabled may not exist yet — retry without it
      (missing column = every barber is an online chair). */
@@ -1811,6 +1817,45 @@ function partnerBookingsHtml(studio) {
   : `<div class="empty"><div class="empty-ico">M</div><h3>${empty[0]}</h3><p>${empty[1]}</p></div>`}`;
 }
 
+async function togglePopularService(studioId, serviceId, btn) {
+  const list = myServices[studioId] || [];
+  const svc = list.find(x => String(x.id) === String(serviceId));
+  if (!svc) return;
+  const turningOn = !svc.is_popular;
+  if (turningOn && list.filter(x => x.is_popular).length >= 3) {
+    toast('Maximum 3 Popular services — remove one first.'); return;
+  }
+  const done = busy(btn, 'Saving…');
+  try {
+    const { error } = await sb.from('services').update({ is_popular: turningOn }).eq('id', serviceId);
+    if (error) throw error;
+    svc.is_popular = turningOn;
+    toast(turningOn ? svc.name + ' marked Popular — shows first for customers.' : svc.name + ' removed from Popular.');
+    renderDashboard();
+  } catch (e) {
+    toast(isMissingBackend(e) ? MIGRATION_MSG : 'Could not save — please try again.');
+  } finally { done(); }
+}
+function nextUpHtml(studio, dayLists) {
+  const next = [...dayLists.today, ...dayLists.tomorrow][0] || null;
+  const todayAll = myBookings.filter(b => b.studio_id === studio.id && b.booking_date === localToday());
+  const completed = todayAll.filter(b => b.status === 'completed');
+  const earned = completed.reduce((sum, b) => sum + (Number(b.price) || 0), 0);
+  const strip = `<div class="today-strip"><span>Today: <strong>${completed.length} completed</strong></span><span>Earned: <strong>${inr(earned)}</strong></span><span>Upcoming: <strong>${dayLists.today.length}</strong></span></div>`;
+  if (!next) return `<div class="panel next-up">${strip}<p class="empty-note" style="margin-top:8px">No upcoming booking right now — new bookings will appear here.</p></div>`;
+  const chairReadySent = bookingStatusFeed.some(r => r.booking_id === next.id && r.kind === 'chair_ready' && bookingStatusSender(r) === 'partner');
+  const when = next.booking_date === localToday() ? 'Today' : 'Tomorrow';
+  return `<div class="panel next-up">
+  <p class="next-up-label">Next up</p>
+  <h3>${esc(next.customer_name)} · ${esc(bookingServiceNames(next))}</h3>
+  <p>${when} · ${esc(fmtTime(next.slot_time))} · with ${esc(next.barbers ? next.barbers.name : 'Any barber')} · ${inr(next.price)}</p>
+  ${next.is_walk_in ? '' : `<div class="next-up-actions">
+  <button class="btn btn-gold btn-lg" data-booking-status="chair_ready" data-booking="${next.id}" type="button"${chairReadySent ? ' disabled' : ''}>${chairReadySent ? 'Chair ready sent ✓' : 'Chair ready'}</button>
+  <button class="btn btn-ghost btn-lg" data-booking-status="delay_15" data-booking="${next.id}" type="button">15 mins delay</button>
+  </div>`}
+  ${strip}
+  </div>`;
+}
 function renderDashboard() {
   const body = $('dashboardBody');
   if (currentUser &&!dataLoaded) { body.setAttribute('aria-busy', 'true'); body.innerHTML = skeletonPanels(3, 'Loading your studio…'); return; }
@@ -1863,6 +1908,7 @@ function renderDashboard() {
   </div>
   </div>
 
+  ${nextUpHtml(studio, dayLists)}
   <div class="admin-stats">
   <div class="admin-stat"><strong>${dayLists.today.length}</strong><span>Today's bookings</span></div>
   <div class="admin-stat"><strong>${dayLists.tomorrow.length}</strong><span>Tomorrow's bookings</span></div>
@@ -1883,6 +1929,7 @@ function renderDashboard() {
   <h3>Shop poster QR</h3>
   <p style="color:var(--muted);font-size:.9rem">Print it for the mirror standee in your shop, where waiting customers will see it. They scan the QR and book your studio directly — next time, no waiting.</p>
   <button class="btn btn-gold" data-poster="${studio.id}" type="button">Show poster to print / download</button>
+  <button class="btn btn-ghost" data-share-shop="${studio.id}" data-share-name="${esc(studio.name)}" data-share-slug="${esc(studio.slug || studio.id)}" type="button">Share shop link on WhatsApp</button>
   </div>
 
   <details class="panel edit-panel">
@@ -1897,11 +1944,12 @@ function renderDashboard() {
   <div class="panel">
   <h3>Services &amp; prices</h3>
   <p style="color:var(--muted);font-size:.9rem;margin-bottom:8px">${services.length
- ? 'Edit a price and save — customers see the new price on the customer site.'
+ ? 'Edit a price and save — customers see the new price. Mark up to 3 services Popular; they show first.'
   : 'Add at least one service so customers can book online.'}</p>
   ${services.map(s => `
   <div class="price-edit-row">
-  <div><strong>${esc(s.name)}</strong><p>${s.duration_min} mins</p></div>
+  <div><strong>${esc(s.name)}${s.is_popular ? ' <span class="popular-badge">Popular</span>' : ''}</strong><p>${s.duration_min} mins</p>
+  <button class="btn btn-ghost btn-sm" data-popular-service="${s.id}" data-studio="${studio.id}" type="button">${s.is_popular ? 'Remove Popular' : 'Mark Popular'}</button></div>
   <span class="price-input">₹<input type="number" min="50" max="10000" value="${s.price}" data-price-for="${s.id}" aria-label="Price for ${esc(s.name)}"></span>
   <button class="btn btn-ghost btn-sm" data-remove-service="${s.id}" data-studio="${studio.id}" aria-label="Remove ${esc(s.name)}">Remove</button>
   </div>`).join('')}
@@ -1941,6 +1989,13 @@ function renderDashboard() {
   btn.addEventListener('click', () => toggleOpen(btn.dataset.toggleOpen, btn)));
   body.querySelectorAll('[data-save-prices]').forEach(btn =>
   btn.addEventListener('click', () => savePrices(btn.dataset.savePrices, btn)));
+  body.querySelectorAll('[data-share-shop]').forEach(btn =>
+  btn.addEventListener('click', () => {
+    const url = 'https://mudizo.vercel.app/customer/?studio=' + encodeURIComponent(btn.dataset.shareSlug);
+    window.open('https://wa.me/?text=' + encodeURIComponent(btn.dataset.shareName + ' is on Mudizo — book your chair, no waiting: ' + url), '_blank', 'noopener');
+  }));
+  body.querySelectorAll('[data-popular-service]').forEach(btn =>
+  btn.addEventListener('click', () => togglePopularService(btn.dataset.studio, btn.dataset.popularService, btn)));
   body.querySelectorAll('[data-add-service]').forEach(btn =>
   btn.addEventListener('click', () => addService(btn.dataset.addService, btn)));
   body.querySelectorAll('[data-remove-service]').forEach(btn =>
