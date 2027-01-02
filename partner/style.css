@@ -1587,3 +1587,13 @@ html[data-theme="dark"] .admin-tab-badge{background:#d4af37;color:#241b02}
 .settings-row small{display:block;color:var(--muted);margin-top:2px}
 .settings-row>span:last-child{font-size:1.4rem;color:var(--muted)}
 @media(max-width:640px){.dash-groups button{font-size:.78rem;padding:6px 1px}}
+
+/* Gemini verify: 5 tabs one row at 360, quick actions top */
+.dash-groups button{white-space:nowrap}
+.today-quick h3{margin:0 0 10px}
+.quick-grid{display:grid;grid-template-columns:1fr 1fr;gap:10px}
+.quick-grid .btn{min-height:52px}
+.quick-grid .btn:last-child{grid-column:1/-1}
+.quick-chairs{margin-top:14px;border-top:1px solid var(--line);padding-top:10px}
+.quick-chair{display:flex;align-items:center;justify-content:space-between;gap:12px;min-height:48px}
+@media(max-width:420px){.dash-groups{gap:4px}.dash-groups button{font-size:.72rem;padding:6px 0;letter-spacing:-.02em}}

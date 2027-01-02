@@ -1863,6 +1863,17 @@ async function togglePopularService(studioId, serviceId, btn) {
     toast(isMissingBackend(e) ? MIGRATION_MSG : 'Could not save — please try again.');
   } finally { done(); }
 }
+function todayQuickHtml(studio){
+ const barbers=myBarbers[studio.id]||[]; const result=lastDelayResult[studio.id];
+ return `<div class="panel today-quick"><h3>Quick actions</h3>
+ <div class="quick-grid">
+ <button class="btn btn-gold" data-quick-block="30" data-studio="${studio.id}" type="button">Walk-in · 30 min</button>
+ <button class="btn btn-ghost" data-quick-block="60" data-studio="${studio.id}" type="button">Walk-in · 60 min</button>
+ <button class="btn btn-ghost" data-delay-next="${studio.id}" type="button">Delay next · 15 min</button>
+ </div>${result?`<p class="delay-result" role="status">${esc(result.text)}</p>`:''}
+ ${barbers.length?`<div class="quick-chairs"><strong>Online chair</strong>${barbers.map(b=>{const on=b.online_enabled!==false;return `<div class="quick-chair"><span>${esc(b.name)} · ${on?'On':'Off'}</span><button class="switch" data-barber-online="${b.id}" data-studio="${studio.id}" role="switch" aria-checked="${String(on)}" aria-label="Online chair for ${esc(b.name)}" type="button"></button></div>`}).join('')}</div>`:''}
+ </div>`;
+}
 function nextUpHtml(studio, dayLists) {
   const next = [...dayLists.today, ...dayLists.tomorrow][0] || null;
   const todayAll = myBookings.filter(b => b.studio_id === studio.id && b.booking_date === localToday());
@@ -1929,6 +1940,8 @@ function renderDashboard() {
   return `
   ${partnerGroup === 'today' ? `<section class="dash-group" aria-label="Today">
   ${dashGroupHead('today', studio.id, 'Today')}
+  ${todayQuickHtml(studio)}
+  ${nextUpHtml(studio, dayLists)}
   <div class="panel studio-status-card">
   <img src="${esc(imgAt(safeImg(studio.image_url, DEFAULT_PHOTO), 1400))}" srcset="${esc(imgSrcset(safeImg(studio.image_url, DEFAULT_PHOTO), [800, 1200, 1600]))}" sizes="(max-width: 900px) 100vw, 900px" alt="${esc(studio.name)}" loading="eager" decoding="async" fetchpriority="high">
   <div>
@@ -1949,9 +1962,7 @@ function renderDashboard() {
   </div>
   </div>
 
-  ${nextUpHtml(studio, dayLists)}
   ${walkInPanelHtml(studio)}
-  ${delayNextPanelHtml(studio)}
   ${partnerBookingsHtml(studio, 'today')}
   </section>` : ''}
 
@@ -3877,11 +3888,6 @@ function walkInPanelHtml(studio) {
   { timeZone: 'Asia/Kolkata', hour12: false }).slice(0, 5);
   return `<div class="panel walkin-panel">
   <h3>Add walk-in customer</h3>
-  <div class="add-row" style="margin:.5rem 0">
-  <button class="btn btn-gold" data-quick-block="30" data-studio="${studio.id}" type="button">Block walk-in slot · 30 min</button>
-  <button class="btn btn-ghost" data-quick-block="60" data-studio="${studio.id}" type="button">Block 60 min</button>
-  </div>
-  <p style="color:var(--muted);font-size:.85rem">1-tap: blocks one free barber from now, so online customers cannot book that time. Cancel the block anytime to free it.</p>
   <p style="color:var(--muted);font-size:.9rem">Customer came directly to the shop? Add them here — the slot blocks for online booking, same as a normal booking. No mobile number needed.</p>
   ${services.length ? `
   <div class="walkin-form">
