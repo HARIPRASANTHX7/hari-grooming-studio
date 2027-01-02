@@ -2354,3 +2354,19 @@ body.modal-open .bottom-nav{display:none !important}
   .bottom-nav-btn:active,.detail-tab:active,.studio-card:hover{transform:none !important}
   .splash{display:none !important}
 }
+
+/* ===== Gemini QA round: keyboard, sheet height, gold dots ===== */
+/* Booking sheet may use up to 92dvh (footer stays pinned, body scrolls). */
+.sheet{max-height:92dvh}
+@media(max-width:640px){.sheet{max-height:92dvh}}
+/* Bottom-nav indicators are quiet gold dots, not red count pills.
+   Counts stay available to assistive tech via aria-label in JS. */
+.bottom-nav-badge{top:6px;left:calc(50% + 7px);width:10px;height:10px;
+  min-width:10px;padding:0;border-radius:50%;background:var(--gold);
+  border:2px solid var(--dark);font-size:0;line-height:0;color:transparent}
+/* On-screen keyboard open: nav + mini bar step aside so they never
+   float above / cover the field being typed in. */
+body.keyboard-open .bottom-nav,
+body.keyboard-open .booking-mini-bar{display:none !important}
+body.keyboard-open .toast{bottom:calc(18px + env(safe-area-inset-bottom))}
+@media(prefers-reduced-motion:reduce){.bottom-nav{transition:none !important}}

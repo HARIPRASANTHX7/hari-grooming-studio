@@ -1079,7 +1079,13 @@ function refreshBadges() {
     const el = $(id);
     if (!el) return;
     el.hidden = !n;
-    el.textContent = n > 9 ? '9+' : String(n || '');
+    if (id.indexOf('bottom') === 0) {
+      /* Bottom nav shows a gold dot only; count stays for screen readers. */
+      el.textContent = '';
+      el.setAttribute('aria-label', n ? n + ' new' : '');
+    } else {
+      el.textContent = n > 9 ? '9+' : String(n || '');
+    }
   };
   setBadge('bottomBookingsBadge', waitlistOpen);
   setBadge('navBookingsBadge', waitlistOpen);
@@ -5407,6 +5413,36 @@ function bindBottomNav() {
     });
   });
   syncNavActive(currentView);
+  bindKeyboardNavHide();
+}
+/* Hide the bottom nav while typing (search, note, feedback, assistant):
+   focus on a text field, or the visual viewport shrinking for the
+   on-screen keyboard, adds body.keyboard-open; blur restores it. */
+let keyboardNavBound = false;
+function bindKeyboardNavHide() {
+  if (keyboardNavBound) return;
+  keyboardNavBound = true;
+  const isField = (el) => !!el && (
+    el.tagName === 'TEXTAREA' || el.tagName === 'SELECT' ||
+    el.isContentEditable ||
+    (el.tagName === 'INPUT' &&
+      !/^(button|submit|checkbox|radio|file|range|color|hidden)$/i.test(el.type || 'text')));
+  let viewportKeyboard = false;
+  const sync = () => document.body.classList.toggle('keyboard-open',
+    viewportKeyboard || isField(document.activeElement));
+  document.addEventListener('focusin', sync);
+  document.addEventListener('focusout', () => setTimeout(sync, 0));
+  if (window.visualViewport) {
+    const base = () => Math.max(window.innerHeight,
+      document.documentElement.clientHeight || 0);
+    let full = base();
+    window.visualViewport.addEventListener('resize', () => {
+      full = Math.max(full, base());
+      viewportKeyboard = isField(document.activeElement) &&
+        (full - window.visualViewport.height) > 120;
+      sync();
+    });
+  }
 }
 
 /* Restore a booking interrupted by the Google redirect. */

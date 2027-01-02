@@ -1560,3 +1560,19 @@ html[data-theme="dark"] input[type="time"]{color-scheme:dark}
   html{scroll-behavior:auto}
 }
 @media(max-width:900px){.header-in{gap:var(--space-2)}}
+
+/* ===== Gemini QA round: badge contrast in both themes ===== */
+html[data-theme="dark"] .status.confirmed,
+html[data-theme="dark"] .status.approved,
+html[data-theme="dark"] .status.live{background:#173527;color:#7fe3ae}
+html[data-theme="dark"] .status.cancelled,
+html[data-theme="dark"] .status.rejected{background:#3d1d1a;color:#ffb4ab}
+html[data-theme="dark"] .status.completed{background:#2e7d52;color:#ffffff}
+html[data-theme="dark"] .status.no_show{background:#ff8a80;color:#2b0d0a}
+html[data-theme="dark"] .walkin-badge{background:#173527;color:#7fe3ae}
+html[data-theme="dark"] .demo-badge{color:#f0cd72;border-color:#c9a227}
+html[data-theme="dark"] .new-customer-badge,
+html[data-theme="dark"] .repeat-badge{background:#3a2f14;color:#f0cd72}
+html[data-theme="dark"] .count-pill.has{background:#173527;border-color:#4cc38a;color:#7fe3ae}
+html[data-theme="dark"] .nav-badge,
+html[data-theme="dark"] .admin-tab-badge{background:#d4af37;color:#241b02}
