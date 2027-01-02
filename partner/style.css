@@ -1561,7 +1561,7 @@ html[data-theme="dark"] input[type="time"]{color-scheme:dark}
 }
 @media(max-width:900px){.header-in{gap:var(--space-2)}}
 
-/* ===== Gemini QA round: badge contrast in both themes ===== */
+/* ===== QA round: badge contrast in both themes ===== */
 html[data-theme="dark"] .status.confirmed,
 html[data-theme="dark"] .status.approved,
 html[data-theme="dark"] .status.live{background:#173527;color:#7fe3ae}
@@ -1576,3 +1576,14 @@ html[data-theme="dark"] .repeat-badge{background:#3a2f14;color:#f0cd72}
 html[data-theme="dark"] .count-pill.has{background:#173527;border-color:#4cc38a;color:#7fe3ae}
 html[data-theme="dark"] .nav-badge,
 html[data-theme="dark"] .admin-tab-badge{background:#d4af37;color:#241b02}
+
+/* Partner simple structure: one group at a time, settings rows */
+.dash-groups{grid-template-columns:repeat(5,minmax(0,1fr))}
+.dash-groups button.is-active{background:var(--ink,#141417);color:var(--gold,#d4af37);border-color:var(--ink,#141417)}
+.settings-list{padding:6px}
+.settings-row{display:flex;align-items:center;justify-content:space-between;gap:12px;width:100%;min-height:60px;padding:12px 14px;background:transparent;border:0;border-bottom:1px solid var(--line);color:var(--ink);text-align:left;cursor:pointer;font:inherit}
+.settings-row:last-child{border-bottom:0}
+.settings-row strong{display:block;font-size:1rem}
+.settings-row small{display:block;color:var(--muted);margin-top:2px}
+.settings-row>span:last-child{font-size:1.4rem;color:var(--muted)}
+@media(max-width:640px){.dash-groups button{font-size:.78rem;padding:6px 1px}}

@@ -113,6 +113,8 @@ let partnerDayFilter = {}; // studio_id -> today|tomorrow|upcoming|past
 let myHolidays = []; // studio_holidays rows for own studios
 let myReviews = []; // reviews for own studios (reply)
 let partnerBarberFilter = {}; // studio_id -> barber name|'all'
+let partnerGroup = 'today'; // today|schedule|studio|insights|settings
+let studioPanel = null; // services|barbers|details|hours|poster|null
 let myCustomers = {}; // studio_id -> partner_customer_list rows
 let customerSearch = {}; // studio_id -> search text
 let knownBookingIds = null; // for new-booking alert (null = first load)
@@ -1785,14 +1787,13 @@ function partnerDayLists(studioId) {
   }
   };
 }
-function partnerBookingsHtml(studio) {
+function partnerBookingsHtml(studio, mode = 'today') {
   const { today, tomorrow, awaiting, lists } = partnerDayLists(studio.id);
-  const active = ['today', 'tomorrow', 'upcoming', 'past']
- .includes(partnerDayFilter[studio.id])
- ? partnerDayFilter[studio.id] : 'today';
-  const tabs = [
-  ['today', 'Today'], ['tomorrow', 'Tomorrow'],
-  ['upcoming', 'Upcoming'], ['past', 'Past / Completed']
+  const allowed = mode === 'today' ? ['today'] : ['tomorrow', 'upcoming', 'past'];
+  const active = allowed.includes(partnerDayFilter[studio.id])
+ ? partnerDayFilter[studio.id] : allowed[0];
+  const tabs = mode === 'today' ? [] : [
+  ['tomorrow', 'Tomorrow'], ['upcoming', 'Upcoming'], ['past', 'Past']
   ];
   const heads = {
   today: `Today's bookings · ${fmtDate(today)}`,
@@ -1810,6 +1811,7 @@ function partnerBookingsHtml(studio) {
  .concat(lists.today.map(b => b.barbers? b.barbers.name : 'Any barber')))];
   const barberFilter = partnerBarberFilter[studio.id] || 'all';
   let list = lists[active];
+  if (mode === 'today' && list.length) list = list.slice(1); // Next Up already shows first
   if (active === 'today' && barberFilter!== 'all') {
   list = list.filter(b =>
   (b.barbers? b.barbers.name : 'Any barber') === barberFilter);
@@ -1820,16 +1822,15 @@ function partnerBookingsHtml(studio) {
   barberCounts[n] = (barberCounts[n] || 0) + 1;
   });
   return `
-  ${awaiting.length? `<h3 class="admin-head">To be completed (${awaiting.length})</h3>
-  <p style="color:var(--muted);font-size:.9rem;margin-bottom:12px">Bookings whose time has come — press <strong>✓ Complete</strong> after the service. If the customer did not come, mark No-show. 2 no-shows block the customer for 30 days.</p>
+  ${mode === 'today' && awaiting.length? `<h3 class="admin-head">To be completed (${awaiting.length})</h3>
   ${awaiting.map(b => bookingCard(b, { outcome: true, cancellable: !!b.is_walk_in })).join('')}` : ''}
-  <h3 class="admin-head">Bookings</h3>
-  <div class="filter-chips partner-day-tabs" role="tablist" aria-label="Bookings by day">
+  ${mode === 'today' ? '<h3 class="admin-head">Later today</h3>' : '<h3 class="admin-head">Bookings</h3>'}
+  ${tabs.length ? `<div class="filter-chips partner-day-tabs" role="tablist" aria-label="Bookings by day">
   ${tabs.map(([key, label]) => `<button type="button" role="tab"
   aria-selected="${String(active === key)}"
   class="filter-chip${active === key? ' is-active' : ''}"
   data-day-filter="${key}" data-studio="${studio.id}">${label}<span class="chip-count">${lists[key].length}</span></button>`).join('')}
-  </div>
+  </div>` : ''}
   ${active === 'today' && barberNames.length? `<div class="filter-chips barber-chips" role="group" aria-label="Filter today's bookings by barber">
   <button type="button" class="filter-chip${barberFilter === 'all'? ' is-active' : ''}" data-barber-filter="all" data-studio="${studio.id}">All barbers<span class="chip-count">${lists.today.length}</span></button>
   ${barberNames.map(n => `<button type="button" class="filter-chip${barberFilter === n? ' is-active' : ''}" data-barber-filter="${esc(n)}" data-studio="${studio.id}">${esc(n)}<span class="chip-count">${barberCounts[n] || 0}</span></button>`).join('')}
@@ -1886,9 +1887,9 @@ function nextUpHtml(studio, dayLists) {
    Today / Schedule / Studio / Insights. No panel is duplicated. */
 function partnerGroupNavHtml(studioId) {
   const groups = [['today', 'Today'], ['schedule', 'Schedule'],
-    ['studio', 'Studio'], ['insights', 'Insights']];
+    ['studio', 'Studio'], ['insights', 'Insights'], ['settings', 'Settings']];
   return `<nav class="dash-groups" aria-label="Studio dashboard sections">${groups.map(([key, label]) =>
-    `<button type="button" data-dash-jump="${key}" data-studio="${studioId}">${label}</button>`).join('')}</nav>`;
+    `<button type="button" class="${partnerGroup === key ? 'is-active' : ''}" aria-pressed="${partnerGroup === key}" data-dash-jump="${key}" data-studio="${studioId}">${label}</button>`).join('')}</nav>`;
 }
 const dashGroupHead = (key, studioId, label) =>
   `<h3 class="dash-group-head" id="dash-${key}-${studioId}" tabindex="-1">${label}</h3>`;
@@ -1923,8 +1924,10 @@ function renderDashboard() {
   const earnings = mine.reduce((sum, b) => sum + (Number(b.price) || 0), 0);
   const live = studio.status === 'approved';
   const st = studioStatus(studio);
+  const settingsRows = [['services','Services & prices','Edit price, Popular, add/remove'],['barbers','Barbers','Online chair, add/remove'],['details','Studio details & photos','Name, address, photos'],['hours','Hours & holidays','Break, weekly off, holidays'],['poster','Poster QR','Print or share shop link']];
+  const studioSettingsHtml = studioPanel ? `<button class="btn btn-ghost btn-sm" data-studio-back type="button">← Studio settings</button>` : `<div class="panel settings-list">${settingsRows.map(([k,t,d])=>`<button type="button" class="settings-row" data-studio-panel="${k}"><span><strong>${t}</strong><small>${d}</small></span><span aria-hidden="true">›</span></button>`).join('')}</div>`;
   return `
-  <section class="dash-group" aria-label="Today">
+  ${partnerGroup === 'today' ? `<section class="dash-group" aria-label="Today">
   ${dashGroupHead('today', studio.id, 'Today')}
   <div class="panel studio-status-card">
   <img src="${esc(imgAt(safeImg(studio.image_url, DEFAULT_PHOTO), 1400))}" srcset="${esc(imgSrcset(safeImg(studio.image_url, DEFAULT_PHOTO), [800, 1200, 1600]))}" sizes="(max-width: 900px) 100vw, 900px" alt="${esc(studio.name)}" loading="eager" decoding="async" fetchpriority="high">
@@ -1947,33 +1950,31 @@ function renderDashboard() {
   </div>
 
   ${nextUpHtml(studio, dayLists)}
-  </section>
-
-  <section class="dash-group" aria-label="Schedule">
-  ${dashGroupHead('schedule', studio.id, 'Schedule')}
-  ${calendarPanelHtml(studio)}
   ${walkInPanelHtml(studio)}
   ${delayNextPanelHtml(studio)}
-  ${holidayPanelHtml(studio)}
-  ${partnerBookingsHtml(studio)}
-  </section>
+  ${partnerBookingsHtml(studio, 'today')}
+  </section>` : ''}
 
-  <section class="dash-group" aria-label="Studio">
-  ${dashGroupHead('studio', studio.id, 'Studio')}
-  ${verificationPanelHtml(studio)}
-  <div class="panel poster-panel">
+  ${partnerGroup === 'schedule' ? `<section class="dash-group" aria-label="Schedule">
+  ${dashGroupHead('schedule', studio.id, 'Schedule')}
+  ${calendarPanelHtml(studio)}
+  ${partnerBookingsHtml(studio, 'schedule')}
+  </section>` : ''}
+
+  ${partnerGroup === 'studio' ? `<section class="dash-group" aria-label="Studio">
+  ${dashGroupHead('studio', studio.id, 'Studio settings')}
+  ${studioSettingsHtml}
+  ${studioPanel === 'hours' ? holidayPanelHtml(studio) : ''}
+  ${studioPanel === 'poster' ? `<div class="panel poster-panel">
   <h3>Shop poster QR</h3>
   <p style="color:var(--muted);font-size:.9rem">Print it for the mirror standee in your shop, where waiting customers will see it. They scan the QR and book your studio directly — next time, no waiting.</p>
   <button class="btn btn-gold" data-poster="${studio.id}" type="button">Show poster to print / download</button>
   <button class="btn btn-ghost" data-share-shop="${studio.id}" data-share-name="${esc(studio.name)}" data-share-slug="${esc(studio.slug || studio.id)}" type="button">Share shop link on WhatsApp</button>
-  </div>
+  </div>` : ''}
 
-  <details class="panel edit-panel">
-  <summary>Edit studio details &amp; photos</summary>
-  ${editFormHtml(studio)}
-  </details>
+  ${studioPanel === 'details' ? `<div class="panel edit-panel"><h3>Studio details &amp; photos</h3>${verificationPanelHtml(studio)}${editFormHtml(studio)}</div>` : ''}
 
-  <div class="panel">
+  ${studioPanel === 'services' ? `<div class="panel">
   <h3>Services &amp; prices</h3>
   <p style="color:var(--muted);font-size:.9rem;margin-bottom:8px">${services.length
  ? 'Edit a price and save — customers see the new price. Mark up to 3 services Popular; they show first.'
@@ -1993,7 +1994,8 @@ function renderDashboard() {
   <input type="number" min="10" max="240" step="5" value="30" data-new-service-duration="${studio.id}" aria-label="Duration in minutes">
   <button class="btn btn-gold" data-add-service="${studio.id}">Add service</button>
   </div>
-  <h3 style="margin-top:22px">Barbers</h3>
+  </div>` : ''}
+  ${studioPanel === 'barbers' ? `<div class="panel"><h3>Barbers</h3>
   <p style="color:var(--muted);font-size:.9rem;margin-bottom:8px">Keep at least one barber online so customers can book. Turn a barber off to keep that chair for walk-ins only.</p>
   ${(myBarbers[studio.id] || []).length? (myBarbers[studio.id] || []).map(b => {
   const online = b.online_enabled !== false;
@@ -2010,10 +2012,10 @@ function renderDashboard() {
   <input type="text" maxlength="40" placeholder="Role (e.g. Senior Barber)" data-new-barber-role="${studio.id}" aria-label="New barber role">
   <button class="btn btn-gold" data-add-barber="${studio.id}">Add barber</button>
   </div>
-  </div>
-  </section>
+  </div>` : ''}
+  </section>` : ''}
 
-  <section class="dash-group" aria-label="Insights">
+  ${partnerGroup === 'insights' ? `<section class="dash-group" aria-label="Insights">
   ${dashGroupHead('insights', studio.id, 'Insights')}
   <div class="admin-stats">
   <div class="admin-stat"><strong>${dayLists.today.length}</strong><span>Today's bookings</span></div>
@@ -2025,19 +2027,28 @@ function renderDashboard() {
   ${earningsPanelHtml(studio)}
   ${customerListPanelHtml(studio)}
   ${reviewsPanelHtml(studio)}
-  </section>`;
-  }).join('') + `
+  </section>` : ''}
+  ${partnerGroup === 'settings' ? `<section class="dash-group" aria-label="Settings">${dashGroupHead('settings', studio.id, 'Settings')}
+  <div class="panel settings-list">
+  <button type="button" class="settings-row" id="settingsTheme"><span><strong>Theme</strong><small>Light / Dark</small></span><span>›</span></button>
+  <button type="button" class="settings-row" id="settingsLogout"><span><strong>Logout</strong><small>Sign out of partner</small></span><span>›</span></button>
+  </div></section>` : ''}`;
+  }).join('') + (partnerGroup === 'settings' ? `
   <div class="btn-row" style="margin-top:8px;margin-bottom:24px">
   <button class="btn btn-ghost" id="dashRegisterAnother">+ Register another studio</button>
-  </div>` + dangerZoneHtml();
+  </div>` + dangerZoneHtml() : '');
 
   body.querySelectorAll('[data-dash-jump]').forEach(btn =>
   btn.addEventListener('click', () => {
-    const target = document.getElementById(`dash-${btn.dataset.dashJump}-${btn.dataset.studio}`);
-    if (!target) return;
-    target.scrollIntoView({ behavior: reducedMotion() ? 'auto' : 'smooth', block: 'start' });
-    target.focus({ preventScroll: true });
+    partnerGroup = btn.dataset.dashJump; studioPanel = null;
+    renderDashboard(); window.scrollTo({ top: 0, behavior: 'auto' });
   }));
+  body.querySelectorAll('[data-studio-panel]').forEach(btn =>
+  btn.addEventListener('click', () => { studioPanel = btn.dataset.studioPanel; renderDashboard(); window.scrollTo({top:0}); }));
+  body.querySelectorAll('[data-studio-back]').forEach(btn =>
+  btn.addEventListener('click', () => { studioPanel = null; renderDashboard(); window.scrollTo({top:0}); }));
+  const stTheme = $('settingsTheme'); if (stTheme) stTheme.addEventListener('click', () => $('themeToggle').click());
+  const stLogout = $('settingsLogout'); if (stLogout) stLogout.addEventListener('click', () => $('logoutBtn').click());
   body.querySelectorAll('[data-toggle-open]').forEach(btn =>
   btn.addEventListener('click', () => toggleOpen(btn.dataset.toggleOpen, btn)));
   body.querySelectorAll('[data-save-prices]').forEach(btn =>
