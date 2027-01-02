@@ -2379,4 +2379,5 @@ body.keyboard-open .toast{bottom:calc(18px + env(safe-area-inset-bottom))}
 .walkin-banner h3{margin:0 0 6px;font-size:1.15rem}
 .walkin-banner p{color:var(--ink);margin:0 0 12px;line-height:1.45}
 .walkin-banner .btn{min-height:52px}
+.walkin-login-hint{font-size:.88rem;font-weight:650;color:var(--gold-text) !important}
 @media(prefers-reduced-motion:reduce){.walkin-banner{transition:none !important}}

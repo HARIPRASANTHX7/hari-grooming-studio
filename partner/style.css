@@ -803,7 +803,9 @@ input,select,textarea{min-width:0;max-width:100%}
 .poster h2{margin:.4rem 0 .1rem;overflow-wrap:anywhere}
 .poster-area{color:#ddd;margin:.1rem 0}
 .poster-offer{color:#ffe9b8;font-weight:700}
-.poster-qr svg{width:min(16rem,72vw);height:auto;background:#fff;border-radius:.8rem}
+.poster-qr{display:inline-block;background:#fff;padding:1rem;border-radius:1rem;line-height:0;box-shadow:0 0 0 1px rgba(255,255,255,.22)}
+.poster-qr svg{display:block;width:min(16rem,68vw);height:auto;background:#fff;border-radius:.35rem}
+html[data-theme="dark"] .poster-qr{background:#fff;padding:1rem}
 .poster-url{word-break:break-all;color:#d9a441;font-size:.85rem}
 .poster-actions{margin-top:.8rem;justify-content:center}
 .report-toolbar{align-items:flex-end;flex-wrap:wrap}

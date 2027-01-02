@@ -385,7 +385,10 @@ async function loginWithGoogle() {
   studioId: booking.studioId, serviceId: booking.serviceId,
   serviceIds: booking.serviceIds,
   barberId: booking.barberId, date: booking.date,
-  time: booking.time, ts: Date.now()
+  time: booking.time, commitment: !!booking.commitment,
+  bookedForMode: booking.bookedForMode,
+  bookedForName: booking.bookedForName, note: booking.note,
+  ts: Date.now()
   }));
   } catch (e) { /* private mode — booking restarts after login */ }
   }
@@ -1771,7 +1774,13 @@ function walkinAvailability(s) {
   const today = todayStr();
   const shortest = s.services.length
     ? Math.min(...s.services.map(x => x.duration || 30)) : 30;
-  const closed = isClosedDay(s, today) || s.closedManually;
+  const closedDay = isClosedDay(s, today);
+  const closed = closedDay || s.closedManually;
+  const nowMins = istNowSeconds() / 60;
+  const beforeOpen = !closed && nowMins < s.openHour * 60;
+  const afterClose = !closed && nowMins >= s.closeHour * 60;
+  const onBreak = !closed && !!s.breakStart && !!s.breakEnd &&
+    nowMins >= toMins(s.breakStart) && nowMins < toMins(s.breakEnd);
   const times = closed ? [] : futureSlotTimes(s, today, shortest);
   const online = s.barbers.filter(b => b.onlineEnabled !== false);
   const booked = bookedCache[bookedKey(s, today)];
@@ -1793,12 +1802,14 @@ function walkinAvailability(s) {
   const ahead = nextIdx > 0
     ? states.slice(0, nextIdx).filter(x => x.state === 'sold').length : 0;
   const waitMins = next
-    ? Math.max(0, Math.round(toMins(next) - istNowSeconds() / 60)) : null;
-  return { today, shortest, closed, hasFuture: times.length > 0,
-    states, next, ahead, waitMins };
+    ? Math.max(0, Math.round(toMins(next) - nowMins)) : null;
+  return { today, shortest, closed, closedDay, beforeOpen, afterClose,
+    onBreak, hasFuture: times.length > 0, states, next, ahead, waitMins };
 }
 function walkinBannerHtml(s) {
   const head = `<p class="walkin-banner-label">You&rsquo;re at ${esc(s.name)}</p>`;
+  const loginHint = (authReady && !currentUser)
+    ? '<p class="walkin-login-hint">No login needed for Steps 1–3 — login only at Step 4 to confirm.</p>' : '';
   if (!bookable(s))
     return `${head}<h3>Online booking opens soon</h3>
     <p>Please ask at the counter for your turn.</p>`;
@@ -1808,10 +1819,25 @@ function walkinBannerHtml(s) {
     <button class="btn btn-gold btn-block btn-lg" type="button" disabled>Checking&hellip;</button>`;
   const a = walkinAvailability(s);
   if (a.closed || !a.hasFuture || !a.next) {
-    const why = a.closed ? 'This studio is closed today.'
-      : 'No chair is free for the rest of today.';
-    return `${head}<h3>${why}</h3>
-    <p>Book for tomorrow and skip the wait.</p>
+    let title, why;
+    if (a.closedDay) {
+      title = 'Closed today';
+      why = closedDayMessage(s, a.today).replace(/ — pick another day\.$/, '.');
+    } else if (a.closed) {
+      title = 'Closed today';
+      why = 'This studio is closed right now.';
+    } else if (a.onBreak) {
+      title = 'On break · no slot left today';
+      why = `Studio break until ${fmtTime(s.breakEnd)}, and no chair is free after that today.`;
+    } else if (a.afterClose || !a.hasFuture) {
+      title = 'Closed for today';
+      why = 'No slots are left today.';
+    } else {
+      title = 'All chairs booked today';
+      why = 'No chair is free for the rest of today.';
+    }
+    return `${head}<h3>${title}</h3>
+    <p>${esc(why)} Book for tomorrow and skip the wait.</p>${loginHint}
     <button class="btn btn-gold btn-block btn-lg" type="button" data-walkin-tomorrow>Book for tomorrow</button>`;
   }
   const queue = a.ahead
@@ -1819,8 +1845,18 @@ function walkinBannerHtml(s) {
     : (a.waitMins <= 5
       ? 'A chair may be free now (estimate only).'
       : `About ${a.waitMins} mins to the next chair (estimate only).`);
-  return `${head}<h3>Next available today · ${fmtTime(a.next)}</h3>
-  <p>${queue} Your slot is locked only after you confirm — times can change until then.</p>
+  const title = a.onBreak
+    ? `On break · Est. next slot ${fmtTime(a.next)}`
+    : a.beforeOpen
+      ? `Closed now · Est. next slot ${fmtTime(a.next)}`
+      : `Est. next slot today · ${fmtTime(a.next)}`;
+  const context = a.onBreak
+    ? `Studio break until ${fmtTime(s.breakEnd)}. `
+    : a.beforeOpen
+      ? `Studio opens at ${fmtTime(String(s.openHour).padStart(2, '0') + ':00')}. `
+      : '';
+  return `${head}<h3>${title}</h3>
+  <p>${context}${queue} Your slot is locked only after you confirm — times can change until then.</p>${loginHint}
   <button class="btn btn-gold btn-block btn-lg" type="button" data-walkin-book="${a.next}">Book next available · ${fmtTime(a.next)}</button>`;
 }
 function wireWalkinBanner(s) {
@@ -2338,7 +2374,7 @@ function stepHtml(s) {
   <strong>Small verification to book</strong>
   <p>Login with Google so fake bookings with random numbers cannot be made. Your mobile number will be linked to your account.</p>
   <button class="btn btn-google btn-block" id="sheetGoogleLogin" type="button"><span class="google-g" aria-hidden="true">G</span> Continue with Google</button>
-  <p class="fine">Your slot is saved.</p>
+  <p class="fine">Your choices are saved — the slot locks only after login and confirm.</p>
   </div>`;
   } else if (blocked) {
   details = `<div class="verify-card warn">
@@ -5566,6 +5602,11 @@ function restorePendingBooking() {
   booking.time = (pending.time &&!isPastSlot(pending.date, pending.time) &&
   futureSlotTimes(s, pending.date, totalDuration()).includes(pending.time))
  ? pending.time : null;
+  booking.commitment = !!pending.commitment;
+  booking.bookedForMode = ['myself','child','other'].includes(pending.bookedForMode)
+    ? pending.bookedForMode : 'myself';
+  booking.bookedForName = String(pending.bookedForName || '').slice(0, 60);
+  booking.note = String(pending.note || '').slice(0, 200);
   editingCustomer = false;
   lastBooking = null;
   sheetStep = booking.time? 4 : 3;

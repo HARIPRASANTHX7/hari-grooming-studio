@@ -3866,7 +3866,7 @@ function openPoster(studioId) {
   '<title>' + esc(studio.name) + ' — Mudizo poster</title>' +
   '<style>body{font-family:Arial,sans-serif;background:#111;display:grid;place-items:center;min-height:100vh;margin:0}' +
   '.poster{background:#000;color:#fff;text-align:center;padding:32px;border:3px solid #d9a441;border-radius:24px;max-width:420px}' +
-  '.poster img{width:120px}.poster-qr svg{width:260px;height:260px;background:#fff;border-radius:12px}' +
+  '.poster img{width:120px}.poster-qr{display:inline-block;background:#fff;padding:16px;border-radius:16px;line-height:0}.poster-qr svg{display:block;width:260px;height:260px;background:#fff;border-radius:6px}' +
   '.poster-headline{color:#d9a441;font-size:1.35rem;line-height:1.25;margin:14px 0 10px}' +
   '.poster-sub{color:#eee}' +
   '.poster-url{word-break:break-all;color:#d9a441}</style></head><body>' +
