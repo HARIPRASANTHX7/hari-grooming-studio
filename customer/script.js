@@ -6190,48 +6190,18 @@ window.addEventListener('error', () => {
   });
 })();
 
-/* ---- Header scroll (Hari, exact): at the top logo left, kural
-   centre, account right. Scroll down: account completely hides
-   and the kural moves to the account's place (right side), centre
-   left as a gap. Back to top: account relaunches with animation
-   and the kural returns to centre. Transform-only (measured shift)
-   so layout never jumps; same duration/easing both directions. ---- */
+/* ---- Header scroll: logo + slogan left, kural right corner.
+   Both stay fully visible (kural = 2 lines) at the top and while
+   scrolling; the scrolled class only fades in the header shadow,
+   so the bar never changes height and nothing jumps. ---- */
 (function headerScroll() {
   const header = document.querySelector('.header');
   if (!header) return;
-  const headerIn = header.querySelector('.header-in');
-  const kural = document.getElementById('headerKural');
   let scrolled = false;
   let ticking = false;
-  let shift = 0;
-  function measureShift() {
-    if (!headerIn || !kural || kural.hidden) return;
-    const lines = kural.querySelectorAll('.header-kural-line');
-    let textRight = 0;
-    lines.forEach((line) => {
-      if (!line.textContent) return;
-      const range = document.createRange();
-      range.selectNodeContents(line);
-      /* Older webviews may lack Range rects: fall back to the
-         line element's own rect instead of throwing. */
-      const rect = typeof range.getBoundingClientRect === 'function'
-        ? range.getBoundingClientRect() : line.getBoundingClientRect();
-      if (rect.width) textRight = Math.max(textRight, rect.right);
-    });
-    if (!textRight) return;
-    const inRect = headerIn.getBoundingClientRect();
-    const padRight = parseFloat(getComputedStyle(headerIn).paddingRight) || 0;
-    /* rects include the current transform; un-shift to get the
-       top-state position, then aim the text's right edge at the
-       header's right inner edge (where the account sits). */
-    const unshiftedRight = textRight - (scrolled ? shift : 0);
-    shift = Math.max(0, Math.round(inRect.right - padRight - unshiftedRight));
-    header.style.setProperty('--kural-shift', shift + 'px');
-  }
-  window.__mudizoMeasureKuralShift = measureShift;
   function apply() {
     const y = window.scrollY || document.documentElement.scrollTop || 0;
-    if (!scrolled && y > 48) { measureShift(); scrolled = true; header.classList.add('is-scrolled'); }
+    if (!scrolled && y > 48) { scrolled = true; header.classList.add('is-scrolled'); }
     else if (scrolled && y < 12) { scrolled = false; header.classList.remove('is-scrolled'); }
   }
   window.addEventListener('scroll', () => {
@@ -6239,12 +6209,11 @@ window.addEventListener('error', () => {
     ticking = true;
     requestAnimationFrame(() => { ticking = false; apply(); });
   }, { passive: true });
-  window.addEventListener('resize', () => { if (scrolled) measureShift(); });
   apply();
 })();
 
-/* ---- Daily Thirukkural (header centre) ----
-   Only the kural, small, two lines, in the header centre gap.
+/* ---- Daily Thirukkural (header right corner) ----
+   Only the kural, small, two lines, always visible on scroll.
    Tap/click does nothing; LONG PRESS shows the meaning in the
    Settings language (Tamil default; kural always Tamil).
    Embedded verified dataset (kural-data.js, lazy-loaded) so the
@@ -6321,7 +6290,6 @@ window.addEventListener('error', () => {
     document.getElementById('headerKuralLine2').textContent = k[1];
     box.hidden = false;
     fit();
-    if (window.__mudizoMeasureKuralShift) window.__mudizoMeasureKuralShift();
   }
   function load() {
     if (window.MUDIZO_KURAL) { render(); return; }

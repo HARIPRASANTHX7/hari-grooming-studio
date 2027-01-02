@@ -2390,17 +2390,14 @@ body.keyboard-open .toast{bottom:calc(18px + env(safe-area-inset-bottom))}
 .slot-duration-note{position:sticky;top:-12px;z-index:2;background:var(--bg);padding:6px 0}
 
 /* Hari: logo left, kural right corner (2 lines), no avatar.
-   Account = bottom nav / desktop nav. On scroll the kural
-   clamps to 1 line so the header stays slim, no sideways push. */
+   Account = bottom nav / desktop nav. The kural stays fully
+   visible (both lines) at the top AND while scrolling. */
 .header-in{grid-template-columns:auto minmax(0,1fr) auto}
 .header .brand{grid-column:1;justify-self:start}
 .header-actions{grid-column:2;justify-self:center}
 .header .header-kural{grid-column:3;justify-self:end;text-align:right;
   width:clamp(132px,42vw,300px);max-width:300px}
 .header-kural-line{text-align:right}
-.header .header-kural-line{transition:opacity .35s ease,max-height .35s ease;
-  max-height:1.6em;overflow:hidden}
-.header.is-scrolled .header-kural-line:last-child{opacity:0;max-height:0}
 @media(max-width:1023px){
   .header-in{grid-template-columns:auto minmax(0,1fr)}
   .header-actions{display:none !important}
@@ -2461,4 +2458,41 @@ body.has-install-banner #bannerCarousel{display:none}
   .toolbar{margin:12px 0 10px}
   .section-title{font-size:1.55rem}
   .sort-label select{padding:7px 9px}
+}
+
+/* Kural always visible (Hari, 2027-01-02): both lines stay in the
+   right corner at the top and while scrolling — never hidden,
+   clamped, scaled or shifted. Header height is identical in both
+   states (only the shadow fades), so nothing jumps or pushes
+   sideways; brand slogan stays under MUDIZO at every width. */
+.header{transition:box-shadow .35s ease}
+.header .header-kural{opacity:1;visibility:visible;transform:none !important}
+.header .header-kural-line{display:block;opacity:1;visibility:visible;
+  max-height:none;overflow:hidden;text-align:right}
+.header.is-scrolled .header-kural,
+.header.is-scrolled .header-kural-line{opacity:1;visibility:visible;
+  max-height:none;transform:none}
+.header .brand,.header .brand-logo,.header .brand-stack,
+.header.is-scrolled .brand,.header.is-scrolled .brand-logo,
+.header.is-scrolled .brand-stack{transform:none}
+.header .brand-slogan{display:block}
+.header-in,.header.is-scrolled .header-in{padding-top:11px;padding-bottom:11px}
+@media(max-width:640px){
+  .header-in,.header.is-scrolled .header-in{padding-top:9px;padding-bottom:9px}
+}
+@media(prefers-reduced-motion:reduce){
+  .header{transition:none !important}
+}
+/* Same geometry top/scrolled: no brand gap or slogan tracking change. */
+.header.is-scrolled .brand{gap:11px}
+.header.is-scrolled .brand-slogan{letter-spacing:.14em}
+@media(max-width:640px){
+  .header.is-scrolled .brand{gap:7px}
+  .header.is-scrolled .brand-slogan{letter-spacing:.06em}
+}
+/* Kural size identical top/scrolled (no grow/shrink while scrolling). */
+.header.is-scrolled .header-kural{max-width:300px}
+@media(max-width:900px){.header.is-scrolled .header-kural{font-size:.64rem}}
+@media(max-width:640px){
+  .header.is-scrolled .header-kural{font-size:clamp(.58rem,2.8vw,.68rem)}
 }
