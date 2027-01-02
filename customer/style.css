@@ -2370,3 +2370,13 @@ body.keyboard-open .bottom-nav,
 body.keyboard-open .booking-mini-bar{display:none !important}
 body.keyboard-open .toast{bottom:calc(18px + env(safe-area-inset-bottom))}
 @media(prefers-reduced-motion:reduce){.bottom-nav{transition:none !important}}
+
+/* Walk-in QR banner (customer scanned the in-shop QR) */
+.walkin-banner{border:1.5px solid var(--gold);background:var(--gold-soft);
+  margin-bottom:var(--space-3);padding:var(--space-4)}
+.walkin-banner-label{font-weight:800;color:var(--gold-text);
+  text-transform:uppercase;letter-spacing:.04em;font-size:.8rem;margin:0 0 4px}
+.walkin-banner h3{margin:0 0 6px;font-size:1.15rem}
+.walkin-banner p{color:var(--ink);margin:0 0 12px;line-height:1.45}
+.walkin-banner .btn{min-height:52px}
+@media(prefers-reduced-motion:reduce){.walkin-banner{transition:none !important}}

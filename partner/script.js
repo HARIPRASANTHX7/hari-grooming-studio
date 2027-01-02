@@ -1866,7 +1866,10 @@ function todayQuickHtml(studio){
  <button class="btn btn-gold" data-quick-block="30" data-studio="${studio.id}" type="button">Walk-in · 30 min</button>
  <button class="btn btn-ghost" data-quick-block="60" data-studio="${studio.id}" type="button">Walk-in · 60 min</button>
  <button class="btn btn-ghost" data-delay-next="${studio.id}" type="button">Delay next · 15 min</button>
- </div>${result?`<p class="delay-result" role="status">${esc(result.text)}</p>`:''}
+ <button class="btn btn-ghost" data-poster="${studio.id}" type="button">Show walk-in QR</button>
+ <button class="btn btn-ghost" data-share-shop="${studio.id}" data-share-name="${esc(studio.name)}" data-share-slug="${esc(studio.slug || studio.id)}" type="button">Share QR link</button>
+ </div>
+ <p class="quick-qr-note">Walk-in customer? Ask them to scan the QR and book the next available chair.</p>${result?`<p class="delay-result" role="status">${esc(result.text)}</p>`:''}
  ${barbers.length?`<div class="quick-chairs"><strong>Online chair</strong>${barbers.map(b=>{const on=b.online_enabled!==false;return `<div class="quick-chair"><span>${esc(b.name)} · ${on?'On':'Off'}</span><button class="switch" data-barber-online="${b.id}" data-studio="${studio.id}" role="switch" aria-checked="${String(on)}" aria-label="Online chair for ${esc(b.name)}" type="button"></button></div>`}).join('')}</div>`:''}
  </div>`;
 }
@@ -1929,7 +1932,7 @@ function renderDashboard() {
   const earnings = mine.reduce((sum, b) => sum + (Number(b.price) || 0), 0);
   const live = studio.status === 'approved';
   const st = studioStatus(studio);
-  const settingsRows = [['services','Services & prices','Edit price, Popular, add/remove'],['barbers','Barbers','Online chair, add/remove'],['details','Studio details & photos','Name, address, photos'],['hours','Hours & holidays','Break, weekly off, holidays'],['poster','Poster QR','Print or share shop link']];
+  const settingsRows = [['services','Services & prices','Edit price, Popular, add/remove'],['barbers','Barbers','Online chair, add/remove'],['details','Studio details & photos','Name, address, photos'],['hours','Hours & holidays','Break, weekly off, holidays'],['poster','Walk-in QR poster','Print or share queue link']];
   const studioSettingsHtml = studioPanel ? `<button class="btn btn-ghost btn-sm" data-studio-back type="button">← Studio settings</button>` : `<div class="panel settings-list">${settingsRows.map(([k,t,d])=>`<button type="button" class="settings-row" data-studio-panel="${k}"><span><strong>${t}</strong><small>${d}</small></span><span aria-hidden="true">›</span></button>`).join('')}</div>`;
   return `
   ${partnerGroup === 'today' ? `<section class="dash-group" aria-label="Today">
@@ -1971,10 +1974,10 @@ function renderDashboard() {
   ${studioSettingsHtml}
   ${studioPanel === 'hours' ? holidayPanelHtml(studio) : ''}
   ${studioPanel === 'poster' ? `<div class="panel poster-panel">
-  <h3>Shop poster QR</h3>
-  <p style="color:var(--muted);font-size:.9rem">Print it for the mirror standee in your shop, where waiting customers will see it. They scan the QR and book your studio directly — next time, no waiting.</p>
+  <h3>Walk-in QR poster</h3>
+  <p style="color:var(--muted);font-size:.9rem">Keep it at the counter / mirror. Walk-in customers scan and book the next available chair.</p>
   <button class="btn btn-gold" data-poster="${studio.id}" type="button">Show poster to print / download</button>
-  <button class="btn btn-ghost" data-share-shop="${studio.id}" data-share-name="${esc(studio.name)}" data-share-slug="${esc(studio.slug || studio.id)}" type="button">Share shop link on WhatsApp</button>
+  <button class="btn btn-ghost" data-share-shop="${studio.id}" data-share-name="${esc(studio.name)}" data-share-slug="${esc(studio.slug || studio.id)}" type="button">Share QR link on WhatsApp</button>
   </div>` : ''}
 
   ${studioPanel === 'details' ? `<div class="panel edit-panel"><h3>Studio details &amp; photos</h3>${verificationPanelHtml(studio)}${editFormHtml(studio)}</div>` : ''}
@@ -2064,8 +2067,8 @@ function renderDashboard() {
   btn.addEventListener('click', () => savePrices(btn.dataset.savePrices, btn)));
   body.querySelectorAll('[data-share-shop]').forEach(btn =>
   btn.addEventListener('click', () => {
-    const url = 'https://mudizo.vercel.app/customer/?studio=' + encodeURIComponent(btn.dataset.shareSlug);
-    window.open('https://wa.me/?text=' + encodeURIComponent(btn.dataset.shareName + ' is on Mudizo — book your chair, no waiting: ' + url), '_blank', 'noopener');
+    const url = 'https://mudizo.vercel.app/customer/?studio=' + encodeURIComponent(btn.dataset.shareSlug) + '&walkin=1';
+    window.open('https://wa.me/?text=' + encodeURIComponent(btn.dataset.shareName + ' — scan & join the queue on Mudizo, book the next available chair: ' + url), '_blank', 'noopener');
   }));
   body.querySelectorAll('[data-popular-service]').forEach(btn =>
   btn.addEventListener('click', () => togglePopularService(btn.dataset.studio, btn.dataset.popularService, btn)));
@@ -3811,7 +3814,8 @@ async function saveReviewReply(reviewId, btn, clear = false) {
 function customerStudioUrl(studio) {
   const base = window.location.origin +
   window.location.pathname.replace(/partner\/?$/, '');
-  return base + '?studio=' + encodeURIComponent(studio.slug || studio.id);
+  /* Poster QR is the in-shop walk-in link. */
+  return base + '?studio=' + encodeURIComponent(studio.slug || studio.id) + '&walkin=1';
 }
 function openPoster(studioId) {
   const studio = myStudios.find(s => s.id === studioId);
@@ -3836,9 +3840,9 @@ function openPoster(studioId) {
   <h2>${esc(studio.name)}</h2>
   <p class="poster-area">${esc(studio.area)}${studio.city? ', ' + esc(studio.city) : ''}</p>
   ${studio.offer_text? `<p class="poster-offer">${esc(studio.offer_text)}</p>` : ''}
-  <h3 class="poster-headline">Next time, no waiting — Scan & Book</h3>
+  <h3 class="poster-headline">Scan &amp; join the queue</h3>
   <div class="poster-qr">${qrHtml}</div>
-  <p class="poster-sub">Pick your time slot on Mudizo — your chair is booked before you arrive.</p>
+  <p class="poster-sub">Book the next available chair here. Next time, no waiting — book before you arrive.</p>
   <p class="poster-url">${esc(url)}</p>
   </div>
   <div class="btn-row poster-actions">
@@ -3885,8 +3889,8 @@ function walkInPanelHtml(studio) {
   const nowIst = new Date().toLocaleTimeString('en-GB',
   { timeZone: 'Asia/Kolkata', hour12: false }).slice(0, 5);
   return `<div class="panel walkin-panel">
-  <h3>Add walk-in customer</h3>
-  <p style="color:var(--muted);font-size:.9rem">Customer came directly to the shop? Add them here — the slot blocks for online booking, same as a normal booking. No mobile number needed.</p>
+  <h3>Walk-in backup</h3>
+  <p style="color:var(--muted);font-size:.9rem">Customer cannot scan the QR? Add them here — slot blocks online booking. No mobile needed.</p>
   ${services.length ? `
   <div class="walkin-form">
   <label>Customer name (optional)

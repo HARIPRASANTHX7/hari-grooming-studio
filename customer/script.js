@@ -1378,6 +1378,7 @@ function clearAllFilters() {
 
 /* ---------- Studio detail (essentials only) ---------- */
 let currentStudioId = null;
+let walkinStudioId = null; // set only by the in-shop QR (?walkin=1)
 
 function openStudio(id) {
   const s = findStudio(id);
@@ -1414,6 +1415,7 @@ function openStudio(id) {
   ${s.isDemo ? '<p class="demo-note">Demo studio · sample ratings & reviews</p>' : ''}
   <div class="detail-grid">
   <div>
+  ${walkinStudioId === s.id ? `<div class="panel walkin-banner" id="walkinBanner">${walkinBannerHtml(s)}</div>` : ''}
   <div class="panel today-slots-panel" id="todaySlotsPanel">${todaySlotsHtml(s)}</div>
   <div class="detail-tabs" role="tablist" aria-label="Studio details">
   <button class="detail-tab is-active" type="button" role="tab" id="detailTab-services" aria-selected="true" aria-controls="detailPanel-services" data-detail-tab="services">Services</button>
@@ -1483,6 +1485,7 @@ function openStudio(id) {
   const reportBtn = $('reportStudioBtn');
   if (reportBtn) reportBtn.addEventListener('click', () => openReportStudio(s));
   wireTodaySlots(s);
+  wireWalkinBanner(s);
   if (!todayAvailLoaded) fetchTodayAvailability();
   $('studioDetail').querySelectorAll('[data-book-service]').forEach(btn =>
   btn.addEventListener('click', () => startBooking(s.id, btn.dataset.bookService)));
@@ -1673,6 +1676,11 @@ function refreshAvailabilityUi() {
   if (panel && s && $('view-studio').classList.contains('is-active')) {
   panel.innerHTML = todaySlotsHtml(s);
   wireTodaySlots(s);
+  const banner = $('walkinBanner');
+  if (banner && walkinStudioId === s.id) {
+    banner.innerHTML = walkinBannerHtml(s);
+    wireWalkinBanner(s);
+  }
   }
 }
 /* Live SOLD updates: bookings table stays locked/private, so we
@@ -1753,6 +1761,83 @@ function availabilityLineHtml(s) {
   if (!a.hasFuture) return `<p class="avail-line avail-sold" data-avail="${esc(s.id)}">No slots left today</p>`;
   if (!a.free.length) return `<p class="avail-line avail-sold" data-avail="${esc(s.id)}">SOLD out today</p>`;
   return `<p class="avail-line avail-free" data-avail="${esc(s.id)}">Next today ${fmtTime(a.next)} · ${a.free.length} slot${a.free.length === 1? '' : 's'}</p>`;
+}
+
+/* Walk-in QR (?studio=<slug>&walkin=1): the customer is already
+   at the shop. Show the next chair that can actually be booked
+   online (online chairs only) with an honest estimate — nothing
+   is reserved until they confirm the booking. */
+function walkinAvailability(s) {
+  const today = todayStr();
+  const shortest = s.services.length
+    ? Math.min(...s.services.map(x => x.duration || 30)) : 30;
+  const closed = isClosedDay(s, today) || s.closedManually;
+  const times = closed ? [] : futureSlotTimes(s, today, shortest);
+  const online = s.barbers.filter(b => b.onlineEnabled !== false);
+  const booked = bookedCache[bookedKey(s, today)];
+  const states = times.map(t => {
+    let sold;
+    if (Array.isArray(booked) && online.length && online.length < s.barbers.length) {
+      const start = toMins(t), end = start + shortest;
+      const busy = new Set(booked
+        .filter(b => toMins(b.time) < end && start < toMins(b.time) + (b.duration || 30))
+        .map(b => b.barberDbId));
+      sold = online.every(b => busy.has(b.dbId));
+    } else {
+      sold = slotTaken(s.id, today, t, 'any', shortest);
+    }
+    return { time: t, state: sold ? 'sold' : 'free' };
+  });
+  const nextIdx = states.findIndex(x => x.state === 'free');
+  const next = nextIdx >= 0 ? states[nextIdx].time : null;
+  const ahead = nextIdx > 0
+    ? states.slice(0, nextIdx).filter(x => x.state === 'sold').length : 0;
+  const waitMins = next
+    ? Math.max(0, Math.round(toMins(next) - istNowSeconds() / 60)) : null;
+  return { today, shortest, closed, hasFuture: times.length > 0,
+    states, next, ahead, waitMins };
+}
+function walkinBannerHtml(s) {
+  const head = `<p class="walkin-banner-label">You&rsquo;re at ${esc(s.name)}</p>`;
+  if (!bookable(s))
+    return `${head}<h3>Online booking opens soon</h3>
+    <p>Please ask at the counter for your turn.</p>`;
+  if (!todayAvailLoaded && !demoMode)
+    return `${head}<h3>Checking the next available chair&hellip;</h3>
+    <p>One moment.</p>
+    <button class="btn btn-gold btn-block btn-lg" type="button" disabled>Checking&hellip;</button>`;
+  const a = walkinAvailability(s);
+  if (a.closed || !a.hasFuture || !a.next) {
+    const why = a.closed ? 'This studio is closed today.'
+      : 'No chair is free for the rest of today.';
+    return `${head}<h3>${why}</h3>
+    <p>Book for tomorrow and skip the wait.</p>
+    <button class="btn btn-gold btn-block btn-lg" type="button" data-walkin-tomorrow>Book for tomorrow</button>`;
+  }
+  const queue = a.ahead
+    ? `${a.ahead} booked slot${a.ahead === 1 ? '' : 's'} before then · about ${a.waitMins} mins to wait (estimate only).`
+    : (a.waitMins <= 5
+      ? 'A chair may be free now (estimate only).'
+      : `About ${a.waitMins} mins to the next chair (estimate only).`);
+  return `${head}<h3>Next available today · ${fmtTime(a.next)}</h3>
+  <p>${queue} Your slot is locked only after you confirm — times can change until then.</p>
+  <button class="btn btn-gold btn-block btn-lg" type="button" data-walkin-book="${a.next}">Book next available · ${fmtTime(a.next)}</button>`;
+}
+function wireWalkinBanner(s) {
+  const banner = $('walkinBanner');
+  if (!banner || walkinStudioId !== s.id) return;
+  const bookBtn = banner.querySelector('[data-walkin-book]');
+  if (bookBtn) bookBtn.addEventListener('click', async () => {
+    /* Fresh check first: the chair may have just been taken. */
+    await fetchTodayAvailability(true);
+    const a = walkinAvailability(s);
+    if (!a.next) { toast('That chair was just booked — please pick another time below.'); return; }
+    startBooking(s.id, null, { date: a.today, time: a.next,
+      noService: true, preselectDuration: a.shortest });
+  });
+  const tomBtn = banner.querySelector('[data-walkin-tomorrow]');
+  if (tomBtn) tomBtn.addEventListener('click', () =>
+    startBooking(s.id, null, { date: nextDays(2)[1], noService: true }));
 }
 function todaySlotsHtml(s) {
   if (!bookable(s))
@@ -1999,9 +2084,16 @@ function startBooking(studioId, serviceId = null, opts = {}) {
   booking.studioId = studioId;
   const wantedIds = (Array.isArray(opts.serviceIds)? opts.serviceIds : [])
  .filter(id => s.services.some(x => x.id === id));
-  setSelectedServices(wantedIds.length? wantedIds
-  : [(serviceId && s.services.some(x => x.id === serviceId))
- ? serviceId : s.services[0].id]);
+  if (opts.noService && !wantedIds.length && !serviceId) {
+    /* Walk-in QR: customer picks the service at Step 1 — do not
+       silently preselect one for them. */
+    booking.serviceIds = [];
+    booking.serviceId = null;
+  } else {
+    setSelectedServices(wantedIds.length? wantedIds
+    : [(serviceId && s.services.some(x => x.id === serviceId))
+   ? serviceId : s.services[0].id]);
+  }
   booking.barberId = (opts.barberId && s.barbers.some(b => b.id === opts.barberId)) ? opts.barberId : 'any';
   booking.waitlistId = opts.waitlistId || null;
   booking.reschedule = null;
@@ -2010,7 +2102,7 @@ function startBooking(studioId, serviceId = null, opts = {}) {
   booking.bookedForMode = 'myself';
   booking.bookedForName = '';
   booking.commitment = false;
-  const dur = totalDuration();
+  const dur = Number(opts.preselectDuration) || totalDuration();
   /* Start on the first day that actually has a free FUTURE slot, so
   opening the sheet at 8 PM doesn't land on a dead today. */
   booking.date = (opts.date && nextDays(7).includes(opts.date))? opts.date
@@ -5196,12 +5288,16 @@ function shareBookingWhatsApp(b, code) {
 }
 function openStudioFromLink() {
   try {
-  const id = new URLSearchParams(window.location.search).get('studio');
+  const params = new URLSearchParams(window.location.search);
+  const id = params.get('studio');
   if (id && findStudio(id)) {
+    /* In-shop walk-in QR: ?studio=<slug>&walkin=1 */
+    if (params.get('walkin') === '1') walkinStudioId = id;
     /* Root history entry stays clean home; studio layer pushes
        the ?studio= URL, so Back returns home without a loop. */
     const url = new URL(window.location.href);
     url.searchParams.delete('studio');
+    url.searchParams.delete('walkin');
     navReplaceUrl(url.pathname + url.search + url.hash);
     openStudio(id);
   }

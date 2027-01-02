@@ -1597,3 +1597,15 @@ html[data-theme="dark"] .admin-tab-badge{background:#d4af37;color:#241b02}
 .quick-chairs{margin-top:14px;border-top:1px solid var(--line);padding-top:10px}
 .quick-chair{display:flex;align-items:center;justify-content:space-between;gap:12px;min-height:48px}
 @media(max-width:420px){.dash-groups{gap:4px}.dash-groups button{font-size:.72rem;padding:6px 0;letter-spacing:-.02em}}
+
+/* Walk-in QR + backup form */
+.quick-qr-note{color:var(--muted);font-size:.88rem;margin:10px 0 0}
+.walkin-services{display:grid;grid-template-columns:repeat(auto-fill,minmax(132px,1fr));
+  gap:8px;overflow:visible;flex-wrap:wrap}
+.walkin-services .filter-chip{border-radius:12px;min-height:56px;padding:9px 12px;
+  display:flex;flex-direction:column;align-items:flex-start;justify-content:center;
+  gap:2px;text-align:left;line-height:1.25;white-space:normal}
+.walkin-services .filter-chip .chip-count{background:transparent;color:var(--gold-text);
+  border-radius:0;padding:0;margin:0;font-size:.8rem;font-weight:700}
+.walkin-services .filter-chip.is-active .chip-count{color:var(--gold)}
+@media(max-width:420px){.walkin-services{grid-template-columns:1fr 1fr}}
