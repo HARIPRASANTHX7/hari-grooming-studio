@@ -366,7 +366,112 @@ function renderAuthChrome() {
   if (currentView === 'profile') renderProfilePage();
 }
 
+const WEBVIEW_MOUNT = '#main';
+const WEBVIEW_BEFORE = true;
+
+/* ---------- In-app browser (WebView) login guard ----------
+   Google blocks OAuth inside Instagram/Facebook/WhatsApp
+   in-app browsers (disallowed_useragent). Detect them and
+   guide the user to Chrome/Safari instead of a dead error. */
+function inAppBrowserName(ua) {
+  const s = String(ua || navigator.userAgent || '');
+  if (/Instagram/i.test(s)) return 'Instagram';
+  if (/FBAN|FBAV|FB_IAB|FBIOS|FB4A|Messenger/i.test(s)) return 'Facebook';
+  if (/WhatsApp/i.test(s)) return 'WhatsApp';
+  return '';
+}
+function webviewOpenLabel() {
+  return /iPhone|iPad|iPod/i.test(navigator.userAgent)
+    ? 'Open in Safari' : 'Open in Chrome';
+}
+async function copyCurrentLink() {
+  const url = window.location.href;
+  try {
+    await navigator.clipboard.writeText(url);
+    toast('Link copied — paste it in Chrome or Safari.');
+    return;
+  } catch (e) { /* clipboard blocked in some WebViews */ }
+  const ta = document.createElement('textarea');
+  ta.value = url;
+  ta.setAttribute('readonly', '');
+  ta.style.position = 'fixed'; ta.style.opacity = '0';
+  document.body.appendChild(ta);
+  ta.select();
+  let ok = false;
+  try { ok = document.execCommand('copy'); } catch (e) { ok = false; }
+  ta.remove();
+  toast(ok ? 'Link copied — paste it in Chrome or Safari.'
+           : 'Copy this link: ' + url);
+}
+function openInRealBrowser() {
+  const url = window.location.href;
+  const ua = navigator.userAgent || '';
+  if (/Android/i.test(ua)) {
+    const u = new URL(url);
+    window.location.href = 'intent://' + u.host + u.pathname + u.search +
+      '#Intent;scheme=https;package=com.android.chrome;' +
+      'S.browser_fallback_url=' + encodeURIComponent(url) + ';end';
+  } else if (/iPhone|iPad|iPod/i.test(ua)) {
+    window.location.href = 'x-safari-' + url;
+    setTimeout(copyCurrentLink, 1200);
+  } else {
+    copyCurrentLink();
+  }
+}
+function showWebviewBanner(force) {
+  const app = inAppBrowserName();
+  if (!app) return false;
+  let dismissed = false;
+  try { dismissed = sessionStorage.getItem('hg-webview-dismissed') === '1'; }
+  catch (e) { /* private mode */ }
+  if (dismissed && !force) return true;
+  let banner = document.getElementById('webviewBanner');
+  if (!banner) {
+    banner = document.createElement('div');
+    banner.id = 'webviewBanner';
+    banner.className = 'webview-banner';
+    banner.setAttribute('role', 'alert');
+    const text = document.createElement('p');
+    text.innerHTML = '<strong>Google login may not work inside ' + app +
+      '.</strong> Open Mudizo in ' +
+      (/iPhone|iPad|iPod/i.test(navigator.userAgent) ? 'Safari' : 'Chrome') +
+      ' to login and book.';
+    const actions = document.createElement('div');
+    actions.className = 'webview-actions';
+    const openBtn = document.createElement('button');
+    openBtn.type = 'button';
+    openBtn.className = 'btn btn-gold btn-sm';
+    openBtn.textContent = webviewOpenLabel();
+    openBtn.addEventListener('click', openInRealBrowser);
+    const copyBtn = document.createElement('button');
+    copyBtn.type = 'button';
+    copyBtn.className = 'btn btn-ghost btn-sm';
+    copyBtn.textContent = 'Copy link';
+    copyBtn.addEventListener('click', copyCurrentLink);
+    const closeBtn = document.createElement('button');
+    closeBtn.type = 'button';
+    closeBtn.className = 'webview-dismiss';
+    closeBtn.setAttribute('aria-label', 'Dismiss');
+    closeBtn.textContent = '✕';
+    closeBtn.addEventListener('click', () => {
+      banner.hidden = true;
+      try { sessionStorage.setItem('hg-webview-dismissed', '1'); }
+      catch (e) { /* private mode */ }
+    });
+    actions.append(openBtn, copyBtn);
+    banner.append(text, actions, closeBtn);
+    const mount = document.querySelector(WEBVIEW_MOUNT);
+    if (mount && WEBVIEW_BEFORE) mount.parentNode.insertBefore(banner, mount);
+    else if (mount) mount.prepend(banner);
+    else document.body.prepend(banner);
+  }
+  banner.hidden = false;
+  if (force) banner.scrollIntoView({ behavior: 'smooth', block: 'center' });
+  return true;
+}
+
 async function loginWithGoogle() {
+  if (inAppBrowserName()) { showWebviewBanner(true); toast('Open Mudizo in ' + (/iPhone|iPad|iPod/i.test(navigator.userAgent) ? 'Safari' : 'Chrome') + ' to login with Google.'); return; }
   if (!sb) { toast('Login service could not load — please refresh the page.'); return; }
   /* Remember the half-finished booking so the Google redirect
   does not lose the chosen studio/service/date/slot. */
@@ -5638,6 +5743,7 @@ async function initAuth() {
   } catch (e) { currentUser = null; }
   if (currentUser) { await loadProfile(); loadFavourites(); loadAccountBookings().then(renderReminderBanners); }
   authReady = true;
+  if (!currentUser) showWebviewBanner(false);
   renderAuthChrome();
   refreshBadges();
   if (sheetOpen) renderSheet('next');

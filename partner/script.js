@@ -843,7 +843,112 @@ function friendlyAuthError(e, action) {
   return `Could not ${action} the login link. Please try again.`;
 }
 
+const WEBVIEW_MOUNT = '#loginStepEmail';
+const WEBVIEW_BEFORE = false;
+
+/* ---------- In-app browser (WebView) login guard ----------
+   Google blocks OAuth inside Instagram/Facebook/WhatsApp
+   in-app browsers (disallowed_useragent). Detect them and
+   guide the user to Chrome/Safari instead of a dead error. */
+function inAppBrowserName(ua) {
+  const s = String(ua || navigator.userAgent || '');
+  if (/Instagram/i.test(s)) return 'Instagram';
+  if (/FBAN|FBAV|FB_IAB|FBIOS|FB4A|Messenger/i.test(s)) return 'Facebook';
+  if (/WhatsApp/i.test(s)) return 'WhatsApp';
+  return '';
+}
+function webviewOpenLabel() {
+  return /iPhone|iPad|iPod/i.test(navigator.userAgent)
+    ? 'Open in Safari' : 'Open in Chrome';
+}
+async function copyCurrentLink() {
+  const url = window.location.href;
+  try {
+    await navigator.clipboard.writeText(url);
+    toast('Link copied — paste it in Chrome or Safari.');
+    return;
+  } catch (e) { /* clipboard blocked in some WebViews */ }
+  const ta = document.createElement('textarea');
+  ta.value = url;
+  ta.setAttribute('readonly', '');
+  ta.style.position = 'fixed'; ta.style.opacity = '0';
+  document.body.appendChild(ta);
+  ta.select();
+  let ok = false;
+  try { ok = document.execCommand('copy'); } catch (e) { ok = false; }
+  ta.remove();
+  toast(ok ? 'Link copied — paste it in Chrome or Safari.'
+           : 'Copy this link: ' + url);
+}
+function openInRealBrowser() {
+  const url = window.location.href;
+  const ua = navigator.userAgent || '';
+  if (/Android/i.test(ua)) {
+    const u = new URL(url);
+    window.location.href = 'intent://' + u.host + u.pathname + u.search +
+      '#Intent;scheme=https;package=com.android.chrome;' +
+      'S.browser_fallback_url=' + encodeURIComponent(url) + ';end';
+  } else if (/iPhone|iPad|iPod/i.test(ua)) {
+    window.location.href = 'x-safari-' + url;
+    setTimeout(copyCurrentLink, 1200);
+  } else {
+    copyCurrentLink();
+  }
+}
+function showWebviewBanner(force) {
+  const app = inAppBrowserName();
+  if (!app) return false;
+  let dismissed = false;
+  try { dismissed = sessionStorage.getItem('hg-webview-dismissed') === '1'; }
+  catch (e) { /* private mode */ }
+  if (dismissed && !force) return true;
+  let banner = document.getElementById('webviewBanner');
+  if (!banner) {
+    banner = document.createElement('div');
+    banner.id = 'webviewBanner';
+    banner.className = 'webview-banner';
+    banner.setAttribute('role', 'alert');
+    const text = document.createElement('p');
+    text.innerHTML = '<strong>Google login may not work inside ' + app +
+      '.</strong> Open Mudizo in ' +
+      (/iPhone|iPad|iPod/i.test(navigator.userAgent) ? 'Safari' : 'Chrome') +
+      ' to login and book.';
+    const actions = document.createElement('div');
+    actions.className = 'webview-actions';
+    const openBtn = document.createElement('button');
+    openBtn.type = 'button';
+    openBtn.className = 'btn btn-gold btn-sm';
+    openBtn.textContent = webviewOpenLabel();
+    openBtn.addEventListener('click', openInRealBrowser);
+    const copyBtn = document.createElement('button');
+    copyBtn.type = 'button';
+    copyBtn.className = 'btn btn-ghost btn-sm';
+    copyBtn.textContent = 'Copy link';
+    copyBtn.addEventListener('click', copyCurrentLink);
+    const closeBtn = document.createElement('button');
+    closeBtn.type = 'button';
+    closeBtn.className = 'webview-dismiss';
+    closeBtn.setAttribute('aria-label', 'Dismiss');
+    closeBtn.textContent = '✕';
+    closeBtn.addEventListener('click', () => {
+      banner.hidden = true;
+      try { sessionStorage.setItem('hg-webview-dismissed', '1'); }
+      catch (e) { /* private mode */ }
+    });
+    actions.append(openBtn, copyBtn);
+    banner.append(text, actions, closeBtn);
+    const mount = document.querySelector(WEBVIEW_MOUNT);
+    if (mount && WEBVIEW_BEFORE) mount.parentNode.insertBefore(banner, mount);
+    else if (mount) mount.prepend(banner);
+    else document.body.prepend(banner);
+  }
+  banner.hidden = false;
+  if (force) banner.scrollIntoView({ behavior: 'smooth', block: 'center' });
+  return true;
+}
+
 async function loginWithGoogle() {
+  if (inAppBrowserName()) { showWebviewBanner(true); const m = 'Open Mudizo in ' + (/iPhone|iPad|iPod/i.test(navigator.userAgent) ? 'Safari' : 'Chrome') + ' to login with Google — or use the email login link below.'; $('loginErr').textContent = m; toast(m); return; }
   const btn = $('googleLoginBtn');
   if (!sb) {
   const message = 'Login service could not load — please refresh the page.';
@@ -3104,7 +3209,8 @@ function bindAdminPeopleActions(root) {
       toast(approve ? 'Studio removed' : 'Delete request rejected — studio kept');
       await refreshAdmin();
     } catch (e) {
-      toast(isMissingBackend(e) ? MIGRATION_MSG : 'Could not update the request — please try again.');
+      if (/studio_has_bookings/.test(String((e && e.message) || ''))) toast('This studio has bookings, so it cannot be deleted. Use Suspend instead — bookings and records stay safe.');
+      else toast(isMissingBackend(e) ? MIGRATION_MSG : 'Could not update the request — please try again.');
     } finally { done(); }
   };
   root.querySelectorAll('[data-delete-approve]').forEach(btn =>
@@ -3550,7 +3656,10 @@ function openAdminStudio(studioId) {
   ${adminActionButtons(s, false).replace(`data-admin-view="${s.id}">View<`, 'data-close-modal>Close<')}
   <button class="btn btn-ghost" id="adminEditBtn">Edit studio</button>
   </div>
-  ${isSuperAdmin() ? `
+  ${bookings.length ? `
+  <h4 class="form-section">Remove studio</h4>
+  <p style="color:var(--muted);margin-bottom:12px">This studio has bookings, so it cannot be deleted. Use <strong>Suspend</strong> instead — customers stop seeing it and booking history stays safe.</p>`
+  : isSuperAdmin() ? `
   <h4 class="form-section" style="color:var(--red)">Remove studio</h4>
   <p style="color:var(--muted);margin-bottom:12px">Permanently removes this studio, its services and barbers. Type the studio name or DELETE to confirm.</p>
   <label>Type "${esc(s.name)}" or DELETE<input type="text" id="adminDeleteInput" autocomplete="off" placeholder="DELETE"></label>
@@ -3565,7 +3674,8 @@ function openAdminStudio(studioId) {
   `, true);
   bindAdminButtons($('modalRoot'));
   $('adminEditBtn').addEventListener('click', () => openAdminEdit(s.id));
-  if (isSuperAdmin()) {
+  if (bookings.length) { /* delete guarded: Suspend only */ }
+  else if (isSuperAdmin()) {
   const delInput = $('adminDeleteInput');
   const delBtn = $('adminDeleteBtn');
   delInput.addEventListener('input', () => {
@@ -3582,7 +3692,8 @@ function openAdminStudio(studioId) {
   await refreshAdmin();
   toast('Studio removed');
   } catch (e) {
-  if (isMissingBackend(e)) toast(MIGRATION_MSG);
+  if (/studio_has_bookings/.test(String((e && e.message) || ''))) toast('This studio has bookings, so it cannot be deleted. Use Suspend instead — bookings and records stay safe.');
+  else if (isMissingBackend(e)) toast(MIGRATION_MSG);
   else toast('Could not remove studio — please try again.');
   } finally { done(); }
   });
@@ -3602,7 +3713,8 @@ function openAdminStudio(studioId) {
   toast('Delete request sent — super admin will approve or reject it');
   } catch (e) {
   const msg = String((e && e.message) || '');
-  if (/delete_request_already_pending/.test(msg)) toast('A delete request for this studio is already waiting for super admin approval.');
+  if (/studio_has_bookings/.test(msg)) toast('This studio has bookings, so it cannot be deleted. Use Suspend instead — bookings and records stay safe.');
+  else if (/delete_request_already_pending/.test(msg)) toast('A delete request for this studio is already waiting for super admin approval.');
   else if (isMissingBackend(e)) toast(MIGRATION_MSG);
   else toast('Could not send the request — please try again.');
   } finally { done(); }
@@ -6834,6 +6946,7 @@ async function init() {
   $('tabRegister').addEventListener('click', () => showAuth('register'));
   $('loginForm').addEventListener('submit', submitLogin);
   $('googleLoginBtn').addEventListener('click', loginWithGoogle);
+  showWebviewBanner(false);
   $('partnerForm').addEventListener('submit', submitPartnerForm);
   $('successLogin').addEventListener('click', () => showView('dashboard'));
   $('successRegisterAnother').addEventListener('click', () => showAuth('register'));
