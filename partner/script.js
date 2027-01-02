@@ -240,8 +240,15 @@ function countableBookings(rows) {
     return true;
   });
 }
+/* Value from the booking_services price snapshot when present,
+   so a later service-price edit never changes past earnings.
+   Falls back to the booking total snapshot (walk-ins / legacy). */
 const bookingValue = (rows) =>
-  countableBookings(rows).reduce((sum, b) => sum + (Number(b.price) || 0), 0);
+  countableBookings(rows).reduce((sum, b) => {
+    const snap = (b._services && b._services.length)
+      ? b._services.reduce((s, x) => s + (Number(x.price) || 0), 0) : null;
+    return sum + (snap !== null ? snap : (Number(b.price) || 0));
+  }, 0);
 function hoursLabel(open, close, weeklyOff) {
   const base = `${fmtTime(open)} – ${fmtTime(close)}`;
   return (weeklyOff? `${base} · ${cap(weeklyOff)} off` : `${base} · All days`).slice(0, 60);
@@ -2979,7 +2986,7 @@ function calendarPanelHtml(studio) {
           const name = b.customer_name || 'Customer';
           const label = isWalkInBlock(b) ? 'Walk-in block'
             : name + (svc && svc !== name ? ' · ' + svc : '');
-          return `<div class="calendar-item ${esc(b.status)}" title="${esc(b.status.replace('_', '-'))}">
+          return `<div class="calendar-item ${esc(b.status)}" title="${esc(fmtTime(b.slot_time) + ' · ' + label + ' · ' + b.status.replace('_', '-'))}">
           <i class="cal-dot" aria-hidden="true"></i><span class="cal-time">${esc(fmtTime(b.slot_time))}</span><span class="cal-label">${esc(label)}</span>
         </div>`; }).join('') : '<small class="calendar-empty">No bookings</small>'}
       </div>`;

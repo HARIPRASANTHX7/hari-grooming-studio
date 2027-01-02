@@ -1680,5 +1680,6 @@ html[data-theme="dark"] .admin-tab-badge{background:#d4af37;color:#241b02}
 .calendar-item.completed .cal-dot{background:#2e9e62}
 .calendar-item.no_show .cal-dot{background:#c0392b}
 .cal-time{font-weight:800;font-variant-numeric:tabular-nums;flex:none}
-.cal-label{min-width:0;overflow:hidden;text-overflow:ellipsis}
+.cal-label{flex:1 1 auto;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .calendar-day>strong{margin-bottom:8px}
+@media(max-width:420px){.calendar-head .btn-row{gap:6px;margin-top:0;flex-wrap:nowrap}.calendar-head .btn-sm{padding:8px 9px;font-size:.8rem;white-space:nowrap}}

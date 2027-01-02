@@ -2351,7 +2351,7 @@ function stepHtml(s) {
   <strong>${dd}</strong><span>${isHoliday(s, ds)? 'Holiday' : d.toLocaleDateString('en-IN', { month: 'short', timeZone: 'UTC' })}</span>
   </button>`;
   }).join('')}</div>
-  <p class="sheet-subhead">Pick a time</p>
+  <p class="sheet-subhead">Pick a time · ${totalDuration()} mins</p>
   <p class="slot-duration-note" id="slotSummary">${esc(servicesLabel())} · ${totalDuration()} mins${booking.time? ` · <strong>${esc(timeRangeLabel(booking.time))}</strong>` : ''}</p>
   <div class="slot-groups" id="bookingSlots">${slotsHtml(s)}</div>`;
   }

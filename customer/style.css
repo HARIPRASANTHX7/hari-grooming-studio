@@ -2387,3 +2387,4 @@ body.keyboard-open .toast{bottom:calc(18px + env(safe-area-inset-bottom))}
 .slot.is-sold{text-decoration:none}
 .slot.is-sold .slot-tag{letter-spacing:1.4px}
 .slot-duration-note strong{color:var(--gold-text)}
+.slot-duration-note{position:sticky;top:-12px;z-index:2;background:var(--bg);padding:6px 0}
