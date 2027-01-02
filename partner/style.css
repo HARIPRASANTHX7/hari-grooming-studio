@@ -1683,3 +1683,17 @@ html[data-theme="dark"] .admin-tab-badge{background:#d4af37;color:#241b02}
 .cal-label{flex:1 1 auto;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .calendar-day>strong{margin-bottom:8px}
 @media(max-width:420px){.calendar-head .btn-row{gap:6px;margin-top:0;flex-wrap:nowrap}.calendar-head .btn-sm{padding:8px 9px;font-size:.8rem;white-space:nowrap}}
+
+/* Admin Shops simple rows + manage sheet */
+.admin-tabs[hidden]{display:none}
+.admin-shop-row{align-items:center;padding:12px 14px;margin-bottom:10px}
+.admin-shop-row .admin-shop-photo{width:64px;height:64px;border-radius:12px}
+.admin-shop-row .admin-shop-name{font-size:1.02rem;display:block;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.admin-shop-meta{display:flex;align-items:center;gap:8px;margin-top:5px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.admin-manage-btn{flex:none;min-height:44px}
+.admin-manage-stats{display:flex;gap:8px;flex-wrap:wrap;margin:12px 0}
+.admin-manage-stats span{background:var(--bg);border:1px solid var(--line);border-radius:99px;padding:6px 12px;font-size:.85rem;color:var(--muted)}
+.admin-manage-stats strong{color:var(--ink)}
+.admin-manage-contact{flex-wrap:wrap}
+.admin-manage-contact .btn{text-decoration:none}
+@media(max-width:420px){.admin-shop-row{gap:10px;padding:10px 12px}.admin-shop-row .admin-shop-photo{width:52px;height:52px}.admin-manage-btn{padding:8px 12px}}

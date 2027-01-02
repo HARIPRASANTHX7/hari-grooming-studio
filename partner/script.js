@@ -95,10 +95,14 @@ function syncAdminWorkspaceTabs() {
     btn.classList.toggle('is-active', active);
     btn.setAttribute('aria-pressed', String(active));
   });
+  let visibleTabs = 0;
   document.querySelectorAll('[data-admin-tab]').forEach(btn => {
     btn.hidden = btn.dataset.adminWorkspace !== ws
       || (btn.dataset.adminTab === 'admins' && !isSuperAdmin());
+    if (!btn.hidden) visibleTabs++;
   });
+  const tabsBar = document.querySelector('.admin-tabs');
+  if (tabsBar) tabsBar.hidden = visibleTabs < 2;
 }
 let adminFeedbackFilter = 'all'; // all | new | seen | resolved
 let adminBookingFilter = 'today'; // today|upcoming|completed|cancelled|no_show|all
@@ -2383,9 +2387,15 @@ async function setBarberOnline(barberId, studioId, btn) {
   booking cards, date grouping). Shops, bookings and blocked
   customers live in separate tabs — never one mixed list. */
 const ADMIN_FILTERS = [
-  ['all', 'All'], ['pending', 'Pending'], ['approved', 'Approved'],
-  ['suspended', 'Suspended'], ['rejected', 'Rejected']
+  ['all', 'All'], ['pending', 'Pending'], ['live', 'Live'],
+  ['demo', 'Demo'], ['suspended', 'Suspended']
 ];
+function adminShopInFilter(s, key) {
+  if (key === 'all') return true;
+  if (key === 'live') return s.status === 'approved';
+  if (key === 'demo') return s.is_demo === true;
+  return s.status === key;
+}
 const ADMIN_BOOKING_FILTERS = [
   ['today', 'Today'], ['upcoming', 'Upcoming'], ['completed', 'Completed'],
   ['cancelled', 'Cancelled'], ['no_show', 'No-show'], ['all', 'All']
@@ -2401,7 +2411,7 @@ function adminStudioBookings(studioId) {
 }
 function adminShopStatus(s) {
   if (s.status === 'pending') return { label: 'Pending', cls: 'pending' };
-  if (s.status === 'approved') return { label: s.is_open? '✓ Approved · Open' : '✓ Approved · Closed', cls: 'approved' };
+  if (s.status === 'approved') return { label: 'Live', cls: 'approved' };
   if (s.status === 'suspended') return { label: 'Suspended', cls: 'suspended' };
   return { label: 'Rejected', cls: 'rejected' };
 }
@@ -2582,32 +2592,17 @@ function renderAdminStats() {
 function adminShopCard(s) {
   const st = adminShopStatus(s);
   const today = adminToday();
-  const svcCount = (adminData.services[s.id] || []).filter(x => x.is_active).length;
-  const allBk = adminStudioBookings(s.id);
-  const todayBk = allBk.filter(b => b.booking_date === today && b.status!== 'cancelled').length;
-  const phoneDigits = digits10(s.phone);
-  const waDigits = digits10(s.whatsapp || s.phone);
-  return `<article class="admin-shop-card status-${esc(s.status)}">
-  <img class="admin-shop-photo" src="${esc(imgAt(safeImg(s.image_url, DEFAULT_PHOTO), 500))}" srcset="${esc(imgSrcset(safeImg(s.image_url, DEFAULT_PHOTO), [300, 500, 800]))}" sizes="120px" alt="${esc(s.name)}" loading="lazy" decoding="async">
+  const todayBk = adminStudioBookings(s.id)
+    .filter(b => b.booking_date === today && b.status !== 'cancelled').length;
+  const review = s.status === 'pending' || s.status === 'rejected';
+  return `<article class="admin-shop-card admin-shop-row status-${esc(s.status)}">
+  <img class="admin-shop-photo" src="${esc(imgAt(safeImg(s.image_url, DEFAULT_PHOTO), 300))}" alt="${esc(s.name)}" loading="lazy" decoding="async">
   <div class="admin-shop-main">
-  <div class="booking-head" style="margin-bottom:2px">
   <strong class="admin-shop-name">${esc(s.name)} ${demoBadge(s)}</strong>
-  <span class="status ${st.cls}">${st.label}</span>
+  <p class="booking-meta admin-shop-meta"><span class="status ${st.cls}">${st.label}</span>
+  <span>${esc(s.area || '')} · ${s.is_open ? 'Open' : 'Closed'} · Today ${todayBk}</span></p>
   </div>
-  <p class="booking-meta">${esc(s.area)}${s.city? ', ' + esc(s.city) : ''} ·
-  <span class="rating">${Number(s.rating || 0).toFixed(1)} ★</span> (${(s.review_count || 0).toLocaleString('en-IN')}) ·
-  From ${inr(s.starting_price)} · ${svcCount} services</p>
-  <p class="booking-meta">${esc(s.owner_name || '—')} · ${esc(s.phone || '—')}
-  ${phoneDigits? `<a class="admin-contact-btn" href="tel:+91${phoneDigits}">Call</a>` : ''}
-  ${waDigits? `<a class="admin-contact-btn" href="https://wa.me/91${waDigits}" target="_blank" rel="noopener">WhatsApp</a>` : ''}</p>
-  <p class="admin-shop-counts">
-  <span class="count-pill${todayBk? ' has' : ''}">Today: ${todayBk} booking${todayBk === 1? '' : 's'}</span>
-  <span class="count-pill">Total: ${allBk.length}${adminData.bookings.length >= 500? ' (latest 500)' : ''}</span>
-  </p>
-  ${(s.status === 'pending' || s.status === 'rejected') && studioMissingForApproval(s).length
-    ? `<p class="admin-missing">Cannot approve yet — missing: ${esc(studioMissingForApproval(s).join(', '))}</p>` : ''}
-  <div class="booking-actions">${adminActionButtons(s)}</div>
-  </div>
+  <button class="btn ${review ? 'btn-gold' : 'btn-ghost'} btn-sm admin-manage-btn" data-admin-view="${s.id}">${review ? 'Review' : 'Manage'}</button>
   </article>`;
 }
 function adminShopMatches(s, q) {
@@ -2619,40 +2614,23 @@ function renderAdminShopsTab() {
   if (!adminData) return;
   renderOwnDeleteRequests();
   const q = adminSearch.trim().toLowerCase();
-  /* Pending section: prominent at the top on the All view.
-  On a specific filter the list itself shows those shops,
-  so the section hides to avoid duplicate cards. */
-  const showPending = adminFilter === 'all';
-  $('pendingSection').hidden =!showPending;
-  if (showPending) {
-  const pending = adminData.pending.filter(s => adminShopMatches(s, q));
-  $('pendingList').innerHTML = pending.length
- ? pending.map(adminShopCard).join('')
-  : `<div class="empty"><div class="empty-ico">✓</div><h3>All caught up</h3><p>No pending studio applications right now.</p></div>`;
-  bindAdminButtons($('pendingList'));
-  }
   const search = $('adminSearch');
-  if (search.value!== adminSearch) search.value = adminSearch;
+  if (search && search.value !== adminSearch) search.value = adminSearch;
   renderAdminChips();
-  const list = adminData.studios.filter(s => {
-  if (adminFilter === 'all' && s.status === 'pending') return false; /* shown above */
-  if (adminFilter!== 'all' && s.status!== adminFilter) return false;
-  return adminShopMatches(s, q);
-  });
-  $('allStudiosHead').textContent = adminFilter === 'all'? 'All shops' :
-  (ADMIN_FILTERS.find(([k]) => k === adminFilter) || ['', 'Shops'])[1] + ' shops';
+  /* Pending first on All, then the rest — one simple list. */
+  const list = adminData.studios
+    .filter(s => adminShopInFilter(s, adminFilter) && adminShopMatches(s, q))
+    .sort((a, b) => (a.status === 'pending' ? 0 : 1) - (b.status === 'pending' ? 0 : 1));
   $('allStudios').innerHTML = list.length
- ? list.map(adminShopCard).join('')
-  : `<div class="empty"><div class="empty-ico">M</div><h3>No shops found</h3><p>${q? 'Try a different search.' : 'No shops in this group yet.'}</p></div>`;
+    ? list.map(adminShopCard).join('')
+    : `<div class="empty"><div class="empty-ico">M</div><h3>No shops found</h3><p>${q ? 'Try a different search.' : 'No shops in this group yet.'}</p></div>`;
   bindAdminButtons($('allStudios'));
 }
 function renderAdminChips() {
   const wrap = $('adminChips');
   if (!adminData) { wrap.innerHTML = ''; return; }
   wrap.innerHTML = ADMIN_FILTERS.map(([key, label]) => {
-  const count = key === 'all'
- ? adminData.studios.length
-  : adminData.studios.filter(s => s.status === key).length;
+  const count = adminData.studios.filter(s => adminShopInFilter(s, key)).length;
   return `<button class="filter-chip${adminFilter === key? ' is-active' : ''}" data-admin-filter="${key}">${label}<span class="chip-count">${count}</span></button>`;
   }).join('');
   wrap.querySelectorAll('[data-admin-filter]').forEach(btn =>
@@ -3282,12 +3260,10 @@ async function renderAdmin() {
   if (!isAdmin()) {
   $('adminStats').innerHTML = '';
   setAdminTab('shops');
-  $('pendingSection').hidden = false;
-  $('pendingList').innerHTML = `
+  $('allStudios').innerHTML = `
   <div class="empty"><div class="empty-ico">M</div>
   <h3>Admin access only</h3><p>This section is only for the platform admin.</p></div>`;
   $('adminChips').innerHTML = '';
-  $('allStudios').innerHTML = '';
   $('adminBookings').innerHTML = '';
   $('adminBookingChips').innerHTML = '';
   $('adminFeedback').innerHTML = '';
@@ -3302,7 +3278,6 @@ async function renderAdmin() {
   }
   if (!adminData) {
   $('adminStats').innerHTML = skeletonPanels(1, 'Loading admin data…');
-  $('pendingList').innerHTML = skeletonPanels(2);
   $('allStudios').innerHTML = skeletonPanels(2);
   $('adminBookings').innerHTML = skeletonPanels(2);
   $('adminFeedback').innerHTML = skeletonPanels(2);
@@ -3448,6 +3423,19 @@ function openAdminStudio(studioId) {
   ${s.about? `<p>${esc(s.about)}</p>` : ''}
   <p>Applied: ${fmtDate(String(s.created_at).slice(0, 10))} · Status: <strong>${esc(s.status)}</strong></p>
   </div>
+  ${(s.status === 'pending' || s.status === 'rejected') && studioMissingForApproval(s).length
+    ? `<p class="admin-missing">Cannot approve yet — missing: ${esc(studioMissingForApproval(s).join(', '))}</p>` : ''}
+  <div class="admin-manage-stats">
+  <span>Today <strong>${bookings.filter(b => b.booking_date === adminToday() && b.status !== 'cancelled').length}</strong></span>
+  <span>Total <strong>${bookings.length}</strong></span>
+  <span>Services <strong>${services.length}</strong></span>
+  <span>Barbers <strong>${barbers.length}</strong></span>
+  </div>
+  <div class="modal-actions admin-manage-contact">
+  ${phoneDigits ? `<a class="btn btn-ghost" href="tel:+91${phoneDigits}">Call owner</a>` : ''}
+  ${waDigits ? `<a class="btn btn-ghost" href="https://wa.me/91${waDigits}" target="_blank" rel="noopener">WhatsApp</a>` : ''}
+  <a class="btn btn-ghost" href="../customer/?studio=${encodeURIComponent(s.slug || s.id)}" target="_blank" rel="noopener">View studio</a>
+  </div>
   <h4 class="form-section">Services (${services.length})</h4>
   ${services.length? `<ul class="mini-list">${services.map(x =>
   `<li><strong>${esc(x.name)}</strong><span>${inr(x.price)} · ${x.duration_min} mins</span></li>`).join('')}</ul>`
@@ -3466,7 +3454,7 @@ function openAdminStudio(studioId) {
   </article>`).join('')
   : '<p class="empty-note">No bookings yet.</p>'}
   <div class="modal-actions">
-  ${adminActionButtons(s, false).replace(`data-admin-view="${s.id}"`, 'data-close-modal')}
+  ${adminActionButtons(s, false).replace(`data-admin-view="${s.id}">View<`, 'data-close-modal>Close<')}
   <button class="btn btn-ghost" id="adminEditBtn">Edit studio</button>
   </div>
   ${isSuperAdmin() ? `
