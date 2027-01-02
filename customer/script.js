@@ -507,7 +507,8 @@ function mapStudio(row, services, barbers, reviews) {
   services: services.map(x => ({
   id: x.slug || x.id, dbId: x.id, name: x.name, desc: x.description || '',
   price: x.price, duration: x.duration_min, isPopular: x.is_popular === true
-  })).sort((a, b) => (b.isPopular === a.isPopular) ? 0 : b.isPopular ? 1 : -1),
+  })).filter((x, i, arr) => arr.findIndex(y => y.id === x.id) === i)
+  .sort((a, b) => (b.isPopular === a.isPopular) ? 0 : b.isPopular ? 1 : -1),
   barbers: barbers.map(b => ({
   id: b.slug || b.id, dbId: b.id, name: b.name, role: b.role || 'Barber',
   exp: b.experience_label || '', rating: Number(b.rating) || 0,
@@ -1953,7 +1954,7 @@ function startBooking(studioId, serviceId = null, opts = {}) {
   page or a service Book button only preselects — steps are never
   skipped, so the customer chooses services, then barber, then
   sees the chosen time at Step 3 before confirming. */
-  sheetStep = 1;
+  sheetStep = (opts.step === 3 && selectedServices().length) ? 3 : 1;
   openSheet();
 }
 
@@ -3404,6 +3405,9 @@ function reviewBoxHtml(e, b) {
   ${[1, 2, 3, 4, 5].map(n =>
   `<button type="button" class="review-star" data-review-star="${n}" role="radio" aria-checked="false" aria-label="${n} star${n === 1? '' : 's'}">★</button>`).join('')}
   </div>
+  <div class="review-chips" role="group" aria-label="Quick review tags">
+  ${['On time','Clean cut','Friendly','Worth it'].map(t=>`<button type="button" class="review-chip" data-review-chip="${t}" aria-pressed="false">${t}</button>`).join('')}
+  </div>
   <textarea class="review-text" data-review-text maxlength="500" rows="2" aria-label="Review text (optional)"
   placeholder="How was it? (optional)"></textarea>
   <small class="err" data-review-err role="alert"></small>
@@ -3422,7 +3426,9 @@ async function submitReview(code, box) {
   const btn = box.querySelector('[data-review-submit]');
   const rating = Number(box.dataset.rating || 0);
   if (!rating) { err.textContent = 'Please select a star rating first'; const st = box.querySelector('[data-review-star]'); if (st) st.focus(); return; }
-  const text = box.querySelector('[data-review-text]').value.trim().slice(0, 500);
+  const chips=[...box.querySelectorAll('[data-review-chip].is-on')].map(x=>x.dataset.reviewChip);
+  const typed = box.querySelector('[data-review-text]').value.trim();
+  const text = [chips.join(' · '), typed].filter(Boolean).join(chips.length&&typed?' — ':'').slice(0, 500);
   if (text && hasContactInfo(text)) { err.textContent = CONTACT_MSG; const tx = box.querySelector('[data-review-text]'); if (tx) { tx.setAttribute('aria-invalid', 'true'); tx.focus(); } return; }
   btn.disabled = true;
   btn.textContent = 'Submitting…';
@@ -3700,10 +3706,10 @@ function renderRepeatPrompt() {
         sig = `${last.code}:${days}`;
         html = `<section class="repeat-prompt" aria-label="Book again suggestion">
         <div class="repeat-prompt-text">
-        <strong>Time for a fresh cut? Book your usual studio</strong>
-        <p>${esc(b.studioName || 'Your studio')}${b.area ? ' · ' + esc(b.area) : ''} · last visit ${fmtDate(b.date)} (${days} days ago)</p>
+        <strong>${days} days since your last visit</strong>
+        <p>${esc(b.studioName || 'Your studio')}${b.area ? ' · ' + esc(b.area) : ''}${b.serviceNames ? ' · ' + esc(b.serviceNames) : ''} · last visit ${fmtDate(b.date)}</p>
         </div>
-        <button class="btn btn-gold btn-sm" type="button" data-repeat-book="${esc(last.code)}">Book again</button>
+        <button class="btn btn-gold btn-sm" type="button" data-repeat-book="${esc(last.code)}">Book Same Again</button>
         <button class="repeat-prompt-dismiss" type="button" data-repeat-dismiss aria-label="Dismiss suggestion">✕</button>
         </section>`;
       }
@@ -3925,6 +3931,40 @@ function renderBookingMiniBar() {
   });
 }
 
+const PASS_CACHE_KEY = 'hg-booking-pass-cache';
+function cacheBookingPasses(entries) {
+  try {
+    const upcoming = (entries || []).filter(e => {
+      const b = e.snapshot || {};
+      return safeStatus(b.status) === 'confirmed' && b.date && b.time && !isPastSlot(b.date, b.time);
+    }).slice(0, 3).map(e => ({ code: e.code, snapshot: e.snapshot }));
+    if (upcoming.length) writeLS(PASS_CACHE_KEY, { userId: currentUser ? currentUser.id : null, at: Date.now(), entries: upcoming });
+  } catch (err) {}
+}
+function cachedBookingPassHtml() {
+  const c = readLS(PASS_CACHE_KEY, null);
+  if (!c || !Array.isArray(c.entries) || !c.entries.length) return '';
+  if (currentUser && c.userId && c.userId !== currentUser.id) return '';
+  const live = c.entries.filter(e => { const b=e.snapshot||{}; return b.date && b.time && !isPastSlot(b.date,b.time); });
+  if (!live.length) return '';
+  return `<h3 class="bookings-section-title">Booking Pass (saved on this phone)</h3>` + live.map(e => {
+    const b = e.snapshot || {};
+    return `<article class="booking-card simple confirmed"><div class="booking-pass">
+    <span class="booking-pass-dot" aria-hidden="true"></span>
+    <div class="booking-pass-main"><strong>Booking Pass · ${esc(String(e.code).replace(/^MDZ-/, '').slice(-6))}</strong>
+    <span>${esc(b.studioName || 'Studio')} · ${esc(b.barberName || 'Any barber')} · ${esc(fmtDate(b.date))} ${esc(fmtTime(b.time))}</span>
+    <small>${esc(b.serviceNames || b.serviceName || '')} · Pay at shop ${inr(b.price || 0)} · Show this pass when you arrive. Works offline.</small></div></div></article>`;
+  }).join('');
+}
+function visitNumberFor(e) {
+  const b = e.snapshot || {};
+  const same = mergedBookings().filter(x => {
+    const y = x.snapshot || {};
+    return safeStatus(y.status) === 'completed' &&
+      ((b.studioDbId && y.studioDbId === b.studioDbId) || (b.studioId && y.studioId === b.studioId));
+  }).length;
+  return same + 1;
+}
 function bookingCardHtml(e) {
   const b = e.snapshot || {};
   const status = safeStatus(b.status);
@@ -3955,7 +3995,7 @@ function bookingCardHtml(e) {
     <span class="booking-pass-dot" aria-hidden="true"></span>
     <div class="booking-pass-main"><strong>Booking Pass · ${esc(String(e.code).replace(/^MDZ-/, '').slice(-6))}</strong>
     <span>${esc(b.studioName || 'Studio')} · ${esc(b.barberName || 'Any barber')} · ${esc(dayLabel)} ${b.time ? esc(fmtTime(b.time)) : ''}</span>
-    <small>Show this pass when you arrive.</small></div>
+    <small>Show this pass when you arrive.${visitNumberFor(e) >= 2 ? ' · Regular Visit #' + visitNumberFor(e) : ''}</small></div>
   </div>` : ''}
   ${upcoming ? `<p class="pay-line">Pay at shop: <strong>${inr(b.price || 0)}</strong></p>`
     : status === 'completed' ? `<p class="pay-line done">✓ Completed · ${inr(b.price || 0)} paid at shop</p>`
@@ -3977,6 +4017,7 @@ function bookingCardHtml(e) {
   ${e.dbId && (b.rescheduleCount || 0) < 3 ? `<button class="btn btn-ghost btn-sm" data-reschedule="${esc(e.code)}">Reschedule</button>` : ''}
   <button class="btn btn-danger btn-sm" data-cancel="${esc(e.code)}">Cancel</button>` : ''}
   ${b.studioId ? `<button class="btn btn-ghost btn-sm" data-rebook="${esc(e.code)}">Book again</button>` : ''}
+  ${status === 'completed' ? `<button class="btn btn-ghost btn-sm" data-remind4="${esc(e.code)}">Remind me in 4 weeks</button>` : ''}
   </div>
   <p class="booking-id">Booking ID ${esc(e.code)}</p>
   </article>`;
@@ -4009,7 +4050,10 @@ function renderMyBookings() {
   });
   }
   const entries = mergedBookings();
+  cacheBookingPasses(entries);
   if (!entries.length) {
+  const cachedPass = cachedBookingPassHtml();
+  if (cachedPass) { $('myBookings').innerHTML = cachedPass; watchReveal($('myBookings')); return; }
   $('myBookings').innerHTML = `
   <div class="empty"><div class="empty-ico">M</div>
   <h3>No bookings yet</h3><p>Find a studio near you and book your first slot.</p>
@@ -4045,6 +4089,11 @@ function renderMyBookings() {
   btn.addEventListener('click', () => cancelBooking(btn.dataset.cancel, btn)));
   $('myBookings').querySelectorAll('[data-rebook]').forEach(btn =>
   btn.addEventListener('click', () => bookAgain(btn.dataset.rebook)));
+  $('myBookings').querySelectorAll('[data-remind4]').forEach(btn =>
+  btn.addEventListener('click', () => {
+  const entry = mergedBookings().find(x => x.code === btn.dataset.remind4);
+  if (entry) downloadRemindIcs(entry.snapshot || {}, entry.code);
+  }));
   $('myBookings').querySelectorAll('[data-reschedule]').forEach(btn =>
   btn.addEventListener('click', () => startReschedule(btn.dataset.reschedule)));
   $('myBookings').querySelectorAll('[data-booking-status]').forEach(btn =>
@@ -4073,6 +4122,11 @@ function renderMyBookings() {
   });
   const err = box.querySelector('[data-review-err]');
   if (err) err.textContent = '';
+  }));
+  box.querySelectorAll('[data-review-chip]').forEach(chip =>
+  chip.addEventListener('click', () => {
+  const on = chip.classList.toggle('is-on');
+  chip.setAttribute('aria-pressed', String(on));
   }));
   const submit = box.querySelector('[data-review-submit]');
   if (submit) submit.addEventListener('click', () =>
@@ -4974,6 +5028,28 @@ function downloadBookingIcs(b, code) {
   setTimeout(() => URL.revokeObjectURL(url), 4000);
   toast('Calendar file downloaded — open it to add the booking.');
 }
+function downloadRemindIcs(b, code) {
+  b = b || {};
+  const base = b.date ? new Date(String(b.date).slice(0,10) + 'T10:00:00') : new Date();
+  const when = new Date(Math.max(base.getTime() + 28*86400000, Date.now() + 28*86400000));
+  const pad = (n) => String(n).padStart(2,'0');
+  const stamp = (dt) => dt.getFullYear()+pad(dt.getMonth()+1)+pad(dt.getDate())+'T100000';
+  const escIcs = (t) => String(t||'').replace(/\\/g,'\\\\').replace(/;/g,'\\;').replace(/,/g,'\\,');
+  const studioName = b.studioName || 'your studio';
+  const lines = ['BEGIN:VCALENDAR','VERSION:2.0','PRODID:-//Mudizo//Reminder//EN',
+  'BEGIN:VTIMEZONE','TZID:Asia/Kolkata','BEGIN:STANDARD','DTSTART:19700101T000000','TZOFFSETFROM:+0530','TZOFFSETTO:+0530','TZNAME:IST','END:STANDARD','END:VTIMEZONE',
+  'BEGIN:VEVENT','UID:remind-'+escIcs(code||Date.now())+'@mudizo',
+  'DTSTART;TZID=Asia/Kolkata:'+stamp(when),'DTEND;TZID=Asia/Kolkata:'+stamp(when).replace('T100000','T103000'),
+  'SUMMARY:'+escIcs('Time for a fresh cut? Book '+studioName+' on Mudizo'),
+  'DESCRIPTION:'+escIcs('Your last visit was 4 weeks ago. Book your usual: https://mudizo.vercel.app'),
+  'BEGIN:VALARM','TRIGGER:-PT0M','ACTION:DISPLAY','DESCRIPTION:'+escIcs('Book your next cut on Mudizo'),'END:VALARM',
+  'END:VEVENT','END:VCALENDAR'];
+  const blob = new Blob([lines.join('\r\n')], {type:'text/calendar;charset=utf-8'});
+  const url = URL.createObjectURL(blob); const a=document.createElement('a');
+  a.href=url; a.download='mudizo-remind-4-weeks.ics'; document.body.appendChild(a); a.click(); a.remove();
+  setTimeout(()=>URL.revokeObjectURL(url),4000);
+  toast('Reminder file downloaded — open it to add to your calendar.');
+}
 function shareBookingWhatsApp(b, code) {
   shareWhatsApp(bookingWhatsAppText(b, code));
 }
@@ -5012,9 +5088,10 @@ function bookAgain(code) {
   ids = s.services.filter(x => names.includes(x.name.toLowerCase()))
  .map(x => x.id);
   }
-  startBooking(s.id, ids[0] || null, { serviceIds: ids });
+  const barber = b.barberName ? s.barbers.find(x => x.name === b.barberName) : null;
+  startBooking(s.id, ids[0] || null, { serviceIds: ids, step: ids.length ? 3 : 1, barberId: barber ? barber.id : 'any' });
   toast(ids.length
- ? 'Same services selected — pick your date and time.'
+ ? 'Same services selected — pick your slot.'
   : 'Pick your services, date and time.');
 }
 /* Reminders: opt-in browser notifications + in-app banner.

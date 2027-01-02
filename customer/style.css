@@ -2166,3 +2166,9 @@ body.has-mini-bar{padding-bottom:84px}
 .booking-pass-main small{color:var(--muted)}
 .commitment-check{display:flex;gap:10px;align-items:flex-start;margin:12px 0;padding:12px;border:1px solid var(--border);border-radius:12px;cursor:pointer}
 .commitment-check input{width:20px;height:20px;margin-top:1px;accent-color:#c9a227;flex:0 0 auto}
+
+.review-chips{display:flex;flex-wrap:wrap;gap:8px;margin:10px 0}
+.review-chip{min-height:40px;padding:8px 14px;border-radius:999px;border:1px solid var(--line);background:transparent;color:inherit;cursor:pointer;font:inherit}
+.review-chip.is-on{background:var(--gold);color:#1a1405;border-color:var(--gold);font-weight:700}
+.commitment-check{position:sticky;bottom:0;background:var(--surface);z-index:2}
+@media(max-width:420px){.commitment-check{font-size:.92rem;padding:12px}}

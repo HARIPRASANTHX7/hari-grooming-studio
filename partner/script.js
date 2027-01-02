@@ -1847,7 +1847,7 @@ function nextUpHtml(studio, dayLists) {
   const when = next.booking_date === localToday() ? 'Today' : 'Tomorrow';
   return `<div class="panel next-up">
   <p class="next-up-label">Next up</p>
-  <h3>${esc(next.customer_name)} · ${esc(bookingServiceNames(next))}</h3>
+  <h3>${esc(next.customer_name)} · ${esc(bookingServiceNames(next))}${(() => { const done = myBookings.filter(b => b.studio_id === studio.id && b.status === 'completed' && !b.is_walk_in && String(b.customer_name||'').toLowerCase() === String(next.customer_name||'').toLowerCase()).length; return done >= 1 ? ' <span class="regular-badge">Regular · Visit #' + (done + 1) + '</span>' : ''; })()}</h3>
   <p>${when} · ${esc(fmtTime(next.slot_time))} · with ${esc(next.barbers ? next.barbers.name : 'Any barber')} · ${inr(next.price)}</p>
   ${next.is_walk_in ? '' : `<div class="next-up-actions">
   <button class="btn btn-gold btn-lg" data-booking-status="chair_ready" data-booking="${next.id}" type="button"${chairReadySent ? ' disabled' : ''}>${chairReadySent ? 'Chair ready sent ✓' : 'Chair ready'}</button>
