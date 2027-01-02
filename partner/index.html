@@ -1,5 +1,5 @@
 <!DOCTYPE html>
-<html lang="en">
+<html lang="en" data-theme="light">
 <head>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
@@ -29,6 +29,7 @@
 <link rel="icon" type="image/png" sizes="192x192" href="icons/icon-192.png">
 <link rel="manifest" href="manifest.webmanifest">
 <meta name="theme-color" content="#000000">
+<meta name="color-scheme" content="light dark">
 <meta name="mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
@@ -94,6 +95,7 @@ html.splash-off .splash{display:none !important}
   <button class="nav-link" data-nav="about">About</button>
   <button class="nav-link" id="logoutBtn">Logout</button>
   </nav>
+  <button class="theme-toggle" id="themeToggle" type="button" aria-pressed="false" aria-label="Switch to dark mode">Dark</button>
   <button class="hamburger" id="hamburger" aria-label="Open menu" aria-expanded="false" hidden>☰</button>
   </div>
   <div class="mobile-nav" id="mobileNav" hidden>
@@ -258,22 +260,28 @@ html.splash-off .splash{display:none !important}
   <div class="admin-title-row">
   <div>
   <h2 class="page-title">Admin</h2>
-  <p class="page-sub" style="margin-bottom:0" id="adminSub">Shops, bookings and customers — each in its own tab.</p>
+  <p class="page-sub" style="margin-bottom:0" id="adminSub">Overview, shops, people and reports — grouped workspaces.</p>
   </div>
   <button class="btn btn-ghost" id="adminRefreshBtn" type="button">↻ Refresh</button>
   </div>
   <div class="admin-stats" id="adminStats" aria-label="Overview"></div>
 
+  <nav class="admin-workspaces" aria-label="Admin workspaces">
+  <button type="button" data-admin-workspace-btn="overview" aria-pressed="false">Overview</button>
+  <button type="button" data-admin-workspace-btn="shops" aria-pressed="true" class="is-active">Shops</button>
+  <button type="button" data-admin-workspace-btn="people" aria-pressed="false">People</button>
+  <button type="button" data-admin-workspace-btn="reports" aria-pressed="false">Reports</button>
+  </nav>
   <div class="admin-tabs" role="tablist" aria-label="Admin sections">
-  <button class="admin-tab is-active" role="tab" aria-selected="true" data-admin-tab="shops" id="adminTabShops">Shops <span class="admin-tab-badge" id="adminShopsBadge" hidden>0</span></button>
-  <button class="admin-tab" role="tab" aria-selected="false" data-admin-tab="bookings" id="adminTabBookings">Bookings <span class="admin-tab-badge" id="adminBookingsBadge" hidden>0</span></button>
-  <button class="admin-tab" role="tab" aria-selected="false" data-admin-tab="feedback" id="adminTabFeedback">Feedback <span class="admin-tab-badge" id="adminFeedbackBadge" hidden>0</span></button>
-  <button class="admin-tab" role="tab" aria-selected="false" data-admin-tab="report" id="adminTabReport">Report</button>
-  <button class="admin-tab" role="tab" aria-selected="false" data-admin-tab="blocked" id="adminTabBlocked">Blocked <span class="admin-tab-badge" id="adminBlockedBadge" hidden>0</span></button>
-  <button class="admin-tab" role="tab" aria-selected="false" data-admin-tab="customers" id="adminTabCustomers">Customers</button>
-  <button class="admin-tab" role="tab" aria-selected="false" data-admin-tab="reviews" id="adminTabReviews">Reviews</button>
-  <button class="admin-tab" role="tab" aria-selected="false" data-admin-tab="audit" id="adminTabAudit">Audit</button>
-  <button class="admin-tab super-only" role="tab" aria-selected="false" data-admin-tab="admins" id="adminTabAdmins" hidden>Admins <span class="admin-tab-badge" id="adminAdminsBadge" hidden>0</span></button>
+  <button class="admin-tab is-active" role="tab" aria-selected="true" data-admin-tab="shops" data-admin-workspace="shops" id="adminTabShops">Shops <span class="admin-tab-badge" id="adminShopsBadge" hidden>0</span></button>
+  <button class="admin-tab" role="tab" aria-selected="false" data-admin-tab="bookings" data-admin-workspace="overview" id="adminTabBookings">Bookings <span class="admin-tab-badge" id="adminBookingsBadge" hidden>0</span></button>
+  <button class="admin-tab" role="tab" aria-selected="false" data-admin-tab="feedback" data-admin-workspace="overview" id="adminTabFeedback">Feedback <span class="admin-tab-badge" id="adminFeedbackBadge" hidden>0</span></button>
+  <button class="admin-tab" role="tab" aria-selected="false" data-admin-tab="report" data-admin-workspace="reports" id="adminTabReport">Report</button>
+  <button class="admin-tab" role="tab" aria-selected="false" data-admin-tab="blocked" data-admin-workspace="people" id="adminTabBlocked">Blocked <span class="admin-tab-badge" id="adminBlockedBadge" hidden>0</span></button>
+  <button class="admin-tab" role="tab" aria-selected="false" data-admin-tab="customers" data-admin-workspace="people" id="adminTabCustomers">Customers</button>
+  <button class="admin-tab" role="tab" aria-selected="false" data-admin-tab="reviews" data-admin-workspace="people" id="adminTabReviews">Reviews</button>
+  <button class="admin-tab" role="tab" aria-selected="false" data-admin-tab="audit" data-admin-workspace="reports" id="adminTabAudit">Audit</button>
+  <button class="admin-tab super-only" role="tab" aria-selected="false" data-admin-tab="admins" data-admin-workspace="people" id="adminTabAdmins" hidden>Admins <span class="admin-tab-badge" id="adminAdminsBadge" hidden>0</span></button>
   </div>
 
   <div class="admin-panel" id="adminPanelShops" role="tabpanel" aria-labelledby="adminTabShops">

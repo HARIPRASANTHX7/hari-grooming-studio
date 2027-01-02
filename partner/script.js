@@ -75,6 +75,31 @@ let adminData = null; // {studios, pending, bookings, services, barbers} when ad
 let adminFilter = 'all'; // admin status chip
 let adminSearch = ''; // admin shop search text (kept across re-renders)
 let adminTab = 'shops'; // shops | bookings | feedback | blocked
+/* Admin workspaces group the existing tabs (no tab is duplicated):
+   Overview = bookings + feedback, Shops = shops,
+   People = customers + blocked + reviews + admins (super only),
+   Reports = report + audit. Stats above stay the overview summary. */
+const ADMIN_WORKSPACES = {
+  overview: ['bookings', 'feedback'],
+  shops: ['shops'],
+  people: ['customers', 'blocked', 'reviews', 'admins'],
+  reports: ['report', 'audit']
+};
+const adminWorkspaceOf = (tab) =>
+  Object.keys(ADMIN_WORKSPACES).find(w => ADMIN_WORKSPACES[w].includes(tab)) || 'shops';
+/* Show only the current workspace's tabs; Admins stays super-only. */
+function syncAdminWorkspaceTabs() {
+  const ws = adminWorkspaceOf(adminTab);
+  document.querySelectorAll('[data-admin-workspace-btn]').forEach(btn => {
+    const active = btn.dataset.adminWorkspaceBtn === ws;
+    btn.classList.toggle('is-active', active);
+    btn.setAttribute('aria-pressed', String(active));
+  });
+  document.querySelectorAll('[data-admin-tab]').forEach(btn => {
+    btn.hidden = btn.dataset.adminWorkspace !== ws
+      || (btn.dataset.adminTab === 'admins' && !isSuperAdmin());
+  });
+}
 let adminFeedbackFilter = 'all'; // all | new | seen | resolved
 let adminBookingFilter = 'today'; // today|upcoming|completed|cancelled|no_show|all
 let adminBookingSearch = ''; // admin booking search text
@@ -614,6 +639,7 @@ function refreshChrome() {
   $('hamburger').hidden =!loggedIn;
   document.querySelectorAll('.admin-only').forEach(el => { el.hidden =!isAdmin(); });
   document.querySelectorAll('.super-only').forEach(el => { el.hidden =!isSuperAdmin(); });
+  syncAdminWorkspaceTabs();
   document.querySelectorAll('.partner-only').forEach(el => { el.hidden = isAdmin(); });
   const regTab = $('tabRegister');
   if (regTab) regTab.hidden = isAdmin();
@@ -1856,6 +1882,16 @@ function nextUpHtml(studio, dayLists) {
   ${strip}
   </div>`;
 }
+/* Partner dashboard groups: one anchor bar, existing panels only —
+   Today / Schedule / Studio / Insights. No panel is duplicated. */
+function partnerGroupNavHtml(studioId) {
+  const groups = [['today', 'Today'], ['schedule', 'Schedule'],
+    ['studio', 'Studio'], ['insights', 'Insights']];
+  return `<nav class="dash-groups" aria-label="Studio dashboard sections">${groups.map(([key, label]) =>
+    `<button type="button" data-dash-jump="${key}" data-studio="${studioId}">${label}</button>`).join('')}</nav>`;
+}
+const dashGroupHead = (key, studioId, label) =>
+  `<h3 class="dash-group-head" id="dash-${key}-${studioId}" tabindex="-1">${label}</h3>`;
 function renderDashboard() {
   const body = $('dashboardBody');
   if (currentUser &&!dataLoaded) { body.setAttribute('aria-busy', 'true'); body.innerHTML = skeletonPanels(3, 'Loading your studio…'); return; }
@@ -1877,7 +1913,7 @@ function renderDashboard() {
   }
 
   const today = localToday();
-  body.innerHTML = alertPanelHtml() + myStudios.map(studio => {
+  body.innerHTML = alertPanelHtml() + partnerGroupNavHtml(myStudios[0].id) + myStudios.map(studio => {
   const services = myServices[studio.id] || [];
   const dayLists = partnerDayLists(studio.id).lists;
   /* Upcoming = still in the future (today later + tomorrow +
@@ -1888,6 +1924,8 @@ function renderDashboard() {
   const live = studio.status === 'approved';
   const st = studioStatus(studio);
   return `
+  <section class="dash-group" aria-label="Today">
+  ${dashGroupHead('today', studio.id, 'Today')}
   <div class="panel studio-status-card">
   <img src="${esc(imgAt(safeImg(studio.image_url, DEFAULT_PHOTO), 1400))}" srcset="${esc(imgSrcset(safeImg(studio.image_url, DEFAULT_PHOTO), [800, 1200, 1600]))}" sizes="(max-width: 900px) 100vw, 900px" alt="${esc(studio.name)}" loading="eager" decoding="async" fetchpriority="high">
   <div>
@@ -1909,22 +1947,20 @@ function renderDashboard() {
   </div>
 
   ${nextUpHtml(studio, dayLists)}
-  <div class="admin-stats">
-  <div class="admin-stat"><strong>${dayLists.today.length}</strong><span>Today's bookings</span></div>
-  <div class="admin-stat"><strong>${dayLists.tomorrow.length}</strong><span>Tomorrow's bookings</span></div>
-  <div class="admin-stat"><strong>${mine.length}</strong><span>Total upcoming bookings</span></div>
-  <div class="admin-stat"><strong>${inr(earnings)}</strong><span>Earnings estimate (upcoming)</span></div>
-  <div class="admin-stat"><strong>${services.length}</strong><span>Services listed</span></div>
-  </div>
+  </section>
 
-  ${verificationPanelHtml(studio)}
-  ${earningsPanelHtml(studio)}
+  <section class="dash-group" aria-label="Schedule">
+  ${dashGroupHead('schedule', studio.id, 'Schedule')}
   ${calendarPanelHtml(studio)}
   ${walkInPanelHtml(studio)}
   ${delayNextPanelHtml(studio)}
-  ${customerListPanelHtml(studio)}
   ${holidayPanelHtml(studio)}
-  ${reviewsPanelHtml(studio)}
+  ${partnerBookingsHtml(studio)}
+  </section>
+
+  <section class="dash-group" aria-label="Studio">
+  ${dashGroupHead('studio', studio.id, 'Studio')}
+  ${verificationPanelHtml(studio)}
   <div class="panel poster-panel">
   <h3>Shop poster QR</h3>
   <p style="color:var(--muted);font-size:.9rem">Print it for the mirror standee in your shop, where waiting customers will see it. They scan the QR and book your studio directly — next time, no waiting.</p>
@@ -1937,10 +1973,6 @@ function renderDashboard() {
   ${editFormHtml(studio)}
   </details>
 
-  <div class="dash-grid">
-  <div>
-  ${partnerBookingsHtml(studio)}
-  </div>
   <div class="panel">
   <h3>Services &amp; prices</h3>
   <p style="color:var(--muted);font-size:.9rem;margin-bottom:8px">${services.length
@@ -1979,12 +2011,33 @@ function renderDashboard() {
   <button class="btn btn-gold" data-add-barber="${studio.id}">Add barber</button>
   </div>
   </div>
-  </div>`;
+  </section>
+
+  <section class="dash-group" aria-label="Insights">
+  ${dashGroupHead('insights', studio.id, 'Insights')}
+  <div class="admin-stats">
+  <div class="admin-stat"><strong>${dayLists.today.length}</strong><span>Today's bookings</span></div>
+  <div class="admin-stat"><strong>${dayLists.tomorrow.length}</strong><span>Tomorrow's bookings</span></div>
+  <div class="admin-stat"><strong>${mine.length}</strong><span>Total upcoming bookings</span></div>
+  <div class="admin-stat"><strong>${inr(earnings)}</strong><span>Earnings estimate (upcoming)</span></div>
+  <div class="admin-stat"><strong>${services.length}</strong><span>Services listed</span></div>
+  </div>
+  ${earningsPanelHtml(studio)}
+  ${customerListPanelHtml(studio)}
+  ${reviewsPanelHtml(studio)}
+  </section>`;
   }).join('') + `
   <div class="btn-row" style="margin-top:8px;margin-bottom:24px">
   <button class="btn btn-ghost" id="dashRegisterAnother">+ Register another studio</button>
   </div>` + dangerZoneHtml();
 
+  body.querySelectorAll('[data-dash-jump]').forEach(btn =>
+  btn.addEventListener('click', () => {
+    const target = document.getElementById(`dash-${btn.dataset.dashJump}-${btn.dataset.studio}`);
+    if (!target) return;
+    target.scrollIntoView({ behavior: reducedMotion() ? 'auto' : 'smooth', block: 'start' });
+    target.focus({ preventScroll: true });
+  }));
   body.querySelectorAll('[data-toggle-open]').forEach(btn =>
   btn.addEventListener('click', () => toggleOpen(btn.dataset.toggleOpen, btn)));
   body.querySelectorAll('[data-save-prices]').forEach(btn =>
@@ -2275,6 +2328,7 @@ function setAdminTab(tab, opts = {}) {
   }, 450);
   });
   }
+  syncAdminWorkspaceTabs();
   document.querySelectorAll('[data-admin-tab]').forEach(btn => {
   const active = btn.dataset.adminTab === adminTab;
   btn.classList.toggle('is-active', active);
@@ -6561,6 +6615,12 @@ async function init() {
   });
   document.querySelectorAll('[data-admin-tab]').forEach(btn =>
   btn.addEventListener('click', () => setAdminTab(btn.dataset.adminTab, { push: true })));
+  document.querySelectorAll('[data-admin-workspace-btn]').forEach(btn =>
+  btn.addEventListener('click', () => {
+    const ws = btn.dataset.adminWorkspaceBtn;
+    if (adminWorkspaceOf(adminTab) === ws) return; /* keep current tab */
+    setAdminTab(ADMIN_WORKSPACES[ws][0], { push: true });
+  }));
   $('adminRefreshBtn').addEventListener('click', async (ev) => {
   if (!isAdmin() || adminRefreshing) return;
   adminRefreshing = true;
@@ -6801,3 +6861,23 @@ window.addEventListener('error', () => {
   try { toast('Something went wrong — please refresh the page. Your bookings are safe.'); }
   catch (e) { /* toast not ready yet */ }
 });
+
+/* ---------- Theme: light by default, dark toggle, saved on device ----------
+   splash-boot.js applies the saved choice before first paint. */
+(function initThemeToggle() {
+  const btn = document.getElementById('themeToggle');
+  if (!btn) return;
+  const apply = (theme, save) => {
+    document.documentElement.dataset.theme = theme;
+    const dark = theme === 'dark';
+    btn.textContent = dark ? 'Light' : 'Dark';
+    btn.setAttribute('aria-pressed', String(dark));
+    btn.setAttribute('aria-label', dark ? 'Switch to light mode' : 'Switch to dark mode');
+    const meta = document.querySelector('meta[name="theme-color"]');
+    if (meta) meta.setAttribute('content', dark ? '#12100c' : '#000000');
+    if (save) { try { localStorage.setItem('mudizo-partner-theme', theme); } catch (e) { /* private mode */ } }
+  };
+  apply(document.documentElement.dataset.theme === 'dark' ? 'dark' : 'light', false);
+  btn.addEventListener('click', () =>
+    apply(document.documentElement.dataset.theme === 'dark' ? 'light' : 'dark', true));
+})();

@@ -2194,3 +2194,163 @@ body{line-height:1.6}
 .booking-pass-divider{display:block;border-top:2px dashed var(--gold);margin:8px 0 6px;opacity:.75}
 .booking-mini-bar{border:1.5px solid rgba(212,175,55,.8);backdrop-filter:blur(14px) saturate(1.2);-webkit-backdrop-filter:blur(14px) saturate(1.2);bottom:calc(12px + env(safe-area-inset-bottom))}
 @media(max-width:420px){.studio-body{padding:16px}.panel,.booking-card,.app-card{padding:16px}.booking-pass-code{font-size:1.65rem}}
+
+/* ============ Redesign layer (2027-01-02) ============
+   Design tokens, bottom nav (phone/tablet), kural centred in the
+   header at every width, 3-row studio cards, detail tabs, Help in
+   Account/footer (no floating button). Append-only overrides so
+   earlier layers keep working underneath. */
+:root{
+  --space-1:4px; --space-2:8px; --space-3:12px; --space-4:16px;
+  --space-5:24px; --space-6:32px;
+  --radius-xs:8px; --radius-md:14px; --radius-lg:18px; --radius-xl:22px;
+  --radius-pill:999px;
+  --tap:44px;
+  --bottom-nav-h:64px;
+  --ease-out:cubic-bezier(.22,.9,.3,1);
+}
+body{font-variant-numeric:tabular-nums}
+.rating,.price-from,.avail-line,.today-slot,.slot,.date-btn,.result-count,
+.nav-badge,.bottom-nav-badge,.booking-pass-code,.sheet-total,.service-price,
+.studio-meta,.detail-tab{font-variant-numeric:tabular-nums}
+.btn{border-radius:var(--radius-md)}
+img,svg{max-width:100%}
+.container,.header-in,.detail-grid>*,.footer-grid>*{min-width:0}
+
+/* --- Header: brand | kural (true centre) | actions --- */
+.header-in{display:grid;grid-template-columns:minmax(0,1fr) auto minmax(0,1fr);
+  align-items:center;gap:var(--space-3)}
+.header .brand{grid-column:1;justify-self:start;min-width:0}
+.header .header-kural{grid-column:2;justify-self:center;text-align:center;
+  width:clamp(118px,36vw,340px);max-width:340px;flex:none;margin:0;
+  transform:none !important} /* kural never shifts on scroll */
+.header .header-kural:not([hidden]){display:block}
+.header-actions{grid-column:3;justify-self:end;display:flex;align-items:center;
+  gap:var(--space-2);min-width:0}
+.header .auth-area{flex:none}
+@media(min-width:1024px){
+  .header .header-kural{width:min(260px,26vw);font-size:.76rem;line-height:1.35}
+  .desktop-nav{display:flex;gap:2px;margin-left:0;align-items:center}
+  .desktop-nav .nav-link{font-size:.9rem;padding:9px;border-radius:var(--radius-pill)}
+  .header .auth-area{margin-left:var(--space-1)}
+}
+@media(min-width:1280px){
+  .header .header-kural{width:320px;font-size:.8rem}
+  .desktop-nav .nav-link{padding:10px 13px;font-size:.95rem}
+}
+@media(min-width:1440px){.header .header-kural{width:340px;font-size:.82rem}}
+@media(max-width:1439px){.auth-profile-name{display:none}.auth-profile-btn{padding:5px}}
+@media(max-width:1023px){.header.is-scrolled .brand-stack{transform:none}}
+@media(max-width:1023px){
+  /* Bottom nav owns Account here; header keeps brand + kural only. */
+  .header .auth-area,.desktop-nav{display:none !important}
+  .header.is-scrolled .auth-area{transform:none}
+}
+@media(max-width:640px){
+  .header-in{gap:var(--space-2);padding-top:9px;padding-bottom:9px}
+  .header .brand{gap:7px}
+  .header .brand-logo{width:32px;height:32px;border-radius:9px}
+  .header .brand-text{font-size:.95rem;letter-spacing:.8px}
+  .header .brand-slogan{display:none} /* slogan stays in splash/footer */
+  .header .header-kural{font-size:clamp(.56rem,2.7vw,.66rem);line-height:1.32}
+}
+.nav-badge{margin-left:6px}
+.nav-badge[hidden],.bottom-nav-badge[hidden]{display:none !important}
+
+/* --- Bottom nav: Explore / Bookings / Updates / Account --- */
+.bottom-nav{display:none}
+@media(max-width:1023px){
+  .bottom-nav{position:fixed;left:0;right:0;bottom:0;z-index:70;
+    display:grid;grid-template-columns:repeat(4,minmax(0,1fr));
+    background:var(--dark);border-top:1px solid var(--line-dark);
+    box-shadow:0 -8px 28px rgba(10,8,2,.28);
+    padding:6px max(8px,env(safe-area-inset-left)) calc(6px + env(safe-area-inset-bottom)) max(8px,env(safe-area-inset-right))}
+  body{padding-bottom:0}
+  .footer{padding-bottom:calc(var(--bottom-nav-h) + 14px + env(safe-area-inset-bottom))}
+  body.has-mini-bar{padding-bottom:0}
+  body.has-mini-bar .footer{padding-bottom:calc(var(--bottom-nav-h) + 86px + env(safe-area-inset-bottom))}
+  .booking-mini-bar{bottom:calc(var(--bottom-nav-h) + 18px + env(safe-area-inset-bottom))}
+  .assistant-sheet{bottom:calc(var(--bottom-nav-h) + 20px + env(safe-area-inset-bottom));
+    max-height:min(560px,calc(100dvh - var(--bottom-nav-h) - 120px))}
+  .toast{bottom:calc(var(--bottom-nav-h) + 22px + env(safe-area-inset-bottom))}
+}
+.bottom-nav-btn{position:relative;display:flex;flex-direction:column;align-items:center;
+  justify-content:center;gap:2px;min-height:52px;padding:5px 2px;border-radius:var(--radius-md);
+  color:var(--on-dark-muted);font-size:.72rem;font-weight:700;line-height:1.15;
+  transition:color .16s ease,background .16s ease,transform .16s ease}
+.bottom-nav-btn svg{flex:none}
+.bottom-nav-btn:active{transform:scale(.96)}
+.bottom-nav-btn.is-active{color:var(--gold);background:rgba(212,175,55,.13)}
+.bottom-nav-badge{position:absolute;top:3px;left:calc(50% + 4px);min-width:18px;height:18px;
+  padding:0 5px;border-radius:var(--radius-pill);background:#e5484d;color:#fff;
+  font-size:.66rem;font-weight:800;line-height:18px;text-align:center}
+/* Booking sheet open: bottom nav steps aside entirely. */
+body.modal-open .bottom-nav{display:none !important}
+@media(max-width:900px){
+  /* Studio detail: the Book bar swaps in where the nav was. */
+  body[data-view="studio"] .bottom-nav{display:none !important}
+  body[data-view="studio"] .footer{padding-bottom:calc(84px + env(safe-area-inset-bottom))}
+  .mobile-book-bar{bottom:calc(10px + env(safe-area-inset-bottom));border-radius:var(--radius-lg)}
+}
+
+/* --- Help: Account card + footer link, no floating button --- */
+.assistant-fab{display:none !important}
+.assistant-sheet{bottom:calc(16px + env(safe-area-inset-bottom));right:16px}
+.help-card{display:flex;align-items:center;justify-content:space-between;
+  gap:var(--space-4);padding:var(--space-4);border-color:rgba(201,162,39,.5)}
+.help-card-text{min-width:0}
+.help-card-text strong{font-size:1rem}
+.help-card-text p{color:var(--muted);font-size:.9rem;margin-top:2px}
+.help-card-btn{flex:none;min-height:var(--tap)}
+@media(max-width:420px){.help-card{flex-direction:column;align-items:stretch}.help-card-btn{width:100%}}
+
+/* --- Studio cards: photo + exactly 3 compact rows --- */
+.studio-photo{aspect-ratio:16/9}
+.studio-body{padding:var(--space-3) var(--space-4) var(--space-4);gap:3px}
+.studio-row{display:flex;align-items:center;gap:var(--space-2);min-width:0}
+.studio-row-main{min-height:28px}
+.studio-name{flex:1 1 auto;min-width:0;display:flex;align-items:center;gap:7px;
+  font-size:1.04rem;line-height:1.25;padding:0}
+.studio-name-text{overflow:hidden;text-overflow:ellipsis;white-space:nowrap;min-width:0}
+.studio-name .demo-badge{flex:none}
+.studio-row-main .rating{flex:none}
+.studio-meta{font-size:.88rem;line-height:1.35;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;display:block}
+.studio-row-foot{min-height:42px;margin-top:2px}
+.studio-row-foot .avail-line{flex:1 1 auto;min-width:0;font-size:.85rem;line-height:1.3;
+  white-space:nowrap;overflow:hidden;text-overflow:ellipsis;min-height:0}
+.studio-row-foot .price-from{flex:none;font-size:.82rem;white-space:nowrap}
+.studio-row-foot .price-from strong{display:inline;font-size:1rem;margin-left:2px}
+.studio-book-btn{flex:none;min-height:40px;padding:8px 16px;border-radius:var(--radius-pill)}
+.skeleton-body{padding:var(--space-3) var(--space-4) var(--space-4);gap:8px}
+@media(max-width:420px){
+  .studio-body{padding:var(--space-3)}
+  .studio-name{font-size:1rem}
+  .studio-row-foot .avail-line{font-size:.8rem}
+  .studio-book-btn{padding:8px 13px}
+}
+
+/* --- Studio detail tabs --- */
+.detail-tabs{display:flex;gap:4px;background:var(--surface);border:1px solid var(--line);
+  border-radius:var(--radius-pill);padding:4px;margin-bottom:var(--space-3);
+  max-width:100%;overflow-x:auto;scrollbar-width:none}
+.detail-tabs::-webkit-scrollbar{display:none}
+.detail-tab{flex:1 1 0;min-width:0;min-height:var(--tap);padding:9px 10px;
+  border-radius:var(--radius-pill);font-weight:700;font-size:.92rem;color:var(--muted);
+  white-space:nowrap;transition:background .16s ease,color .16s ease,transform .16s ease}
+.detail-tab:active{transform:scale(.97)}
+.detail-tab.is-active{background:var(--gold);color:var(--gold-ink)}
+.detail-tab-panel{margin-bottom:var(--space-4)}
+.detail-tab-panel>h3{grid-column:1/-1}
+.detail-tab-panel .gallery-strip{grid-column:1/-1}
+
+/* Footer links wrap instead of pushing sideways */
+.connect-value,.footer-about-text{overflow-wrap:anywhere}
+.footer-grid button{text-align:left}
+
+/* Reduced motion: new components included */
+@media(prefers-reduced-motion:reduce){
+  .bottom-nav-btn,.detail-tab,.studio-card,.mobile-book-bar,.assistant-sheet,
+  .booking-mini-bar,.toast{transition:none !important;animation:none !important}
+  .bottom-nav-btn:active,.detail-tab:active,.studio-card:hover{transform:none !important}
+  .splash{display:none !important}
+}

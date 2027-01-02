@@ -23,11 +23,15 @@
   try {
   if (sessionStorage.getItem('hgp_splash_seen') === '1') { dropSplash(); return; }
   sessionStorage.setItem('hgp_splash_seen', '1');
+  try { localStorage.setItem('hgp_splash_cached', '1'); } catch (e2) { /* ignore */ }
   } catch (e) { /* privacy mode: splash still shows, just not remembered */ }
   /* Splash markup is inline in index.html (first paint on app open);
      splash-boot.js already hid it if seen/reduced-motion. */
   const el = document.getElementById('appSplash');
   if (!el || document.documentElement.classList.contains('splash-off')) { if (el) el.remove(); return; }
+  /* Returning visit: brief flash only — dismissed at 300ms and
+     fully removed by 480ms, inside the 500ms cached budget. */
+  const cached = document.documentElement.classList.contains('splash-cached');
 
   let done = false;
   let leaveTimer = null;
@@ -44,7 +48,7 @@
   cleanup();
   if (instant) { remove(); return; }
   el.classList.add('is-leaving'); /* pointer-events:none via CSS */
-  removeTimer = setTimeout(remove, 480);
+  removeTimer = setTimeout(remove, cached ? 180 : 480);
   };
   const onPointer = () => {
   /* Skip now, but swallow the click that follows this tap so it
@@ -60,8 +64,9 @@
   };
   window.addEventListener('pointerdown', onPointer, true);
   window.addEventListener('keydown', onKey, true);
-  /* ~1.8s quiet premium show + .45s exit fade/scale, then gone. */
-  leaveTimer = setTimeout(() => dismiss(false), 1800);
+  /* First visit: ~1.8s quiet premium show + exit fade, then gone.
+     Cached visit: 300ms show + 180ms fade (<= 500ms total). */
+  leaveTimer = setTimeout(() => dismiss(false), cached ? 300 : 1800);
   } catch (e) { /* splash is decoration — never break the page for it */ }
 })();
 
@@ -1009,11 +1014,29 @@ function navReplaceUrl(url) {
 const VIEWS = ['home', 'studio', 'bookings', 'profile', 'about', 'updates', 'feedback'];
 let currentView = 'home';
 const viewScroll = { home: 0, studio: 0, bookings: 0, profile: 0, about: 0, updates: 0, feedback: 0 };
+/* Top-level destination for nav highlighting: studio detail sits
+   under Explore, feedback under Account, About has no nav item. */
+const NAV_OF_VIEW = { home: 'home', studio: 'home', bookings: 'bookings',
+  updates: 'updates', profile: 'profile', feedback: 'profile', about: '' };
+function syncNavActive(name) {
+  const active = NAV_OF_VIEW[name] || '';
+  document.querySelectorAll('.nav-link').forEach(b => {
+    const on = b.dataset.nav === active;
+    b.classList.toggle('is-active', on);
+    if (on) b.setAttribute('aria-current', 'page'); else b.removeAttribute('aria-current');
+  });
+  document.querySelectorAll('[data-bottom-nav]').forEach(b => {
+    const on = b.dataset.bottomNav === active;
+    b.classList.toggle('is-active', on);
+    if (on) b.setAttribute('aria-current', 'page'); else b.removeAttribute('aria-current');
+  });
+  document.body.dataset.view = name;
+}
 function showViewInternal(name, restoreScroll) {
   viewScroll[currentView] = window.scrollY;
   currentView = name;
   VIEWS.forEach(v => $('view-' + v).classList.toggle('is-active', v === name));
-  document.querySelectorAll('.nav-link').forEach(b => b.classList.toggle('is-active', b.dataset.nav === name));
+  syncNavActive(name);
   if (restoreScroll != null) window.scrollTo({ top: restoreScroll, behavior: 'auto' });
   else if (window.scrollY > 10) window.scrollTo({ top: 0, behavior: reducedMotion()? 'auto' : 'smooth' });
   if (name === 'home') renderRepeatPrompt();
@@ -1052,16 +1075,21 @@ function refreshBadges() {
   .filter(w => w.status === 'notified').length;
   const unread = (currentUser && typeof unreadNotificationCount === 'function')
     ? unreadNotificationCount() : 0;
+  const setBadge = (id, n) => {
+    const el = $(id);
+    if (!el) return;
+    el.hidden = !n;
+    el.textContent = n > 9 ? '9+' : String(n || '');
+  };
+  setBadge('bottomBookingsBadge', waitlistOpen);
+  setBadge('navBookingsBadge', waitlistOpen);
+  setBadge('bottomUpdatesBadge', unread);
+  setBadge('navUpdatesBadge', unread);
+  /* Header avatar dot retired: badges live on Bookings/Updates. */
   const ab = $('accountBadge');
-  if (ab) {
-    const fresh = waitlistOpen + unread;
-    ab.hidden = fresh === 0;
-    ab.textContent = '';
-    const btn = $('authProfileBtn');
-    if (btn) btn.setAttribute('aria-label', fresh
-      ? 'My account, ' + fresh + ' new update' + (fresh > 1 ? 's' : '')
-      : 'My account');
-  }
+  if (ab) { ab.hidden = true; ab.textContent = ''; }
+  const btn = $('authProfileBtn');
+  if (btn) btn.setAttribute('aria-label', 'My account');
 }
 
 /* ---------- Listing: search / filter / sort (updates in place) ---------- */
@@ -1152,16 +1180,17 @@ function renderStudios(immediate = false) {
   aria-label="${s.dbId && favouriteIds.has(s.dbId)? 'Remove' : 'Add'} ${esc(s.name)} ${s.dbId && favouriteIds.has(s.dbId)? 'from' : 'to'} favourites"
   aria-pressed="${String(!!(s.dbId && favouriteIds.has(s.dbId)))}">${s.dbId && favouriteIds.has(s.dbId)? '♥' : '♡'}</button>
   <div class="studio-body">
-  <div class="studio-top">
-  <button class="studio-name" data-open="${esc(s.id)}">${esc(s.name)} ${demoBadge(s)}</button>
+  <div class="studio-row studio-row-main">
+  <button class="studio-name" data-open="${esc(s.id)}"><span class="studio-name-text">${esc(s.name)}</span> ${demoBadge(s)}</button>
+  ${ratingPillHtml(s)}
   </div>
-  <p class="studio-meta">${esc(s.area)}${distanceLabel(s)? ' · ' + esc(distanceLabel(s)) : ''} · <span class="${open? 'open-now' : 'closed-now'}">${open? 'Open now' : 'Closed'}</span></p>
+  <p class="studio-row studio-meta">${esc(s.area)}${distanceLabel(s)? ' · ' + esc(distanceLabel(s)) : ''} · <span class="${open? 'open-now' : 'closed-now'}">${open? 'Open now' : 'Closed'}</span></p>
+  <div class="studio-row studio-row-foot">
   ${availabilityLineHtml(s)}
-  <div class="studio-foot">
-  <span class="price-from">From<strong>${priceLabel(s)}</strong></span>
+  <span class="price-from">From <strong>${priceLabel(s)}</strong></span>
   ${bookable(s)
- ? `<button class="btn btn-gold btn-sm" data-book="${esc(s.id)}">Book</button>`
-  : `<button class="btn btn-ghost btn-sm" disabled>Booking opens soon</button>`}
+ ? `<button class="btn btn-gold btn-sm studio-book-btn" data-book="${esc(s.id)}">Book</button>`
+  : `<button class="btn btn-ghost btn-sm studio-book-btn" disabled aria-label="Booking opens soon">Opens soon</button>`}
   </div>
   </div>
   </article>`;
@@ -1380,8 +1409,13 @@ function openStudio(id) {
   <div class="detail-grid">
   <div>
   <div class="panel today-slots-panel" id="todaySlotsPanel">${todaySlotsHtml(s)}</div>
-  <div class="panel">
-  <h3>Services</h3>
+  <div class="detail-tabs" role="tablist" aria-label="Studio details">
+  <button class="detail-tab is-active" type="button" role="tab" id="detailTab-services" aria-selected="true" aria-controls="detailPanel-services" data-detail-tab="services">Services</button>
+  <button class="detail-tab" type="button" role="tab" id="detailTab-barbers" aria-selected="false" aria-controls="detailPanel-barbers" data-detail-tab="barbers" tabindex="-1">Barbers</button>
+  <button class="detail-tab" type="button" role="tab" id="detailTab-reviews" aria-selected="false" aria-controls="detailPanel-reviews" data-detail-tab="reviews" tabindex="-1">Reviews${s.reviewsList.length ? ' (' + s.reviewsList.length + ')' : ''}</button>
+  </div>
+  <div class="panel detail-tab-panel" role="tabpanel" id="detailPanel-services" aria-labelledby="detailTab-services">
+  <h3 class="sr-only">Services</h3>
   ${s.services.length? s.services.map(x => `
   <div class="service-row">
   <div><strong>${esc(x.name)}${x.isPopular ? ' <span class="popular-badge">Popular</span>' : ''}</strong><p>${x.duration} mins</p></div>
@@ -1391,23 +1425,24 @@ function openStudio(id) {
   </div>
   </div>`).join('')
   : '<p class="about">Services being added — online booking opens soon.</p>'}
-  </div>
-  ${gallery.length? `<div class="panel">
-  <h3>Gallery</h3>
+  ${gallery.length? `<h3>Gallery</h3>
   <div class="gallery-strip">${gallery.map((u, i) =>
-  `<img src="${esc(imgAt(u, 1000))}" srcset="${esc(imgSrcset(u, [460, 700, 1000]))}" sizes="230px" alt="${esc(s.name)} photo ${i + 1}" loading="lazy" decoding="async">`).join('')}</div>
-  </div>` : ''}
-  <div class="panel">
-  <h3>Barbers</h3>
+  `<img src="${esc(imgAt(u, 1000))}" srcset="${esc(imgSrcset(u, [460, 700, 1000]))}" sizes="230px" alt="${esc(s.name)} photo ${i + 1}" loading="lazy" decoding="async">`).join('')}</div>` : ''}
+  </div>
+  <div class="panel detail-tab-panel" role="tabpanel" id="detailPanel-barbers" aria-labelledby="detailTab-barbers" hidden>
+  <h3 class="sr-only">Barbers</h3>
   ${s.barbers.length? s.barbers.map(b => `
   <div class="barber-row">
   <div class="barber-main"><img src="${esc(b.img)}" alt="${esc(b.name)}" loading="lazy" decoding="async"><div><strong>${esc(b.name)}</strong><p>${esc(b.role)}${b.exp? ' · ' + esc(b.exp) : ''}</p></div></div>
   <span class="stars" aria-label="Rated ${b.rating}">${stars(b.rating)}</span>
   </div>`).join('')
   : '<p class="about">Barber details coming soon.</p>'}
-  ${s.reviewsList.length? '<h3>Reviews</h3>' + s.reviewsList.map(r => `
+  </div>
+  <div class="panel detail-tab-panel" role="tabpanel" id="detailPanel-reviews" aria-labelledby="detailTab-reviews" hidden>
+  <h3 class="sr-only">Reviews</h3>
+  ${s.reviewsList.length? s.reviewsList.map(r => `
   <div class="review"><strong>${esc(r.name)}</strong> <span class="stars">${stars(r.rating)}</span>${r.date? ` <span class="review-date">${esc(fmtReviewDate(r.date))}</span>` : ''}${r.text? `<p>${esc(r.text)}</p>` : ''}${r.reply? `<p class="review-reply">Studio reply: ${esc(r.reply)}</p>` : ''}</div>`).join('')
-  : ''}
+  : '<p class="about">No reviews yet. Reviews appear here after completed bookings.</p>'}
   </div>
   </div>
   <aside class="panel sticky-book">
@@ -1447,6 +1482,27 @@ function openStudio(id) {
   btn.addEventListener('click', () => startBooking(s.id, btn.dataset.bookService)));
   $('studioDetail').querySelectorAll('.js-detail-book').forEach(btn =>
   btn.addEventListener('click', () => startBooking(s.id)));
+  const detailTabs = [...$('studioDetail').querySelectorAll('[data-detail-tab]')];
+  const selectDetailTab = (tab, focus) => {
+    detailTabs.forEach(t => {
+      const on = t === tab;
+      t.classList.toggle('is-active', on);
+      t.setAttribute('aria-selected', String(on));
+      t.tabIndex = on ? 0 : -1;
+      const panel = $('detailPanel-' + t.dataset.detailTab);
+      if (panel) panel.hidden = !on;
+    });
+    if (focus) tab.focus();
+  };
+  detailTabs.forEach((tab, i) => {
+    tab.addEventListener('click', () => selectDetailTab(tab, false));
+    tab.addEventListener('keydown', (e) => {
+      if (e.key !== 'ArrowRight' && e.key !== 'ArrowLeft') return;
+      e.preventDefault();
+      const next = detailTabs[(i + (e.key === 'ArrowRight' ? 1 : -1) + detailTabs.length) % detailTabs.length];
+      selectDetailTab(next, true);
+    });
+  });
   watchReveal($('studioDetail'));
   showView('studio', { noPush: true });
 }
@@ -1689,8 +1745,8 @@ function availabilityLineHtml(s) {
   const a = todayAvailability(s);
   if (a.closed) return `<p class="avail-line avail-sold" data-avail="${esc(s.id)}">Closed today</p>`;
   if (!a.hasFuture) return `<p class="avail-line avail-sold" data-avail="${esc(s.id)}">No slots left today</p>`;
-  if (!a.free.length) return `<p class="avail-line avail-sold" data-avail="${esc(s.id)}">Sold out today</p>`;
-  return `<p class="avail-line avail-free" data-avail="${esc(s.id)}">Today: ${a.free.length} slot${a.free.length === 1? '' : 's'} available · next ${fmtTime(a.next)}</p>`;
+  if (!a.free.length) return `<p class="avail-line avail-sold" data-avail="${esc(s.id)}">SOLD out today</p>`;
+  return `<p class="avail-line avail-free" data-avail="${esc(s.id)}">Next today ${fmtTime(a.next)} · ${a.free.length} slot${a.free.length === 1? '' : 's'}</p>`;
 }
 function todaySlotsHtml(s) {
   if (!bookable(s))
@@ -2828,9 +2884,16 @@ function renderProfilePage() {
   const settings = window.__mudizoSettings ? window.__mudizoSettings() : {};
   const langNames = { ta:'Tamil', en:'English', hi:'Hindi', te:'Telugu', ml:'Malayalam', kn:'Kannada' };
   const row = (icon,label,sub,action,pill) => `<button class="profile-row" type="button" data-profile-action="${action}"><span class="profile-row-icon" aria-hidden="true">${icon}</span><span class="profile-row-text"><strong>${label}</strong>${sub?`<small>${sub}</small>`:''}</span>${pill?`<span class="profile-new-pill">${pill}</span>`:''}<span class="profile-chev" aria-hidden="true">›</span></button>`;
+  /* Help lives here (and in the footer) — no floating button. */
+  const helpCard = `<div class="profile-section help-card">
+    <div class="help-card-text"><strong>Need help?</strong>
+    <p>Ask the Mudizo Assistant about booking, cancelling, payment or login.</p></div>
+    <button class="btn btn-gold help-card-btn" type="button" data-help-open>Open Assistant</button>
+    </div>`;
   if (!currentUser) {
     wrap.innerHTML = `<div class="profile-hero"><span class="auth-avatar large">M</span><div><h2>Welcome to Mudizo</h2><p>Your style, your way</p></div></div>
-    <div class="profile-section">${row('◷','Your bookings','Login to see your appointments','bookings')}${row('♡','Favourites','Studios you love','favourites')}${row('⚙','Settings','Language, theme, reminders','settings')}${row('✎','Send feedback','Tell us what you think','feedback')}${row('?','How Mudizo works','Find, book, pay at shop','how')}${row('i','About Mudizo','Your style, your way','about')}</div>
+    <div class="profile-section">${row('♡','Favourites','Studios you love','favourites')}${row('⚙','Settings','Language, theme, reminders','settings')}${row('✎','Send feedback','Tell us what you think','feedback')}${row('?','How Mudizo works','Find, book, pay at shop','how')}${row('i','About Mudizo','Your style, your way','about')}</div>
+    ${helpCard}
     <button class="btn btn-google profile-login" id="profileLogin" type="button"><span class="google-g" aria-hidden="true">G</span> Continue with Google</button>`;
   } else {
     const name = profileName() || 'Account';
@@ -2843,9 +2906,8 @@ function renderProfilePage() {
       <button class="btn btn-gold" type="submit">Save profile</button>
     </form>
     <div class="profile-section"><h3>Your Mudizo</h3>
-    ${row('◷','Your bookings','Upcoming and past appointments','bookings')}
-    ${row('♡','Favourites', favouriteIds.size ? favouriteIds.size+' favourite studio'+(favouriteIds.size>1?'s':'') : 'Studios you love','favourites')}
-    ${row('◉','Updates','Booking and feedback updates','updates', (typeof unreadNotificationCount==='function' && unreadNotificationCount()) ? unreadNotificationCount()+' new' : '')}</div>
+    ${row('♡','Favourites', favouriteIds.size ? favouriteIds.size+' favourite studio'+(favouriteIds.size>1?'s':'') : 'Studios you love','favourites')}</div>
+    ${helpCard}
     <div class="profile-section"><h3>Your preferences</h3>
     ${row('文','Meaning language', langNames[settings.language]||'Tamil','settings')}
     ${row('◐','Appearance', (settings.theme||'system').replace(/^./,c=>c.toUpperCase()),'settings')}
@@ -2858,6 +2920,7 @@ function renderProfilePage() {
   const login=$('profileLogin'); if(login) login.addEventListener('click',loginWithGoogle);
   const toggle=$('profileEditToggle'); if(toggle) toggle.addEventListener('click',()=>{const f=$('profileEditForm');f.hidden=!f.hidden;});
   const form=$('profileEditForm'); if(form) form.addEventListener('submit',async(e)=>{e.preventDefault();const err=$('profileEditErr');const nm=$('profileNameInput').value.trim();const mob=$('profileMobileInput').value.trim();if(!nm){err.textContent='Enter your name';$('profileNameInput').setAttribute('aria-invalid','true');$('profileNameInput').focus();return;}if(!/^[6-9]\d{9}$/.test(mob)){err.textContent='Enter a valid 10-digit mobile number';$('profileMobileInput').setAttribute('aria-invalid','true');$('profileMobileInput').focus();return;}try{await saveProfileMobile(mob,nm);toast('Profile updated');renderAuthChrome();renderProfilePage();}catch(ex){err.textContent=friendlyVerifyError(ex);}});
+  wrap.querySelectorAll('[data-help-open]').forEach(b=>b.addEventListener('click',()=>openAssistant()));
   wrap.querySelectorAll('[data-profile-action]').forEach(b=>b.addEventListener('click',()=>{
     const a=b.dataset.profileAction;
     if(a==='bookings') showView('bookings');
@@ -3333,7 +3396,8 @@ function openAssistant() {
   if (!navRestoring && !navHas('assistant')) {
     navPush('assistant', () => closeAssistantInternal());
   }
-  $('assistantFab').setAttribute('aria-expanded', 'true');
+  const helpBtn = $('helpFooterBtn');
+  if (helpBtn) helpBtn.setAttribute('aria-expanded', 'true');
   if (!assistantOpened) {
   assistantOpened = true;
   assistantAddMessage(
@@ -3363,13 +3427,12 @@ function closeAssistant(after) {
 function closeAssistantInternal() {
   const sheet = $('assistantSheet');
   if (sheet) sheet.hidden = true;
-  const fab = $('assistantFab');
-  if (fab) fab.setAttribute('aria-expanded', 'false');
+  const helpBtn = $('helpFooterBtn');
+  if (helpBtn) helpBtn.setAttribute('aria-expanded', 'false');
 }
 function bindAssistant() {
-  const fab = $('assistantFab');
-  if (!fab) return;
-  fab.addEventListener('click', () =>
+  const helpBtn = $('helpFooterBtn');
+  if (helpBtn) helpBtn.addEventListener('click', () =>
   $('assistantSheet').hidden? openAssistant() : closeAssistant());
   $('assistantClose').addEventListener('click', closeAssistant);
   const send = () => {
@@ -3917,7 +3980,7 @@ function renderBookingMiniBar() {
   if (!bar) return;
   const entry = currentUser ? nextUpcomingBooking() : null;
   const hide = !entry || currentView === 'bookings' || sheetOpen ||
-    !!document.querySelector('.mobile-book-bar');
+    currentView === 'studio'; /* detail book bar owns the bottom there */
   if (hide) { bar.hidden = true; document.body.classList.remove('has-mini-bar'); return; }
   const b = entry.snapshot || {};
   const partner = entry.dbId ? latestPartnerStatus(entry.dbId) : null;
@@ -4837,7 +4900,16 @@ function unreadNotificationCount() {
 }
 function renderNotificationSection() {
   const wrap = $('notificationSection'); if (!wrap) return;
-  if (!currentUser) { wrap.innerHTML=''; return; }
+  if (!currentUser) {
+    wrap.innerHTML = `<div class="account-card">
+    <div><strong>Login to see your updates</strong>
+    <p class="fine">Booking confirmations, studio messages and feedback replies appear here.</p></div>
+    <button class="btn btn-google" id="updatesGoogleLogin" type="button"><span class="google-g" aria-hidden="true">G</span> Continue with Google</button>
+    </div>`;
+    const loginBtn = $('updatesGoogleLogin');
+    if (loginBtn) loginBtn.addEventListener('click', loginWithGoogle);
+    return;
+  }
   const events = notificationEvents(); const read = notifReadIds();
   const unread = events.filter(ev=>!read.has(ev.id)).length;
   wrap.innerHTML = `<div class="account-card notification-card">
@@ -5317,9 +5389,24 @@ function bindNav(root = document) {
   el.dataset.bound = '1';
   el.addEventListener('click', (ev) => {
   ev.preventDefault();
-  showView(el.dataset.nav);
+  if (el.dataset.nav === 'updates') openUpdates();
+  else showView(el.dataset.nav);
   });
   });
+}
+function bindBottomNav() {
+  document.querySelectorAll('[data-bottom-nav]').forEach(el => {
+    el.addEventListener('click', () => {
+      const target = el.dataset.bottomNav;
+      if (target === currentView) {
+        window.scrollTo({ top: 0, behavior: reducedMotion() ? 'auto' : 'smooth' });
+        return;
+      }
+      if (target === 'updates') openUpdates();
+      else showView(target);
+    });
+  });
+  syncNavActive(currentView);
 }
 
 /* Restore a booking interrupted by the Google redirect. */
@@ -5444,6 +5531,7 @@ function init() {
   navInit();
   $('year').textContent = new Date().getFullYear();
   bindNav();
+  bindBottomNav();
   if (window.location.hash === '#about') showView('about', { noPush: true });
   bindFeedbackButtons();
   bindAssistant();

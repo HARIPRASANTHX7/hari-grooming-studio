@@ -99,6 +99,12 @@ html.splash-off .splash{display:none !important}
 .splash-skip{position:absolute;left:0;right:0;bottom:calc(18px + env(safe-area-inset-bottom));color:rgba(247,242,231,.62);font-size:.8rem;letter-spacing:.4px;margin:0;animation:spFade .45s ease 1.35s backwards}
 @media(max-height:620px){.splash-logo{width:128px;height:128px;border-radius:26px}.splash-shine{border-radius:26px}.splash-name{margin-top:14px}}
 @media(prefers-reduced-motion:reduce){.splash{display:none !important}}
+/* Returning (cached) open: brief brand flash only, gone by 500ms
+   even if script.js never runs (failsafe at 320ms + 180ms fade). */
+html.splash-cached .splash{transition:opacity .18s ease;animation:splashFailsafe .18s ease .32s forwards}
+html.splash-cached .splash-logo,html.splash-cached .splash-name i,html.splash-cached .splash-rule,html.splash-cached .splash-tag{animation-duration:.28s;animation-delay:0s}
+html.splash-cached .splash-shine::before{animation-duration:.3s;animation-delay:.05s}
+html.splash-cached .splash-skip{display:none}
 </style>
 <script src="splash-boot.js"></script>
 <link rel="preload" as="image" href="icons/icon-512.png" fetchpriority="high" loading="eager" decoding="async">
@@ -114,21 +120,24 @@ html.splash-off .splash{display:none !important}
   <img class="brand-logo" src="icons/icon-512.png" srcset="icons/icon-192.png 192w, icons/icon-512.png 512w" sizes="42px" alt="" width="42" height="42" loading="eager" decoding="async">
   <span class="brand-stack"><span class="brand-text">MUDI<span>ZO</span></span><span class="brand-slogan">Your style, your way</span></span>
   </a>
-  <nav class="nav desktop-nav" aria-label="Main">
-  <button class="nav-link is-active" type="button" data-nav="home">Home</button>
-  <button class="nav-link" type="button" data-nav="bookings">My bookings</button>
-  <button class="nav-link" type="button" data-nav="about">About</button>
-  </nav>
   <div class="header-kural" id="headerKural" hidden tabindex="0" role="button" aria-label="Daily Thirukkural. Long press for meaning." title="Long press for meaning">
   <span class="header-kural-line" id="headerKuralLine1" lang="ta"></span>
   <span class="header-kural-line" id="headerKuralLine2" lang="ta"></span>
   </div>
+  <div class="header-actions">
+  <nav class="nav desktop-nav" aria-label="Main">
+  <button class="nav-link is-active" type="button" data-nav="home">Explore</button>
+  <button class="nav-link" type="button" data-nav="bookings">Bookings<span class="nav-badge" id="navBookingsBadge" hidden></span></button>
+  <button class="nav-link" type="button" data-nav="updates">Updates<span class="nav-badge" id="navUpdatesBadge" hidden></span></button>
+  <button class="nav-link" type="button" data-nav="about">About</button>
+  </nav>
   <div class="auth-area" id="authArea">
   <button class="auth-profile-btn" id="authProfileBtn" type="button" aria-label="My account">
   <span class="auth-avatar" id="authAvatar" aria-hidden="true">M</span>
   <span class="auth-profile-name" id="authProfileName">Account</span>
   <span class="auth-dot" id="accountBadge" hidden aria-hidden="true"></span>
   </button>
+  </div>
   </div>
   </div>
 </header>
@@ -344,18 +353,18 @@ html.splash-off .splash{display:none !important}
   <div class="about-cta">
     <div>
       <h3>Questions about your booking or privacy?</h3>
-      <p>Tap Help in the app for the Mudizo Assistant, send feedback from your Account, or email us at <a href="mailto:hariprasanthx7@gmail.com">hariprasanthx7@gmail.com</a>.</p>
+      <p>Open Help from your Account or the footer for the Mudizo Assistant, send feedback from your Account, or email us at <a href="mailto:hariprasanthx7@gmail.com">hariprasanthx7@gmail.com</a>.</p>
     </div>
     <button class="btn btn-gold" type="button" data-nav="home">Find a studio near you</button>
   </div>
   </div>
 </section>
 
-<!-- ============ UPDATES (own page, from Account) ============ -->
+<!-- ============ UPDATES (top-level) ============ -->
 <section class="view" id="view-updates">
   <div class="container page narrow">
-  <button class="back-link" data-nav="profile">← Account</button>
   <h2 class="page-title">Updates</h2>
+  <p class="page-sub">Booking, studio and feedback updates in one place.</p>
   <div id="notificationSection"></div>
   </div>
 </section>
@@ -387,6 +396,7 @@ html.splash-off .splash{display:none !important}
   <div>
   <h4>Explore</h4>
   <button type="button" id="howItWorksBtnFooter">How Mudizo works</button>
+  <button type="button" id="helpFooterBtn">Help — Mudizo Assistant</button>
   </div>
   <div class="footer-connect-col">
   <h4>About us</h4>
@@ -436,8 +446,27 @@ html.splash-off .splash{display:none !important}
 <!-- Upcoming booking mini bar: tap for messages + confirmation -->
 <div class="booking-mini-bar" id="bookingMiniBar" hidden></div>
 
-<!-- ============ MUDIZO ASSISTANT (help chat) ============ -->
-<button class="assistant-fab" id="assistantFab" type="button" aria-label="Open Mudizo Assistant help chat" aria-expanded="false"><span>Help</span></button>
+<!-- ============ BOTTOM NAV (phone/tablet top-level) ============ -->
+<nav class="bottom-nav" id="bottomNav" aria-label="Main">
+  <button class="bottom-nav-btn is-active" type="button" data-bottom-nav="home" aria-current="page">
+    <svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><circle cx="11" cy="11" r="7"/><path d="m20 20-3.8-3.8"/></svg>
+    <span>Explore</span>
+  </button>
+  <button class="bottom-nav-btn" type="button" data-bottom-nav="bookings">
+    <svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><rect x="3" y="5" width="18" height="16" rx="3"/><path d="M3 10h18M8 3v4M16 3v4"/></svg>
+    <span>Bookings</span><span class="bottom-nav-badge" id="bottomBookingsBadge" hidden></span>
+  </button>
+  <button class="bottom-nav-btn" type="button" data-bottom-nav="updates">
+    <svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M18 9a6 6 0 1 0-12 0c0 6-2.5 7-2.5 7h17S18 15 18 9"/><path d="M10 20a2.2 2.2 0 0 0 4 0"/></svg>
+    <span>Updates</span><span class="bottom-nav-badge" id="bottomUpdatesBadge" hidden></span>
+  </button>
+  <button class="bottom-nav-btn" type="button" data-bottom-nav="profile">
+    <svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><circle cx="12" cy="8" r="4"/><path d="M4.5 20.5c1.4-3.4 4.2-5 7.5-5s6.1 1.6 7.5 5"/></svg>
+    <span>Account</span>
+  </button>
+</nav>
+
+<!-- ============ MUDIZO ASSISTANT (help chat, opened from Account / footer) ============ -->
 <div class="assistant-sheet" id="assistantSheet" role="dialog" aria-modal="false" aria-label="Mudizo Assistant" hidden>
   <div class="assistant-head">
   <div>

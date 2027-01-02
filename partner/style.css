@@ -1452,3 +1452,111 @@ body{line-height:1.6}
 .next-up-actions .btn{flex:1;min-height:52px;height:52px;font-size:1.02rem;font-weight:800}
 .next-up-actions .btn-ghost{background:var(--dark);color:var(--on-dark);border-color:var(--dark)}
 @media(max-width:420px){.panel,.booking-card,.app-card{padding:16px}.next-up{padding:18px}.next-up-name{font-size:1.35rem}.next-up-actions .btn{min-height:52px}}
+
+/* ============ Redesign layer: tokens, grouping, themes ============
+   Additive only. Light is the default theme; dark applies only
+   when the user picks it (html[data-theme="dark"], saved on the
+   device). Splash and header/footer charcoal stay as designed. */
+:root{
+  --space-1:4px; --space-2:8px; --space-3:12px; --space-4:16px;
+  --space-5:20px; --space-6:24px; --space-8:32px;
+  --radius-lg:20px; --radius-pill:999px;
+  --header-h:64px; --groupbar-h:52px;
+}
+html[data-theme="light"]{color-scheme:light}
+body{font-variant-numeric:tabular-nums}
+.admin-stat strong,.slot,.count-pill,.chip-count,.nav-badge,
+.admin-tab-badge,.rating,.today-strip,.next-up-time,
+.admin-ticket-when,.price-input input,.service-price strong,
+.price-from strong,.sheet-total strong,input[type="number"]{
+  font-variant-numeric:tabular-nums}
+.container{padding-left:var(--space-5);padding-right:var(--space-5)}
+.panel,.booking-card,.app-card{border-radius:var(--radius);padding:var(--space-5)}
+.demo-badge{border-radius:var(--radius-pill)}
+.today-strip{border-top-color:var(--line)}
+
+/* Theme toggle: single entry point in the header */
+.theme-toggle{margin-left:auto;flex:none;min-height:44px;padding:9px 14px;
+  border:1.5px solid var(--line-dark);border-radius:var(--radius-pill);
+  color:var(--on-dark-muted);font-weight:700;font-size:.88rem}
+.theme-toggle:hover{color:var(--on-dark);border-color:var(--gold)}
+.nav + .theme-toggle{margin-left:var(--space-2)}
+.hamburger{margin-left:var(--space-2)}
+
+/* Partner groups: Today / Schedule / Studio / Insights */
+.dash-groups{position:sticky;top:var(--header-h);z-index:40;
+  display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:var(--space-2);
+  background:var(--bg);padding:var(--space-3) 0;margin-bottom:var(--space-2)}
+.dash-groups button{min-height:var(--groupbar-h);border-radius:14px;
+  border:1.5px solid var(--line);background:var(--surface);color:var(--muted);
+  font-weight:800;font-size:.95rem;min-width:0;overflow:hidden;text-overflow:ellipsis;
+  transition:border-color .15s,color .15s}
+.dash-groups button:hover{border-color:var(--gold);color:var(--ink)}
+.dash-group{margin-bottom:var(--space-6)}
+.dash-group-head{font-size:1.22rem;margin:var(--space-4) 0 var(--space-3);
+  scroll-margin-top:calc(var(--header-h) + var(--groupbar-h) + 28px)}
+.dash-group-head:focus-visible{outline:3px solid rgba(201,162,39,.75);outline-offset:2px}
+
+/* Admin workspaces: Overview / Shops / People / Reports above the
+   existing tabs; only the active workspace's tabs are shown. */
+.admin-workspaces{position:sticky;top:var(--header-h);z-index:41;
+  display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:var(--space-2);
+  background:var(--bg);padding:var(--space-3) 0 var(--space-2)}
+.admin-workspaces button{min-height:var(--groupbar-h);border-radius:14px;
+  border:1.5px solid var(--line);background:var(--surface);color:var(--muted);
+  font-weight:800;font-size:.98rem;min-width:0;overflow:hidden;text-overflow:ellipsis;
+  transition:background .15s,color .15s,border-color .15s}
+.admin-workspaces button:hover{border-color:var(--gold);color:var(--ink)}
+.admin-workspaces button.is-active{background:var(--gold);color:var(--gold-ink);border-color:var(--gold)}
+.admin-tabs{top:calc(var(--header-h) + var(--groupbar-h) + 20px)}
+.admin-tab{min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+
+/* Dark theme: same palette, remapped surfaces and text */
+html[data-theme="dark"]{
+  color-scheme:dark;
+  --bg:#14120e; --surface:#201d16; --ink:#f3ecdc; --muted:#c4bba6;
+  --line:#3a352a; --dark:#0f0e0a; --dark-2:#26221a;
+  --gold-soft:#3a2f14; --gold-text:#e3c15c;
+  --green:#4cc38a; --green-soft:#173527;
+  --red:#ff8a80; --red-soft:#3d1d1a;
+  --shadow:0 10px 30px rgba(0,0,0,.45);
+}
+html[data-theme="dark"] .skel{background:#2c2820}
+html[data-theme="dark"] .skel::after{background:linear-gradient(90deg,transparent,rgba(255,255,255,.08),transparent)}
+html[data-theme="dark"] .studio-photo,
+html[data-theme="dark"] .photo-thumb,
+html[data-theme="dark"] .admin-shop-photo{background:#2c2820}
+html[data-theme="dark"] .slot.is-taken{background:#26221a;color:#8d8471}
+html[data-theme="dark"] .slot:hover{background:#1e4632}
+html[data-theme="dark"] .status.pending{background:#4a3a12;color:#f0cd72}
+html[data-theme="dark"] .status.suspended{background:#332e24;color:#c4bba6}
+html[data-theme="dark"] .status.completed,
+html[data-theme="dark"] .status.no_show{color:#14120e}
+html[data-theme="dark"] .status.no_show{background:#ff8a80}
+html[data-theme="dark"] .admin-missing{color:#ff8a80}
+html[data-theme="dark"] .switch{background:#4a4436}
+html[data-theme="dark"] .switch::after{background:#f3ecdc}
+html[data-theme="dark"] .filter-chip.is-active,
+html[data-theme="dark"] .auth-tab.is-active,
+html[data-theme="dark"] .admin-tabs button.is-active{
+  background:var(--gold-soft);color:var(--gold-text);border-color:var(--gold)}
+html[data-theme="dark"] .next-up-actions .btn-ghost{
+  background:var(--surface);color:var(--ink);border-color:var(--line)}
+html[data-theme="dark"] .count-pill{background:var(--bg)}
+html[data-theme="dark"] .admin-shop-card.status-pending{background:var(--surface)}
+html[data-theme="dark"] input[type="date"],
+html[data-theme="dark"] input[type="time"]{color-scheme:dark}
+
+@media(max-width:560px){
+  :root{--header-h:60px}
+  .container{padding-left:var(--space-4);padding-right:var(--space-4)}
+  .panel,.booking-card,.app-card{padding:var(--space-4)}
+  .dash-groups button,.admin-workspaces button{font-size:.86rem;padding:6px 2px}
+  .theme-toggle{padding:8px 11px;font-size:.82rem}
+  .admin-tab{font-size:.86rem}
+}
+@media(prefers-reduced-motion:reduce){
+  .dash-groups button,.admin-workspaces button,.theme-toggle{transition:none}
+  html{scroll-behavior:auto}
+}
+@media(max-width:900px){.header-in{gap:var(--space-2)}}
