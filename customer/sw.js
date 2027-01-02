@@ -1,7 +1,7 @@
 /* Mudizo customer app shell service worker.
    Cache ONLY the static shell for fast/offline open.
    Live data (Supabase API/auth, any cross-origin) is never cached. */
-const CACHE = 'hg-customer-v61';
+const CACHE = 'hg-customer-v62';
 const SHELL = [
   './',
   './index.html',
@@ -71,5 +71,64 @@ self.addEventListener('fetch', (event) => {
       }).catch(() => cached);
       return cached || network;
     })
+  );
+});
+
+/* ---- Web Push (free VAPID, no paid service) ----
+   Inert until Hari completes supabase/PUSH-SETUP.md (VAPID keys,
+   push_subscriptions rows, send-push Edge Function). Payload from
+   that function is JSON: { title, body, url, tag }. */
+self.addEventListener('push', (event) => {
+  let data = {};
+  try {
+    data = event.data ? event.data.json() : {};
+  } catch (e) {
+    try { data = { body: event.data.text() }; } catch (_) { data = {}; }
+  }
+  if (!data || typeof data !== 'object') data = {};
+  const title = data.title || 'Mudizo';
+  event.waitUntil(
+    self.registration.showNotification(title, {
+      body: data.body || '',
+      icon: './icons/icon-192.png',
+      badge: './icons/icon-192.png',
+      tag: data.tag || 'mudizo',
+      renotify: !!data.tag,
+      data: { url: data.url || './' }
+    })
+  );
+});
+
+self.addEventListener('notificationclick', (event) => {
+  event.notification.close();
+  const raw = (event.notification.data && event.notification.data.url) || './';
+  let target;
+  try {
+    target = new URL(raw, self.registration.scope);
+    /* Never open an off-site URL from a push payload. */
+    if (target.origin !== self.location.origin) {
+      target = new URL('./', self.registration.scope);
+    }
+  } catch (e) {
+    target = new URL('./', self.registration.scope);
+  }
+  event.waitUntil(
+    self.clients.matchAll({ type: 'window', includeUncontrolled: true })
+      .then((clients) => {
+        const scopePath = new URL(self.registration.scope).pathname;
+        for (const client of clients) {
+          const clientUrl = new URL(client.url);
+          if (clientUrl.origin === target.origin &&
+              clientUrl.pathname.startsWith(scopePath)) {
+            if ('navigate' in client && client.url !== target.href) {
+              return client.navigate(target.href)
+                .then((c) => (c || client).focus())
+                .catch(() => client.focus());
+            }
+            return client.focus();
+          }
+        }
+        return self.clients.openWindow(target.href);
+      })
   );
 });

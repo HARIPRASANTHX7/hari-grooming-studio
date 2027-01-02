@@ -2056,3 +2056,55 @@ header.site-header,.site-header{box-shadow:0 1px 0 rgba(212,175,55,.18),0 10px 3
 
 .option.is-included{opacity:.55}
 .option.is-included .check-mark{border-style:dashed}
+
+/* ---------- Booking status messages + repeat prompt + push ----------
+   1-tap customer status on today/tomorrow bookings, latest
+   studio status line, 25-day repeat card, push-alerts row.
+   Neat, one primary (gold) action, teal = studio info,
+   green = ready, gold-soft = delay. No emoji. */
+.booking-status-line{margin-top:10px;border-radius:10px;padding:9px 12px;font-size:.92rem;line-height:1.45}
+.booking-status-line.is-ready{background:var(--green-soft);color:var(--green)}
+.booking-status-line.is-delay{background:var(--gold-soft);color:var(--gold-text)}
+.booking-status-own{margin-top:8px;color:var(--muted);font-size:.86rem}
+.booking-status-actions{display:flex;flex-wrap:wrap;align-items:center;gap:8px;margin-top:14px;padding-top:14px;border-top:1px solid var(--line)}
+.booking-status-label{flex-basis:100%;font-size:.78rem;font-weight:800;letter-spacing:.06em;text-transform:uppercase;color:var(--muted)}
+.booking-status-btn{flex:1 1 auto;min-height:44px}
+.booking-status-btn.is-sent{background:var(--teal-soft);border-color:var(--teal);color:var(--teal-ink);font-weight:700}
+@media(max-width:420px){.booking-status-btn{flex:1 1 44%}}
+.repeat-prompt{display:flex;align-items:center;gap:12px;flex-wrap:wrap;background:var(--surface);border:1px solid var(--line);border-left:4px solid var(--gold);border-radius:var(--radius);padding:14px 16px;margin:0 0 18px;box-shadow:0 2px 12px rgba(22,20,15,.05)}
+.repeat-prompt-text{flex:1 1 220px;min-width:0}
+.repeat-prompt-text strong{font-size:1rem;line-height:1.35}
+.repeat-prompt-text p{color:var(--muted);font-size:.88rem;margin-top:3px;overflow-wrap:anywhere}
+.repeat-prompt .btn{flex:none;min-height:44px}
+.repeat-prompt-dismiss{flex:none;width:40px;height:40px;border-radius:50%;border:1px solid var(--line);background:transparent;color:var(--muted);cursor:pointer}
+@media(max-width:420px){.repeat-prompt{gap:10px;padding:12px 14px}.repeat-prompt .btn{flex:1 1 auto}}
+.settings-push .btn{flex:none;min-height:44px}
+.settings-push .btn:disabled{opacity:.55;cursor:not-allowed}
+
+/* ---------- Header kural at 360/390 (measured, CSS reasoning) ----------
+   Before: container padding 32 + brand ~140 (38 logo + 8 gap +
+   ~94 slogan stack) + account 44 + gaps 12 left the kural only
+   ~132px at 360px / ~162px at 390px, ellipsising most of each
+   Tamil line. Tightening the brand (34 logo, 7 gap, slogan
+   .42rem/.02em) and gaps frees ~11px: kural gets ~143px at
+   360px and ~173px at 390px. Kural flexes 1 1 0 with
+   min-width:0 + ellipsis, brand/account flex:none, so nothing
+   can push the header sideways; location/search below are in
+   the hero and untouched. Font scales gently with width. */
+.header .header-kural{flex:1 1 0;min-width:0;overflow:hidden;padding:0 2px}
+.header .brand,.header .auth-area{flex:none}
+@media(max-width:640px){
+  .header .header-in{gap:8px}
+  .header .header-kural{font-size:clamp(.56rem,2.7vw,.66rem);line-height:1.3}
+}
+@media(max-width:420px){
+  .header .brand{gap:7px}
+  .header .brand-logo{width:34px;height:34px}
+  .header .brand-text{font-size:1rem;letter-spacing:.6px}
+  .header .brand-slogan{font-size:.42rem;letter-spacing:.02em}
+  .header.is-scrolled .brand-slogan{letter-spacing:.02em}
+}
+@media(max-width:380px){
+  .header .brand-logo{width:32px;height:32px}
+  .header .brand-slogan{letter-spacing:0}
+}

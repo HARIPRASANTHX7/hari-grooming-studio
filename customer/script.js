@@ -407,6 +407,8 @@ async function logoutCustomer() {
   favouritesLoadedFor = null;
   myWaitlist = [];
   myWaitlistLoadedFor = null;
+  bookingStatusFeed = [];
+  bookingStatusFeedLoadedFor = null;
   renderNotificationSection();
   renderAuthChrome();
   renderStudios(true);
@@ -967,6 +969,7 @@ function showViewInternal(name, restoreScroll) {
   document.querySelectorAll('.nav-link').forEach(b => b.classList.toggle('is-active', b.dataset.nav === name));
   if (restoreScroll != null) window.scrollTo({ top: restoreScroll, behavior: 'auto' });
   else if (window.scrollY > 10) window.scrollTo({ top: 0, behavior: reducedMotion()? 'auto' : 'smooth' });
+  if (name === 'home') renderRepeatPrompt();
   if (name === 'bookings') renderMyBookings();
   if (name === 'profile') renderProfilePage();
   refreshBadges();
@@ -1123,6 +1126,7 @@ function renderStudios(immediate = false) {
   initStudioSliders(grid);
   renderHomeSections();
   renderReminderBanners();
+  renderRepeatPrompt();
   grid.classList.remove('is-updating');
   };
   if (immediate || reducedMotion()) { clearTimeout(gridTimer); draw(); return; }
@@ -2823,6 +2827,8 @@ async function loadAccountBookings(force = false) {
   accountBookingsLoadedFor = currentUser.id;
   accountBookingsAt = Date.now();
   refreshBadges();
+  loadBookingStatusFeed().then(() => refreshBadges());
+  renderRepeatPrompt();
 }
 
 function mergedBookings() {
@@ -3382,6 +3388,355 @@ async function submitReview(code, box) {
   }
 }
 
+/* ---------- Booking status messages (customer <-> studio) ----------
+   1-tap status both ways, no phone numbers anywhere: the
+   customer taps On the way / 10 mins late / Need help, the
+   studio taps Chair ready / running late. Server RPCs:
+   send_booking_status(p_booking_id, p_kind) and
+   booking_status_feed() -> booking_id, kind, sender_role,
+   created_at, delay_minutes. The RPCs may not be live yet —
+   every path tolerates a missing function with a friendly
+   toast / quiet section, never a crash. */
+let bookingStatusFeed = [];
+let bookingStatusFeedLoadedFor = null;
+let bookingStatusSending = {};
+const CUSTOMER_STATUS_KINDS = [
+  ['on_the_way', 'On the way'],
+  ['late_10', '10 mins late'],
+  ['need_help', 'Need help finding studio']
+];
+const customerStatusLabel = (kind) =>
+  (CUSTOMER_STATUS_KINDS.find(([k]) => k === kind) || ['', ''])[1];
+const statusDelayMins = (row) =>
+  Number(row && row.delay_minutes) ||
+  (row && row.kind === 'delay_15' ? 15 : 0);
+function bookingStatusRowsFor(dbId) {
+  return (bookingStatusFeed || [])
+    .filter(r => r && String(r.booking_id) === String(dbId))
+    .slice()
+    .sort((a, b) =>
+      String(b.created_at || '').localeCompare(String(a.created_at || '')));
+}
+function latestPartnerStatus(dbId) {
+  return bookingStatusRowsFor(dbId).find(r =>
+    (r.kind === 'chair_ready' || r.kind === 'delay_15') &&
+    (!r.sender_role || r.sender_role === 'partner')) || null;
+}
+function latestOwnStatus(dbId) {
+  return bookingStatusRowsFor(dbId).find(r =>
+    customerStatusLabel(r.kind) &&
+    (!r.sender_role || r.sender_role === 'customer')) || null;
+}
+async function loadBookingStatusFeed(force = false) {
+  if (!sb || !currentUser || demoMode) {
+    bookingStatusFeed = [];
+    bookingStatusFeedLoadedFor = null;
+    return;
+  }
+  if (!force && bookingStatusFeedLoadedFor === currentUser.id) return;
+  const uid = currentUser.id;
+  try {
+    const { data, error } = await sb.rpc('booking_status_feed');
+    /* Only a good answer replaces what we show; a missing RPC
+       or a network blip keeps the last known status (and any
+       just-sent local echo) instead of blanking the card. */
+    if (!error && Array.isArray(data)) bookingStatusFeed = data;
+  } catch (e) { /* keep last known; refresh retries */ }
+  /* Mark attempted even when the RPC is not live yet, so the
+     view never re-renders in a loop; the 45s My Bookings poll
+     forces a retry and picks the feature up once it is live. */
+  bookingStatusFeedLoadedFor = uid;
+  refreshBadges();
+}
+function expectedStartLabel(b, row) {
+  const delay = statusDelayMins(row);
+  if (!b || !b.time || delay <= 0) return '';
+  const mins = (toMins(b.time) + delay) % 1440;
+  const pad = (x) => String(x).padStart(2, '0');
+  return fmtTime(`${pad(Math.floor(mins / 60))}:${pad(mins % 60)}`);
+}
+function partnerStatusHtml(e, b) {
+  const row = e.dbId ? latestPartnerStatus(e.dbId) : null;
+  if (!row) return '';
+  if (row.kind === 'chair_ready')
+    return '<p class="booking-status-line is-ready"><strong>Chair ready</strong> — the studio is ready for you.</p>';
+  const delay = statusDelayMins(row);
+  const expected = expectedStartLabel(b, row);
+  return `<p class="booking-status-line is-delay"><strong>Studio running about ${delay} mins late</strong>${expected ? ` — expected start around ${esc(expected)}` : ''}.</p>`;
+}
+function ownStatusHtml(e) {
+  const row = e.dbId ? latestOwnStatus(e.dbId) : null;
+  if (!row) return '';
+  let when = '';
+  const at = row.created_at ? new Date(row.created_at) : null;
+  if (at && !Number.isNaN(at.getTime())) {
+    try {
+      when = at.toLocaleTimeString('en-IN', {
+        hour: 'numeric', minute: '2-digit', timeZone: 'Asia/Kolkata'
+      });
+    } catch (err) { when = ''; }
+  }
+  return `<p class="booking-status-own">You told the studio: ${esc(customerStatusLabel(row.kind))}${when ? ' · ' + esc(when) : ''}</p>`;
+}
+function bookingStatusActionsHtml(e, b) {
+  /* Today / tomorrow confirmed account bookings only — the
+     studio only needs this when the visit is near. */
+  if (!currentUser || !e.dbId || demoMode || !sb) return '';
+  const today = istToday();
+  if (b.date !== today && b.date !== addDaysStr(today, 1)) return '';
+  const own = latestOwnStatus(e.dbId);
+  const sending = !!bookingStatusSending[e.dbId];
+  return `<div class="booking-status-actions" role="group" aria-label="Tell the studio">
+  <span class="booking-status-label">Tell the studio</span>
+  ${CUSTOMER_STATUS_KINDS.map(([kind, label]) => {
+    const sent = !!(own && own.kind === kind);
+    return `<button class="btn btn-ghost btn-sm booking-status-btn${sent ? ' is-sent' : ''}" type="button" data-booking-status="${kind}" data-booking-code="${esc(e.code)}" aria-pressed="${sent}" ${sending ? 'disabled' : ''}>${sent ? '✓ ' : ''}${label}</button>`;
+  }).join('')}
+  </div>`;
+}
+async function sendBookingStatus(code, kind) {
+  const entry = mergedBookings().find(e => e.code === code);
+  if (!entry || !entry.dbId || bookingStatusSending[entry.dbId]) return;
+  if (!sb || demoMode) {
+    toast('Status updates need the live app — please refresh.');
+    return;
+  }
+  bookingStatusSending[entry.dbId] = true;
+  if ($('view-bookings').classList.contains('is-active')) renderMyBookings();
+  let sentOk = false;
+  try {
+    const { error } = await sb.rpc('send_booking_status', {
+      p_booking_id: entry.dbId, p_kind: kind
+    });
+    if (error) throw error;
+    sentOk = true;
+    /* Local echo of the confirmed send, replaced by the server
+       row on the feed refresh below. */
+    bookingStatusFeed = [{
+      booking_id: entry.dbId, kind, sender_role: 'customer',
+      created_at: new Date().toISOString(),
+      delay_minutes: kind === 'late_10' ? 10 : 0, _localEcho: true
+    }, ...bookingStatusFeed];
+    toast(kind === 'on_the_way'
+      ? 'Studio notified — you are on the way.'
+      : kind === 'late_10'
+        ? 'Studio notified — running about 10 minutes late.'
+        : 'Studio notified — you need help finding the studio.');
+  } catch (err) {
+    const msg = String((err && err.message) || '');
+    if (/function|schema cache|does not exist/i.test(msg))
+      toast('Studio status updates are not live yet — please try again shortly.');
+    else if (/too_soon|rate|wait/i.test(msg))
+      toast('Already sent — please wait a little before sending again.');
+    else if (/login_required|not_authorized|permission/i.test(msg))
+      toast('Please login with Google to message the studio.');
+    else
+      toast('Could not send — please try again.');
+  } finally {
+    delete bookingStatusSending[entry.dbId];
+    if ($('view-bookings').classList.contains('is-active')) {
+      renderMyBookings();
+      /* Re-rendering drops focus; put it back on the same button. */
+      const btn = [...$('myBookings').querySelectorAll('[data-booking-status]')]
+        .find(x => x.dataset.bookingStatus === kind &&
+                   x.dataset.bookingCode === code);
+      if (btn) btn.focus({ preventScroll: true });
+    }
+  }
+  if (sentOk) {
+    const before = JSON.stringify(bookingStatusFeed);
+    loadBookingStatusFeed(true).then(() => {
+      if (JSON.stringify(bookingStatusFeed) !== before &&
+          $('view-bookings').classList.contains('is-active'))
+        renderMyBookings();
+    });
+  }
+}
+
+/* ---------- 25-day repeat prompt (home, below search) ----------
+   Logged-in customer whose last completed visit was 25+ days
+   ago and who has no upcoming booking. Real account data
+   only; dismiss hides it for 7 days on this device. */
+const REPEAT_DISMISS_KEY = 'hg-repeat-prompt-dismissed';
+function renderRepeatPrompt() {
+  const wrap = $('repeatPrompt');
+  if (!wrap) return;
+  let html = '';
+  let sig = 'empty';
+  if (currentUser && accountBookingsLoadedFor === currentUser.id) {
+    const entries = accountBookings || [];
+    const hasUpcoming = entries.some(e => {
+      const b = e.snapshot || {};
+      return safeStatus(b.status) === 'confirmed' && b.date && b.time &&
+        !isPastSlot(b.date, b.time);
+    });
+    const last = entries
+      .filter(e => {
+        const b = e.snapshot || {};
+        return safeStatus(b.status) === 'completed' && b.date;
+      })
+      .sort((a, b) => `${b.snapshot.date} ${b.snapshot.time || ''}`
+        .localeCompare(`${a.snapshot.date} ${a.snapshot.time || ''}`))[0];
+    if (!hasUpcoming && last) {
+      const b = last.snapshot;
+      const days = Math.round(
+        (Date.parse(istToday() + 'T00:00:00Z') -
+         Date.parse(b.date + 'T00:00:00Z')) / 86400000);
+      const dismissed = readLS(REPEAT_DISMISS_KEY, null);
+      const dismissedRecently = !!(dismissed &&
+        dismissed.userId === currentUser.id &&
+        Number(dismissed.at) > Date.now() - 7 * 86400000);
+      if (days >= 25 && !dismissedRecently) {
+        sig = `${last.code}:${days}`;
+        html = `<section class="repeat-prompt" aria-label="Book again suggestion">
+        <div class="repeat-prompt-text">
+        <strong>Time for a fresh cut? Book your usual studio</strong>
+        <p>${esc(b.studioName || 'Your studio')}${b.area ? ' · ' + esc(b.area) : ''} · last visit ${fmtDate(b.date)} (${days} days ago)</p>
+        </div>
+        <button class="btn btn-gold btn-sm" type="button" data-repeat-book="${esc(last.code)}">Book again</button>
+        <button class="repeat-prompt-dismiss" type="button" data-repeat-dismiss aria-label="Dismiss suggestion">✕</button>
+        </section>`;
+      }
+    }
+  }
+  if (wrap.dataset.sig === sig) return;
+  wrap.dataset.sig = sig;
+  wrap.innerHTML = html;
+  const book = wrap.querySelector('[data-repeat-book]');
+  if (book) book.addEventListener('click', () => bookAgain(book.dataset.repeatBook));
+  const dismiss = wrap.querySelector('[data-repeat-dismiss]');
+  if (dismiss) dismiss.addEventListener('click', () => {
+    writeLS(REPEAT_DISMISS_KEY, {
+      userId: currentUser ? currentUser.id : null, at: Date.now()
+    });
+    wrap.dataset.sig = '';
+    renderRepeatPrompt();
+  });
+}
+
+/* ---------- Push booking alerts (Settings) ----------
+   Functional only when the shared config carries a VAPID
+   public key (window.MUDIZO_VAPID_PUBLIC_KEY). Until then the
+   row says setup is pending — never a fake subscribe. The
+   service worker push handler lives in sw.js (separate). */
+const PUSH_SAVED_KEY = 'hg-push-saved-endpoint';
+const vapidPublicKey = () =>
+  String(window.MUDIZO_VAPID_PUBLIC_KEY || '').trim();
+function urlBase64ToUint8Array(base64String) {
+  const padding = '='.repeat((4 - base64String.length % 4) % 4);
+  const base64 = (base64String + padding)
+    .replace(/-/g, '+').replace(/_/g, '/');
+  const raw = window.atob(base64);
+  const out = new Uint8Array(raw.length);
+  for (let i = 0; i < raw.length; i++) out[i] = raw.charCodeAt(i);
+  return out;
+}
+async function renderPushAlertsRow() {
+  const btn = $('pushAlertsBtn');
+  const note = $('pushAlertsNote');
+  if (!btn || !note) return;
+  const set = (label, disabled, text) => {
+    btn.textContent = label;
+    btn.disabled = disabled;
+    note.textContent = text;
+  };
+  if (!vapidPublicKey()) {
+    set('Pending', true,
+      'Push alerts setup pending — in-app Updates still work.');
+    return;
+  }
+  if (!('Notification' in window) ||
+      !('serviceWorker' in navigator) ||
+      !('PushManager' in window)) {
+    set('Not supported', true,
+      'Push alerts are not supported on this browser — in-app Updates still work.');
+    return;
+  }
+  if (Notification.permission === 'denied') {
+    set('Blocked', true,
+      'Notifications are blocked in browser settings — allow them for Mudizo, then try again.');
+    return;
+  }
+  if (!currentUser) {
+    set('Enable', false,
+      'Login with Google, then enable booking alerts on this device.');
+    return;
+  }
+  set('Enable', false,
+    'Get chair-ready and delay alerts on this device, even when Mudizo is closed.');
+  try {
+    const reg = await navigator.serviceWorker.ready;
+    const sub = await reg.pushManager.getSubscription();
+    /* "On" only when this exact subscription was saved to the
+       account — a browser subscription alone is not proof. */
+    if (sub && readLS(PUSH_SAVED_KEY, '') === sub.endpoint)
+      set('Alerts on', true, 'Booking alerts are on for this device.');
+    else if (sub)
+      set('Finish setup', false,
+        'Almost there — tap to finish saving alerts for this device.');
+  } catch (e) { /* keep the Enable state */ }
+}
+async function enablePushAlerts(btn) {
+  if (!vapidPublicKey()) { toast('Push alerts setup pending.'); return; }
+  if (!currentUser) {
+    toast('Login with Google first, then enable booking alerts.');
+    return;
+  }
+  if (!sb || demoMode) {
+    toast('Push alerts need the live app — please refresh.');
+    return;
+  }
+  if (btn) { btn.disabled = true; btn.textContent = 'Enabling…'; }
+  try {
+    const permission = await Notification.requestPermission();
+    if (permission !== 'granted') {
+      toast('Notifications were not allowed — alerts stay off.');
+      return;
+    }
+    const reg = await navigator.serviceWorker.ready;
+    let sub = await reg.pushManager.getSubscription();
+    if (!sub) {
+      sub = await reg.pushManager.subscribe({
+        userVisibleOnly: true,
+        applicationServerKey: urlBase64ToUint8Array(vapidPublicKey())
+      });
+    }
+    const json = sub.toJSON ? sub.toJSON() : {};
+    const keys = json.keys || {};
+    /* save_push_subscription is being added server-side; try
+       the documented shape first, then the split-keys shape,
+       only when the error says the arguments do not match. */
+    const attempts = [
+      { p_subscription: json, p_app_role: 'customer' },
+      { p_endpoint: sub.endpoint, p_p256dh: keys.p256dh || null,
+        p_auth: keys.auth || null, p_app_role: 'customer' },
+      { p_subscription: json, p_role: 'customer' }
+    ];
+    let saved = false;
+    let lastError = null;
+    for (const args of attempts) {
+      const { error } = await sb.rpc('save_push_subscription', args);
+      if (!error) { saved = true; break; }
+      lastError = error;
+      if (!/function|schema cache|does not exist|argument|parameter|column/i
+            .test(String(error.message || ''))) break;
+    }
+    if (!saved) throw lastError || new Error('save_failed');
+    writeLS(PUSH_SAVED_KEY, sub.endpoint);
+    toast('Booking alerts are on for this device.');
+  } catch (err) {
+    const msg = String((err && err.message) || '');
+    if (/function|schema cache|does not exist/i.test(msg))
+      toast('Push alerts are not live yet — please try again shortly.');
+    else
+      toast('Could not enable alerts — please try again.');
+  } finally {
+    renderPushAlertsRow();
+  }
+}
+window.__mudizoSyncPushRow = renderPushAlertsRow;
+window.__mudizoEnablePush = enablePushAlerts;
+
 /* Fresh status every time My Bookings is opened (partner may
   have just marked Complete), on tab refocus, and on a gentle
   45s poll while the view is open — throttled so re-renders
@@ -3397,7 +3752,8 @@ function refreshBookingsFresh() {
   currentUser? loadAccountBookings(true) : Promise.resolve(),
   currentUser? loadMyReviews(true) : Promise.resolve(),
   currentUser? loadMyFeedback(true) : Promise.resolve(),
-  currentUser? loadMyWaitlist(true) : Promise.resolve()
+  currentUser? loadMyWaitlist(true) : Promise.resolve(),
+  currentUser? loadBookingStatusFeed(true) : Promise.resolve()
   ]).catch(() => {}).finally(() => {
   bookingsRefreshing = false;
   if ($('view-bookings').classList.contains('is-active')) renderMyBookings();
@@ -3431,6 +3787,8 @@ function bookingCardHtml(e) {
   ${b.bookedForName? `<p class="booking-note">Booking for: <strong>${esc(b.bookedForName)}</strong></p>` : ''}
   ${b.customerNote? `<p class="booking-note">Your note: ${esc(b.customerNote)}</p>` : ''}
   ${b.partnerMessage? `<p class="booking-note">Studio message: ${esc(b.partnerMessage)}</p>` : ''}
+  ${status === 'confirmed' ? partnerStatusHtml(e, b) + ownStatusHtml(e) : ''}
+  ${upcoming ? bookingStatusActionsHtml(e, b) : ''}
   ${reason? `<p class="cancel-reason">${byStudio? 'Studio said: ' : 'Reason: '}${esc(reason)}${b.cancelNote? ' — ' + esc(b.cancelNote) : ''}</p>` : ''}
   ${status === 'no_show'? '<p class="cancel-reason">Marked as no-show by the studio. Repeated no-shows block booking for 30 days.</p>' : ''}
   ${status === 'completed'? reviewBoxHtml(e, b) : ''}
@@ -3462,6 +3820,13 @@ function renderMyBookings() {
   if ($('view-bookings').classList.contains('is-active')) renderMyBookings();
   });
   }
+  if (currentUser && sb && !demoMode &&
+      bookingStatusFeedLoadedFor !== currentUser.id) {
+  loadBookingStatusFeed().then(() => {
+  if ($('view-bookings').classList.contains('is-active')) renderMyBookings();
+  });
+  }
+  renderRepeatPrompt();
   if (currentUser && myReviewsLoadedFor!== currentUser.id) {
   loadMyReviews().then(() => {
   if ($('view-bookings').classList.contains('is-active')) renderMyBookings();
@@ -3506,6 +3871,9 @@ function renderMyBookings() {
   btn.addEventListener('click', () => bookAgain(btn.dataset.rebook)));
   $('myBookings').querySelectorAll('[data-reschedule]').forEach(btn =>
   btn.addEventListener('click', () => startReschedule(btn.dataset.reschedule)));
+  $('myBookings').querySelectorAll('[data-booking-status]').forEach(btn =>
+  btn.addEventListener('click', () =>
+  sendBookingStatus(btn.dataset.bookingCode, btn.dataset.bookingStatus)));
   $('myBookings').querySelectorAll('[data-wa-confirm]').forEach(btn =>
   btn.addEventListener('click', () => {
   const entry = mergedBookings().find(x => x.code === btn.dataset.waConfirm);
@@ -4136,6 +4504,28 @@ function notificationEvents() {
       });
     }
   });
+  const bookingsByDbId = new Map(
+    mergedBookings().filter(e => e.dbId).map(e => [String(e.dbId), e]));
+  (bookingStatusFeed || []).forEach(r => {
+    if (!r || (r.kind !== 'chair_ready' && r.kind !== 'delay_15')) return;
+    if (r.sender_role && r.sender_role !== 'partner') return;
+    const entry = bookingsByDbId.get(String(r.booking_id));
+    if (!entry) return;
+    const b = entry.snapshot || {};
+    if (safeStatus(b.status) !== 'confirmed') return;
+    const when = b.date && b.time ? `${fmtDate(b.date)} · ${fmtTime(b.time)}` : '';
+    const base = `${b.studioName || 'Studio'}${when ? ' · ' + when : ''} · Booking ID ${entry.code}`;
+    const delay = statusDelayMins(r);
+    const expected = expectedStartLabel(b, r);
+    events.push({
+      id: `booking-status:${r.booking_id}:${r.kind}:${r.created_at || ''}`,
+      title: r.kind === 'chair_ready' ? 'Chair ready' : 'Studio running late',
+      text: base + (r.kind === 'chair_ready'
+        ? ' — the studio is ready for you.'
+        : ` — running about ${delay} mins late${expected ? ', expected start around ' + expected : ''}.`),
+      sort: String(r.created_at || `${b.date || ''} ${b.time || ''}`)
+    });
+  });
   (myWaitlist || []).filter(w => w.status === 'notified').forEach(w => {
     events.push({
       id: `waitlist:${w.id}`,
@@ -4602,7 +4992,7 @@ async function initAuth() {
   accountBookings = [];
   accountBookingsLoadedFor = null;
   if (currentUser) { await loadProfile(); loadFavourites(); loadAccountBookings().then(renderReminderBanners); }
-  else { currentProfile = null; favouriteIds = new Set(); favouritesLoadedFor = null; myReviews = {}; myReviewsLoadedFor = null; myFeedback = []; myFeedbackLoadedFor = null; myWaitlist = []; myWaitlistLoadedFor = null; accountBookings = []; renderStudios(true); }
+  else { currentProfile = null; favouriteIds = new Set(); favouritesLoadedFor = null; myReviews = {}; myReviewsLoadedFor = null; myFeedback = []; myFeedbackLoadedFor = null; myWaitlist = []; myWaitlistLoadedFor = null; bookingStatusFeed = []; bookingStatusFeedLoadedFor = null; accountBookings = []; renderStudios(true); }
   }
   authReady = true;
   renderAuthChrome();
@@ -4952,11 +5342,16 @@ window.addEventListener('error', () => {
     $id('setTheme').value = prefs.theme;
     $id('setTextSize').value = prefs.textSize;
     try { $id('setReminders').checked = remindersEnabled(); } catch (e) { $id('setReminders').checked = false; }
+    if (window.__mudizoSyncPushRow) window.__mudizoSyncPushRow();
   }
   function open() { syncForm(); modal.hidden = false; }
   function close() { modal.hidden = true; }
   window.__mudizoOpenSettings = open;
   $id('settingsClose').addEventListener('click', close);
+  const pushBtn = $id('pushAlertsBtn');
+  if (pushBtn) pushBtn.addEventListener('click', () => {
+    if (window.__mudizoEnablePush) window.__mudizoEnablePush(pushBtn);
+  });
   modal.addEventListener('click', (e) => { if (e.target === modal) close(); });
   document.addEventListener('keydown', (e) => { if (e.key === 'Escape' && !modal.hidden) close(); });
   $id('setLanguage').addEventListener('change', (e) => { prefs.language = e.target.value; save(); });

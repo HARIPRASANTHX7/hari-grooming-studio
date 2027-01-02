@@ -1398,3 +1398,30 @@ input:focus,select:focus,textarea:focus{border-color:var(--gold);box-shadow:0 0 
 
 /* DEMO studio badge — neat gold outline, clear but not loud. */
 .demo-badge{display:inline-block;vertical-align:middle;font-size:.68rem;font-weight:800;letter-spacing:.08em;color:var(--gold-text,#7a5c07);background:transparent;border:1.5px solid var(--gold,#c9a227);border-radius:999px;padding:.1rem .5rem;white-space:nowrap}
+
+/* Booking status updates, delay-next, online chair, push, poster headline */
+.customer-status{background:var(--green-soft);color:var(--ink);border-radius:12px;padding:10px 12px;margin-top:12px;font-size:.93rem;overflow-wrap:anywhere}
+.customer-status-label{font-weight:800;color:var(--green);text-transform:uppercase;font-size:.72rem;letter-spacing:.6px;margin-right:4px}
+.partner-status-line{color:var(--muted);font-size:.9rem;margin-top:10px;overflow-wrap:anywhere}
+.booking-status-actions{display:flex;gap:10px;flex-wrap:wrap;margin-top:12px}
+.booking-status-actions .btn{flex:1 1 140px;min-height:48px}
+.booking-status-actions .btn:disabled{opacity:.55;cursor:not-allowed}
+.booking-status-hint{color:var(--muted);font-size:.84rem;margin-top:8px}
+.delay-panel p{margin:.35rem 0 .8rem}
+.delay-result{background:var(--gold-soft);color:var(--ink);border-radius:12px;padding:10px 12px;font-weight:600;font-size:.92rem;overflow-wrap:anywhere}
+.barber-row{flex-wrap:wrap}
+.barber-main{min-width:0;flex:1 1 180px;overflow-wrap:anywhere}
+.barber-row .online-chair-label{font-weight:700;color:var(--green);font-size:.86rem;margin-top:3px}
+.barber-row.is-offline .online-chair-label{color:var(--muted)}
+.barber-online{display:flex;align-items:center;gap:8px;flex-shrink:0}
+.online-state{font-weight:800;font-size:.85rem;min-width:24px;text-align:right}
+.alert-actions{display:flex;gap:10px;flex-wrap:wrap;align-items:center}
+.push-note{flex-basis:100%;color:var(--muted);font-size:.88rem;margin:0}
+.poster-headline{color:#d9a441;font-size:1.35rem;line-height:1.25;margin:.7rem 0 .55rem;overflow-wrap:anywhere}
+.poster-sub{color:#eee;margin:.55rem 0 .2rem}
+@media(max-width:560px){
+  .booking-status-actions .btn{flex-basis:calc(50% - 5px);padding-left:10px;padding-right:10px}
+  .alert-actions{width:100%}
+  .alert-actions .btn{flex:1 1 140px;min-height:48px}
+  .delay-panel .btn{width:100%;min-height:50px}
+}

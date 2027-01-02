@@ -92,6 +92,10 @@ let myCustomers = {}; // studio_id -> partner_customer_list rows
 let customerSearch = {}; // studio_id -> search text
 let knownBookingIds = null; // for new-booking alert (null = first load)
 let newBookingBadge = 0;
+let bookingStatusFeed = []; // booking_status_feed rows (customer + partner updates)
+let bookingStatusFeedMissing = false; // RPC not live yet — cards still work
+let lastDelayResult = {}; // studio_id -> {text} last "delay next slot" result
+let pushAlertsEnabled = false; // push subscription saved on this device
 let adminReportDate = null; // IST date string
 let adminReport = null; // admin_daily_report jsonb
 let adminTopStudios = null; // admin_top_studios rows
@@ -755,6 +759,8 @@ function clearSessionState() {
   currentProfile = null;
   myStudios = []; myServices = {}; myBarbers = {}; myBookings = []; adminData = null; dataLoaded = false;
   myHolidays = []; myReviews = []; myCustomers = {}; knownBookingIds = null; newBookingBadge = 0;
+  bookingStatusFeed = []; bookingStatusFeedMissing = false; lastDelayResult = {};
+  seenCustomerStatusIds = null; seenCustomerStatusFor = null;
   adminReport = null; adminTopStudios = null;
 }
 
@@ -795,7 +801,18 @@ async function loadMyData() {
   const ids = studios.map(s => s.id);
   const [services, barbers, bookings] = await Promise.all([
   sb.from('services').select('id, studio_id, slug, name, description, price, duration_min, is_active').in('studio_id', ids).eq('is_active', true).order('price'),
-  sb.from('barbers').select('id, studio_id, slug, name, role, experience_label, rating, image_url, is_active').in('studio_id', ids).eq('is_active', true).order('name'),
+  (async () => {
+  /* online_enabled may not exist yet — retry without it
+     (missing column = every barber is an online chair). */
+  const cols = 'id, studio_id, slug, name, role, experience_label, rating, image_url, is_active';
+  let res = await sb.from('barbers').select(cols + ', online_enabled')
+   .in('studio_id', ids).eq('is_active', true).order('name');
+  if (res.error && isMissingBackend(res.error)) {
+  res = await sb.from('barbers').select(cols)
+   .in('studio_id', ids).eq('is_active', true).order('name');
+  }
+  return res;
+  })(),
   (async () => {
   const rpc = await sb.rpc('partner_my_bookings');
   if (!rpc.error && rpc.data) return { data: rpc.data.map(mapBookingRow) };
@@ -826,7 +843,9 @@ async function loadMyData() {
   { p_studio_id: st.id });
   myCustomers[st.id] = (!res.error && res.data)? res.data : null;
   }));
+  await loadBookingStatusFeed();
   detectNewBookings();
+  detectNewCustomerStatuses();
   dataLoaded = true;
 }
 
@@ -1158,6 +1177,168 @@ function cancelReasonLabel(b) {
   return `Cancelled${who}: ${CANCEL_REASONS[b.cancel_reason] || b.cancel_reason}` +
   (b.cancel_note? ` — ${b.cancel_note}` : '');
 }
+/* ----- Booking status updates (in-app only, no mobile shown) -----
+  Partner sends chair_ready / delay_15; customer sends on-the-way
+  style updates. Feed rows: booking_id, kind, sender_role,
+  created_at, delay_minutes. Missing RPC = friendly toast, the
+  rest of the dashboard keeps working. */
+const SEEN_STATUS_KEY_PREFIX = 'hgp_seen_customer_status_';
+let seenCustomerStatusIds = null; // Set, or null = not baselined on this device
+let seenCustomerStatusFor = null; // user id the seen set belongs to
+function bookingStatusKey(row) {
+  return row.id ? String(row.id)
+    : [row.booking_id, row.kind, row.sender_role, row.created_at].join('|');
+}
+function bookingStatusSender(row) {
+  const role = String(row.sender_role || '').toLowerCase();
+  if (/partner|studio|owner/.test(role)) return 'partner';
+  if (role.includes('customer')) return 'customer';
+  return ['chair_ready', 'delay_15'].includes(row.kind) ? 'partner' : 'customer';
+}
+function customerStatusLabel(row) {
+  const kind = String(row.kind || '').toLowerCase();
+  if (kind.includes('way')) return 'On the way';
+  if (/help|finding|lost/.test(kind)) return 'Need help finding studio';
+  if (/late|delay/.test(kind)) return `${Number(row.delay_minutes) || 10} mins late`;
+  return cap(kind.replace(/_/g, ' ')) || 'Customer update';
+}
+function partnerStatusLabel(row) {
+  const kind = String(row.kind || '').toLowerCase();
+  if (kind === 'chair_ready') return 'Chair ready';
+  if (kind.includes('delay')) return `Running about ${Number(row.delay_minutes) || 15} mins late`;
+  return cap(kind.replace(/_/g, ' ')) || 'Update sent';
+}
+function fmtStatusTime(ts) {
+  if (!ts) return '';
+  const d = new Date(ts);
+  if (isNaN(d)) return '';
+  const time = d.toLocaleTimeString('en-IN',
+    { timeZone: 'Asia/Kolkata', hour: 'numeric', minute: '2-digit', hour12: true });
+  return istDateStr(d) === istDateStr(new Date())
+    ? time : `${fmtDate(istDateStr(d))}, ${time}`;
+}
+function latestBookingStatus(bookingId, sender) {
+  let best = null;
+  bookingStatusFeed.forEach(row => {
+    if (row.booking_id !== bookingId || bookingStatusSender(row) !== sender) return;
+    if (!best || String(row.created_at || '') > String(best.created_at || '')) best = row;
+  });
+  return best;
+}
+async function loadBookingStatusFeed() {
+  if (!sb || !currentUser) { bookingStatusFeed = []; return; }
+  try {
+    const { data, error } = await sb.rpc('booking_status_feed');
+    if (error) {
+      if (isMissingBackend(error)) { bookingStatusFeedMissing = true; bookingStatusFeed = []; }
+      return; /* other errors: keep last known feed */
+    }
+    bookingStatusFeedMissing = false;
+    bookingStatusFeed = Array.isArray(data) ? data : (data ? [data] : []);
+  } catch (e) { /* keep last known feed — next poll retries */ }
+}
+function loadSeenCustomerStatuses() {
+  if (seenCustomerStatusFor === currentUser.id && seenCustomerStatusIds)
+    return seenCustomerStatusIds;
+  seenCustomerStatusFor = currentUser.id;
+  try {
+    const raw = localStorage.getItem(SEEN_STATUS_KEY_PREFIX + currentUser.id);
+    seenCustomerStatusIds = raw ? new Set(JSON.parse(raw)) : null;
+  } catch (e) { seenCustomerStatusIds = null; }
+  return seenCustomerStatusIds;
+}
+function saveSeenCustomerStatuses() {
+  try {
+    localStorage.setItem(SEEN_STATUS_KEY_PREFIX + currentUser.id,
+      JSON.stringify([...seenCustomerStatusIds].slice(-200)));
+  } catch (e) { /* in-memory set still prevents repeats this session */ }
+}
+/* New customer update = existing alert sound + vibration + toast
+  + popup, once per update (seen keys kept in localStorage). */
+function detectNewCustomerStatuses() {
+  if (!currentUser || bookingStatusFeedMissing) return;
+  const customerRows = bookingStatusFeed
+    .filter(r => bookingStatusSender(r) === 'customer');
+  const seen = loadSeenCustomerStatuses();
+  if (seen === null) {
+    /* First load on this device: baseline only — old updates
+       still show on their booking card, without an alert storm. */
+    seenCustomerStatusIds = new Set(customerRows.map(bookingStatusKey));
+    saveSeenCustomerStatuses();
+    return;
+  }
+  const fresh = customerRows.filter(r => !seen.has(bookingStatusKey(r)));
+  if (!fresh.length) return;
+  fresh.forEach(r => seen.add(bookingStatusKey(r)));
+  saveSeenCustomerStatuses();
+  playAlertSound();
+  if (navigator.vibrate) navigator.vibrate([200, 100, 200]);
+  const first = fresh[0];
+  const booking = myBookings.find(b => b.id === first.booking_id);
+  toast(`Customer update: ${booking ? booking.customer_name + ' — ' : ''}` +
+    `${customerStatusLabel(first)}${fresh.length > 1 ? ` (+${fresh.length - 1} more)` : ''}`);
+  showCustomerStatusPopup(fresh);
+}
+function showCustomerStatusPopup(fresh) {
+  /* Never replace a modal the partner is already using. */
+  if (modalIsOpen()) return;
+  const rows = fresh.slice(0, 3).map(r => {
+    const b = myBookings.find(x => x.id === r.booking_id);
+    return `<p><strong>${esc(b ? b.customer_name : 'Customer')}</strong> — ${esc(customerStatusLabel(r))}` +
+      `${r.created_at ? `<br><small>${esc(fmtStatusTime(r.created_at))}</small>` : ''}` +
+      `${b ? `<br>${esc(fmtDate(b.booking_date))} · ${esc(fmtTime(b.slot_time))} · ${esc(bookingServiceNames(b))}` : ''}</p>`;
+  }).join('');
+  openModal(`
+  <div role="alertdialog" aria-label="Customer update">
+  <h3>Customer update${fresh.length > 1 ? 's (' + fresh.length + ')' : ''}</h3>
+  ${rows}
+  ${fresh.length > 3 ? `<p>+ ${fresh.length - 3} more in your bookings list.</p>` : ''}
+  <div class="modal-actions">
+  <button class="btn btn-gold" id="customerStatusOk" type="button">View bookings</button>
+  </div></div>`);
+  const ok = $('customerStatusOk');
+  if (ok) ok.addEventListener('click', () => {
+    closeModal(() => {
+      renderDashboard();
+      const target = document.querySelector('.partner-day-tabs');
+      if (target && target.scrollIntoView) target.scrollIntoView({ behavior: reducedMotion() ? 'auto' : 'smooth', block: 'start' });
+    });
+  });
+}
+async function sendBookingStatus(bookingId, kind, btn) {
+  const done = busy(btn, 'Sending…');
+  try {
+    const { error } = await sb.rpc('send_booking_status',
+      { p_booking_id: bookingId, p_kind: kind });
+    if (error) throw error;
+    toast(kind === 'chair_ready'
+      ? 'Customer informed — chair is ready.'
+      : 'Customer informed — running about 15 mins late. Confirmed time stays the same.');
+    await loadBookingStatusFeed();
+    renderDashboard();
+  } catch (e) {
+    const msg = String((e && e.message) || '');
+    if (isMissingBackend(e)) toast(MIGRATION_MSG);
+    else if (/too_many|rate|wait/.test(msg)) toast('Please wait a little before sending another update.');
+    else if (/not_your|not_found|invalid/.test(msg)) toast('This booking could not be updated — please refresh and try again.');
+    else toast('Could not send update — please try again.');
+  } finally { done(); }
+}
+function bookingStatusHtml(b) {
+  const customer = latestBookingStatus(b.id, 'customer');
+  const partner = latestBookingStatus(b.id, 'partner');
+  const chairReadySent = bookingStatusFeed.some(r =>
+    r.booking_id === b.id && r.kind === 'chair_ready' &&
+    bookingStatusSender(r) === 'partner');
+  return `
+  ${customer ? `<p class="customer-status"><span class="customer-status-label">Customer update</span> <strong>${esc(customerStatusLabel(customer))}</strong>${customer.created_at ? ` <span>· ${esc(fmtStatusTime(customer.created_at))}</span>` : ''}</p>` : ''}
+  ${partner ? `<p class="partner-status-line">You told the customer: ${esc(partnerStatusLabel(partner))}${partner.created_at ? ` · ${esc(fmtStatusTime(partner.created_at))}` : ''}</p>` : ''}
+  <div class="booking-status-actions">
+  <button class="btn btn-gold btn-sm" data-booking-status="chair_ready" data-booking="${b.id}" type="button"${chairReadySent ? ' disabled' : ''}>${chairReadySent ? 'Chair ready sent ✓' : 'Chair ready'}</button>
+  <button class="btn btn-ghost btn-sm" data-booking-status="delay_15" data-booking="${b.id}" type="button">15 mins delay</button>
+  </div>
+  <p class="booking-status-hint">Updates go to the customer in the app. The confirmed time does not change.</p>`;
+}
 function bookingCard(b, opts = {}) {
   const service = bookingServiceNames(b);
   const barber = b.barbers? b.barbers.name : 'Any barber';
@@ -1175,6 +1356,7 @@ function bookingCard(b, opts = {}) {
   ${b.customer_note? `<p class="booking-note">Customer note: ${esc(b.customer_note)}</p>` : ''}
   ${b.partner_message? `<p class="booking-note">Your message: ${esc(b.partner_message)}</p>` : ''}
   ${reason? `<p class="booking-meta cancel-reason">${esc(reason)}</p>` : ''}
+  ${opts.statusActions && b.status === 'confirmed' && !b.is_walk_in ? bookingStatusHtml(b) : ''}
   ${opts.cancellable? `<div class="booking-actions">
   <button class="btn btn-danger btn-sm" data-cancel-booking="${b.id}">Cancel booking</button>
   </div>` : ''}
@@ -1588,7 +1770,8 @@ function partnerBookingsHtml(studio) {
   <h4 class="partner-day-head">${esc(heads[active])} <span>· ${list.length} booking${list.length === 1? '' : 's'}${active === 'today' && barberFilter!== 'all'? ' for ' + esc(barberFilter) : ''}</span></h4>
   ${list.length
  ? list.map(b => bookingCard(b, {
-  cancellable: b.status === 'confirmed' && b.booking_date >= today
+  cancellable: b.status === 'confirmed' && b.booking_date >= today,
+  statusActions: active !== 'past'
   })).join('')
   : `<div class="empty"><div class="empty-ico">M</div><h3>${empty[0]}</h3><p>${empty[1]}</p></div>`}`;
 }
@@ -1657,12 +1840,13 @@ function renderDashboard() {
   ${earningsPanelHtml(studio)}
   ${calendarPanelHtml(studio)}
   ${walkInPanelHtml(studio)}
+  ${delayNextPanelHtml(studio)}
   ${customerListPanelHtml(studio)}
   ${holidayPanelHtml(studio)}
   ${reviewsPanelHtml(studio)}
   <div class="panel poster-panel">
   <h3>Shop poster QR</h3>
-  <p style="color:var(--muted);font-size:.9rem">Print and stick it in your shop. Customers scan the QR and book your studio directly — no waiting.</p>
+  <p style="color:var(--muted);font-size:.9rem">Print it for the mirror standee in your shop, where waiting customers will see it. They scan the QR and book your studio directly — next time, no waiting.</p>
   <button class="btn btn-gold" data-poster="${studio.id}" type="button">Show poster to print / download</button>
   </div>
 
@@ -1695,11 +1879,17 @@ function renderDashboard() {
   <button class="btn btn-gold" data-add-service="${studio.id}">Add service</button>
   </div>
   <h3 style="margin-top:22px">Barbers</h3>
-  ${(myBarbers[studio.id] || []).length? (myBarbers[studio.id] || []).map(b => `
-  <div class="price-edit-row">
-  <div><strong>${esc(b.name)}</strong><p>${esc(b.role || 'Barber')}</p></div>
+  <p style="color:var(--muted);font-size:.9rem;margin-bottom:8px">Keep at least one barber online so customers can book. Turn a barber off to keep that chair for walk-ins only.</p>
+  ${(myBarbers[studio.id] || []).length? (myBarbers[studio.id] || []).map(b => {
+  const online = b.online_enabled !== false;
+  return `
+  <div class="price-edit-row barber-row${online ? '' : ' is-offline'}">
+  <div class="barber-main"><strong>${esc(b.name)}</strong><p>${esc(b.role || 'Barber')}</p>
+  <p class="online-chair-label">Online chair — accepts online bookings</p></div>
+  <div class="barber-online"><span class="online-state">${online ? 'On' : 'Off'}</span>
+  <button class="switch" data-barber-online="${b.id}" data-studio="${studio.id}" role="switch" aria-checked="${String(online)}" aria-label="Online chair — accepts online bookings for ${esc(b.name)}" type="button"></button></div>
   <button class="btn btn-ghost btn-sm" data-remove-barber="${b.id}" data-studio="${studio.id}" aria-label="Remove ${esc(b.name)}">Remove</button>
-  </div>`).join('') : '<p class="empty-note">No barbers yet — add yourself so customers can pick a barber.</p>'}
+  </div>`; }).join('') : '<p class="empty-note">No barbers yet — add yourself so customers can pick a barber.</p>'}
   <div class="add-row" style="margin-top:12px">
   <input type="text" maxlength="60" placeholder="Barber name" data-new-barber-name="${studio.id}" aria-label="New barber name">
   <input type="text" maxlength="40" placeholder="Role (e.g. Senior Barber)" data-new-barber-role="${studio.id}" aria-label="New barber role">
@@ -1847,6 +2037,39 @@ async function removeRow(table, id, btn, msg) {
   toast(msg);
   await loadMyData();
   renderDashboard();
+}
+
+/* Dedicated online chair: off = walk-in-only chair. At least
+  one barber should stay online — warn before turning the last
+  one off, but allow it. */
+async function setBarberOnline(barberId, studioId, btn) {
+  const barbers = myBarbers[studioId] || [];
+  const barber = barbers.find(b => b.id === barberId);
+  if (!barber) return;
+  const next = barber.online_enabled === false;
+  if (!next) {
+    const onlineCount = barbers.filter(b => b.online_enabled !== false).length;
+    if (onlineCount <= 1 && !window.confirm(
+      `Warning: ${barber.name} is the last online chair.\n\n` +
+      'If you turn this off, customers cannot book online at this studio ' +
+      '(walk-ins still work). Keep at least one barber online if you want ' +
+      'online bookings.\n\nTurn it off anyway?')) return;
+  }
+  btn.disabled = true;
+  try {
+    const { error } = await sb.rpc('partner_set_barber_online',
+      { p_barber_id: barberId, p_enabled: next });
+    if (error) throw error;
+    barber.online_enabled = next;
+    toast(next
+      ? `${barber.name} is online — customers can book this chair.`
+      : `${barber.name} is offline for online booking — walk-ins only.`);
+    renderDashboard(); /* in place — no scroll change */
+  } catch (e) {
+    btn.disabled = false;
+    toast(isMissingBackend(e) ? MIGRATION_MSG
+      : 'Could not update — please try again.');
+  }
 }
 
 /* ---------- Admin only — app-style overview + tabs ----------
@@ -3105,13 +3328,128 @@ const alertSoundOn = () => {
   catch (e) { return true; }
 };
 function alertPanelHtml() {
+  const pushReady = !!window.MUDIZO_VAPID_PUBLIC_KEY;
+  const pushBlocked = typeof Notification !== 'undefined' &&
+    Notification.permission === 'denied';
   return `<div class="panel alert-panel">
   <div>
   <strong>New booking alert ${newBookingBadge? `<span class="nav-badge">${newBookingBadge} new</span>` : ''}</strong>
   <p style="color:var(--muted);font-size:.9rem;margin:.25rem 0 0">While this dashboard is open, a new booking plays a sound and shows here automatically.</p>
   </div>
+  <div class="alert-actions">
   <button class="btn btn-ghost btn-sm" id="alertSoundToggle" type="button">${alertSoundOn()? 'Sound on' : 'Sound off'}</button>
+  <button class="btn btn-gold btn-sm" id="pushAlertsBtn" type="button"${(!pushReady || pushAlertsEnabled) ? ' disabled' : ''}>${pushAlertsEnabled ? 'Booking alerts enabled on this device ✓' : 'Enable booking alerts on this device'}</button>
+  </div>
+  <p class="push-note">${pushAlertsEnabled
+    ? 'Booking alerts are on for this device.'
+    : !pushReady
+    ? 'Push alerts setup is pending from the Mudizo team — this button will start working once setup is complete. Until then, sound and popup alerts work while this dashboard is open.'
+    : pushBlocked
+    ? 'Notifications are blocked for Mudizo in this browser — allow notifications in browser settings, then tap the button.'
+    : 'Get booking alerts on this device, even when the dashboard is not open.'}</p>
   </div>`;
+}
+function urlBase64ToUint8Array(base64String) {
+  const padding = '='.repeat((4 - base64String.length % 4) % 4);
+  const base64 = (base64String + padding).replace(/-/g, '+').replace(/_/g, '/');
+  const raw = window.atob(base64);
+  return Uint8Array.from([...raw].map(c => c.charCodeAt(0)));
+}
+/* Push readiness: only functional once the Mudizo team sets
+  window.MUDIZO_VAPID_PUBLIC_KEY (shared config). Subscribes this
+  device and saves the subscription as app_role 'partner'. */
+async function enablePushAlerts(btn) {
+  const key = window.MUDIZO_VAPID_PUBLIC_KEY;
+  if (!key) {
+    toast('Push alerts setup is pending from the Mudizo team — please try again later.');
+    return;
+  }
+  if (!('serviceWorker' in navigator) || !('PushManager' in window) ||
+      !('Notification' in window)) {
+    toast('Push alerts are not supported on this browser or device.');
+    return;
+  }
+  const done = busy(btn, 'Enabling…');
+  try {
+    const permission = await Notification.requestPermission();
+    if (permission !== 'granted') {
+      toast('Notifications are blocked — allow notifications for Mudizo in browser settings, then try again.');
+      return;
+    }
+    const reg = await navigator.serviceWorker.ready;
+    let sub = await reg.pushManager.getSubscription();
+    if (!sub) {
+      sub = await reg.pushManager.subscribe({
+        userVisibleOnly: true,
+        applicationServerKey: urlBase64ToUint8Array(key)
+      });
+    }
+    const json = sub.toJSON();
+    let res = await sb.rpc('save_push_subscription',
+      { p_subscription: json, p_app_role: 'partner' });
+    if (res.error && isMissingBackend(res.error)) {
+      res = await sb.rpc('save_push_subscription', {
+        p_endpoint: json.endpoint,
+        p_p256dh: json.keys ? json.keys.p256dh : null,
+        p_auth: json.keys ? json.keys.auth : null,
+        p_app_role: 'partner'
+      });
+    }
+    if (res.error && isMissingBackend(res.error)) {
+      res = await sb.rpc('save_push_subscription',
+        { subscription: json, app_role: 'partner' });
+    }
+    if (res.error) throw res.error;
+    pushAlertsEnabled = true;
+    toast('Booking alerts enabled on this device.');
+    renderDashboard();
+  } catch (e) {
+    toast(isMissingBackend(e) ? MIGRATION_MSG
+      : 'Could not enable booking alerts — please try again.');
+  } finally { done(); }
+}
+/* ----- Delay next slot (per studio) ----- */
+function delayNextPanelHtml(studio) {
+  const result = lastDelayResult[studio.id];
+  return `<div class="panel delay-panel">
+  <h3>Running late?</h3>
+  <p style="color:var(--muted);font-size:.9rem">Tell the next confirmed customer you need about 15 more minutes. Their confirmed time does not move — the customer is informed in the app to expect the delay.</p>
+  <button class="btn btn-gold" data-delay-next="${studio.id}" type="button">Delay next slot by 15 min</button>
+  ${result ? `<p class="delay-result" role="status">${esc(result.text)}</p>` : ''}
+  </div>`;
+}
+async function delayNextSlot(studioId, btn) {
+  if (!window.confirm(
+    'Delay the next slot by 15 minutes?\n\n' +
+    'The confirmed time will not move. The next customer will be ' +
+    'informed in the app to expect about 15 mins delay.')) return;
+  const done = busy(btn, 'Informing customer…');
+  try {
+    const { data, error } = await sb.rpc('partner_delay_next_slot',
+      { p_studio_id: studioId, p_minutes: 15 });
+    if (error) throw error;
+    const row = Array.isArray(data) ? data[0] : data;
+    if (!row || !row.booking_id) { toast('No upcoming booking to delay.'); return; }
+    const booking = myBookings.find(b => b.id === row.booking_id);
+    const mins = Number(row.delay_minutes) || 15;
+    const slot = row.slot_time || (booking && booking.slot_time);
+    const date = row.booking_date || (booking && booking.booking_date);
+    const name = (booking && booking.customer_name) || row.customer_name || '';
+    const text = `Next booking${name ? ' (' + name + ')' : ''}` +
+      `${date ? ' on ' + fmtDate(String(date).slice(0, 10)) : ''}` +
+      `${slot ? ' at ' + fmtTime(slot) : ''} informed — expected delay ` +
+      `about ${mins} mins. Confirmed time unchanged.`;
+    lastDelayResult[studioId] = { text };
+    toast(text);
+    await loadMyData();
+    renderDashboard();
+  } catch (e) {
+    const msg = String((e && e.message) || '');
+    if (isMissingBackend(e)) toast(MIGRATION_MSG);
+    else if (/no_upcoming|no_booking|no_next/.test(msg)) toast('No upcoming booking to delay.');
+    else if (/not_your_studio/.test(msg)) toast('This studio does not belong to your account.');
+    else toast('Could not delay the next slot — please try again.');
+  } finally { done(); }
 }
 function playAlertSound() {
   if (!alertSoundOn()) return;
@@ -3300,9 +3638,9 @@ function openPoster(studioId) {
   <h2>${esc(studio.name)}</h2>
   <p class="poster-area">${esc(studio.area)}${studio.city? ', ' + esc(studio.city) : ''}</p>
   ${studio.offer_text? `<p class="poster-offer">${esc(studio.offer_text)}</p>` : ''}
+  <h3 class="poster-headline">Next time, no waiting — Scan & Book</h3>
   <div class="poster-qr">${qrHtml}</div>
-  <h3>Scan to book your chair</h3>
-  <p>No waiting in line — pick your time slot on Mudizo.</p>
+  <p class="poster-sub">Pick your time slot on Mudizo — your chair is booked before you arrive.</p>
   <p class="poster-url">${esc(url)}</p>
   </div>
   <div class="btn-row poster-actions">
@@ -3327,6 +3665,8 @@ function openPoster(studioId) {
   '<style>body{font-family:Arial,sans-serif;background:#111;display:grid;place-items:center;min-height:100vh;margin:0}' +
   '.poster{background:#000;color:#fff;text-align:center;padding:32px;border:3px solid #d9a441;border-radius:24px;max-width:420px}' +
   '.poster img{width:120px}.poster-qr svg{width:260px;height:260px;background:#fff;border-radius:12px}' +
+  '.poster-headline{color:#d9a441;font-size:1.35rem;line-height:1.25;margin:14px 0 10px}' +
+  '.poster-sub{color:#eee}' +
   '.poster-url{word-break:break-all;color:#d9a441}</style></head><body>' +
   sheet.outerHTML.replace('src="logo.png"',
   'src="' + window.location.origin +
@@ -3561,6 +3901,17 @@ function bindFeaturePanels(body) {
   }));
   body.querySelectorAll('[data-poster]').forEach(btn =>
   btn.addEventListener('click', () => openPoster(btn.dataset.poster)));
+  body.querySelectorAll('[data-booking-status]').forEach(btn =>
+  btn.addEventListener('click', () =>
+  sendBookingStatus(btn.dataset.booking, btn.dataset.bookingStatus, btn)));
+  body.querySelectorAll('[data-delay-next]').forEach(btn =>
+  btn.addEventListener('click', () => delayNextSlot(btn.dataset.delayNext, btn)));
+  body.querySelectorAll('[data-barber-online]').forEach(btn =>
+  btn.addEventListener('click', () =>
+  setBarberOnline(btn.dataset.barberOnline, btn.dataset.studio, btn)));
+  const pushBtn = body.querySelector('#pushAlertsBtn');
+  if (pushBtn && !pushBtn.disabled)
+  pushBtn.addEventListener('click', () => enablePushAlerts(pushBtn));
 }
 /* ----- Admin daily report + top studios ----- */
 async function loadAdminReport() {

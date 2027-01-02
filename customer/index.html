@@ -174,6 +174,7 @@ html.splash-off .splash{display:none !important}
   </div>
 
   <div class="container home-browse">
+  <div id="repeatPrompt"></div>
   <div id="serviceCats"></div>
   <div class="filter-row">
   <div class="quick-chips" id="quickChips" aria-label="Quick filters"></div>
@@ -480,6 +481,8 @@ html.splash-off .splash{display:none !important}
   </select></label>
   <label class="settings-row settings-toggle"><span>Booking reminders<small>Remind me before my appointment.</small></span>
   <input type="checkbox" id="setReminders" aria-label="Booking reminders on or off"></label>
+  <div class="settings-row settings-push"><span>Booking alerts on this device<small id="pushAlertsNote">Push alerts setup pending — in-app Updates still work.</small></span>
+  <button class="btn btn-ghost btn-sm" id="pushAlertsBtn" type="button" disabled>Pending</button></div>
   <p class="settings-note">Settings are saved on this device.</p>
   </div>
 </div>
