@@ -1697,3 +1697,8 @@ html[data-theme="dark"] .admin-tab-badge{background:#d4af37;color:#241b02}
 .admin-manage-contact{flex-wrap:wrap}
 .admin-manage-contact .btn{text-decoration:none}
 @media(max-width:420px){.admin-shop-row{gap:10px;padding:10px 12px}.admin-shop-row .admin-shop-photo{width:52px;height:52px}.admin-manage-btn{padding:8px 12px}}
+
+/* Admin manage sheet: 92dvh, internal scroll, sticky head */
+.modal-card{max-height:92dvh;overflow-y:auto;overscroll-behavior:contain;-webkit-overflow-scrolling:touch}
+.modal-head{position:sticky;top:-22px;z-index:2;background:var(--bg);padding:6px 0 10px;margin-top:-6px}
+@media(max-width:640px){.modal-card{max-height:92dvh}}

@@ -72,7 +72,8 @@ let myServices = {}; // studio_id -> services[]
 let myBarbers = {}; // studio_id -> barbers[]
 let myBookings = []; // bookings for own studios
 let adminData = null; // {studios, pending, bookings, services, barbers} when admin
-let adminFilter = 'all'; // admin status chip
+let adminFilter = 'pending'; // default: pending first (falls back to All when none)
+let adminFilterChosen = false; // true once admin taps a chip / stat card
 let adminSearch = ''; // admin shop search text (kept across re-renders)
 let adminTab = 'shops'; // shops | bookings | feedback | blocked
 /* Admin workspaces group the existing tabs (no tab is duplicated):
@@ -1039,7 +1040,7 @@ async function loadMyData() {
 }
 
 async function loadAdminData() {
-  adminData = null;
+  /* Keep previous data visible while reloading — counts never flicker to 0. */
   if (!sb ||!isAdmin()) return;
   /* Admin RPCs return full details (incl. numbers) to the admin
   only; direct table reads of phone/mobile are revoked.
@@ -1126,6 +1127,8 @@ async function loadAdminData() {
   feedback,
   feedbackMissing
   };
+  /* Pending is the default view; with none pending, show All instead of an empty list. */
+  if (!adminFilterChosen) adminFilter = adminData.pending.length ? 'pending' : 'all';
 }
 
 /* ---------- Registration: dynamic service/barber rows + photos ---------- */
@@ -2518,7 +2521,7 @@ function setAdminTab(tab, opts = {}) {
   if (adminsPanel) adminsPanel.hidden = adminTab!== 'admins';
 }
 function adminGo(tab, opts = {}) {
-  if (opts.shopFilter) adminFilter = opts.shopFilter;
+  if (opts.shopFilter) { adminFilter = opts.shopFilter; adminFilterChosen = true; }
   if (opts.bookingFilter) adminBookingFilter = opts.bookingFilter;
   setAdminTab(tab, { push: true });
   if (adminData) { renderAdminStats(); renderAdminShopsTab(); renderAdminBookingsTab(); renderAdminFeedbackTab(); renderAdminReportTab(); renderAdminCustomersTab(); renderAdminReviewsTab(); renderAdminAuditTab(); renderAdminAdminsTab(); }
@@ -2635,7 +2638,7 @@ function renderAdminChips() {
   }).join('');
   wrap.querySelectorAll('[data-admin-filter]').forEach(btn =>
   btn.addEventListener('click', () => {
-  adminFilter = btn.dataset.adminFilter;
+  adminFilter = btn.dataset.adminFilter; adminFilterChosen = true;
   renderAdminShopsTab();
   }));
 }
@@ -3352,27 +3355,52 @@ function startAdminPoll() {
   }, 45000);
 }
 
+/* Instant counts: apply locally first, render chips/stats/badges
+   immediately, then reconcile with the server. Roll back on error. */
+function adminApplyLocal(studioId, patch) {
+  if (!adminData) return null;
+  const st = adminData.studios.find(x => x.id === studioId);
+  if (!st) return null;
+  const prev = { status: st.status, is_demo: st.is_demo };
+  Object.assign(st, patch);
+  adminData.pending = adminData.studios.filter(x => x.status === 'pending');
+  renderAdminStats(); renderAdminShopsTab(); refreshChrome();
+  return prev;
+}
 async function setStudioDemo(studioId, isDemo, btn) {
+  const st = adminData && adminData.studios.find(x => x.id === studioId);
+  if (!window.confirm(isDemo
+    ? `Mark "${st ? st.name : 'this studio'}" as DEMO? Customers will see a DEMO badge.`
+    : `Mark "${st ? st.name : 'this studio'}" as real? The DEMO badge will be removed.`)) return;
+  const prev = adminApplyLocal(studioId, { is_demo: isDemo });
   const done = busy(btn, 'Updating…');
   const { error } = await sb.rpc('admin_set_studio_demo',
     { p_studio_id: studioId, p_is_demo: isDemo });
   done();
   if (error) {
+    if (prev) adminApplyLocal(studioId, prev);
     toast(isMissingBackend(error) ? MIGRATION_MSG
       : /admin_only/.test(String(error.message || ''))
         ? 'Admin access only.' : 'Could not update — please try again.');
     return;
   }
   closeModal();
-  await refreshAdmin();
   toast(isDemo ? 'Marked as DEMO studio.' : 'Marked as real studio — DEMO badge removed.');
+  refreshAdmin();
 }
 async function setStatus(studioId, status, btn) {
+  const st = adminData && adminData.studios.find(x => x.id === studioId);
+  const name = st ? st.name : 'this studio';
+  /* Confirm destructive/hiding actions; approve/reactivate stay 1-tap. */
+  if (status === 'suspended' && !window.confirm(`Suspend "${name}"? Customers cannot book it until reactivated.`)) return;
+  if (status === 'rejected' && !window.confirm(`Reject "${name}"? It will not be shown to customers.`)) return;
+  const prev = adminApplyLocal(studioId, { status });
   const labels = { approved: 'Approving…', rejected: 'Rejecting…', suspended: 'Suspending…' };
   const done = busy(btn, labels[status] || 'Updating…');
   const { error } = await sb.rpc('set_studio_status', { p_studio_id: studioId, p_status: status });
   done();
   if (error) {
+  if (prev) adminApplyLocal(studioId, prev);
   const msg = String(error.message || '');
   if (/studio_incomplete/.test(msg)) toast('Cannot approve yet — missing: ' + msg.replace(/^.*studio_incomplete:\s*/, '') + '.');
   else if (/admin_only/.test(msg)) toast('Admin access only — your account is not admin yet.');
@@ -3382,10 +3410,10 @@ async function setStatus(studioId, status, btn) {
   return;
   }
   closeModal();
-  await refreshAdmin();
-  toast(status === 'approved'? 'Studio is now live on the customer site '
+  toast(status === 'approved'? 'Studio is now live on the customer site'
   : status === 'suspended'? 'Studio suspended — customers cannot book it now'
   : 'Application rejected');
+  refreshAdmin();
 }
 
 /* Admin studio detail modal (view + edit + remove). */
