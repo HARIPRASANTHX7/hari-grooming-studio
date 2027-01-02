@@ -403,6 +403,11 @@ later file after it, in order):
    before the active/daily booking-limit counts, so parallel
    booking calls cannot race past the anti-fake limits.
    Idempotent; run after 18.
+20. `delete-guard.sql` — a studio with any booking history
+   cannot be admin-deleted (`studio_has_bookings`); use
+   Suspend instead. Idempotent; run after `admin-roles.sql`.
+   (Later feature migrations after 19 are documented in
+   their own file headers.)
 
 Deploy order: run migrations 3 and 4 first, then push the
 frontend. The mobile number itself is **not OTP-verified**
