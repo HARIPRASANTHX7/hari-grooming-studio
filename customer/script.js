@@ -448,6 +448,8 @@ function friendlyVerifyError(error) {
   return 'Booking is blocked for this account due to repeated no-shows.';
   if (msg.includes('daily_booking_limit'))
   return 'Daily booking limit reached (3 per day). Please try tomorrow.';
+  if (msg.includes('overlapping_services'))
+  return 'Already included in your selection — the same service can be selected only once.';
   if (msg.includes('too_many_bookings'))
   return 'You already have 2 upcoming bookings. Finish or cancel one first.';
   if (msg.includes('mobile_required') || msg.includes('mobile_mismatch'))
@@ -1657,7 +1659,7 @@ function todaySlotsHtml(s) {
   ).join('');
   return `<h3>Today's slots</h3>${head}
   <div class="today-slot-strip">${chips}</div>
-  <p class="fine">Tap a green time to book it. SOLD = all barbers busy at that time. Sold slots update live.</p>
+  <p class="fine">Tap a green time to select it — then choose services and barber. SOLD = all barbers busy at that time. Sold slots update live.</p>
   ${a.free.length? '' : `<p style="margin-top:8px">${tomorrowBtn}</p>`}`;
 }
 function wireTodaySlots(s) {
@@ -1690,8 +1692,46 @@ const totalPrice = () =>
 const totalDuration = () =>
   selectedServices().reduce((sum, x) => sum + (Number(x.duration) || 30), 0) || 30;
 const servicesLabel = () => selectedServices().map(x => x.name).join(' + ');
+
+/* One service, one time: a component covered by a combo/package
+   cannot be selected again as a single service (and vice versa).
+   Components are mapped from the service name. */
+function serviceComponents(x) {
+  const n = ` ${String((x && x.name) || '').toLowerCase()} `;
+  if (/royal|full package|complete grooming|grooming package|premium package/.test(n))
+    return ['cut', 'beard', 'massage', 'styling', 'facial'];
+  const out = [];
+  const add = (c) => { if (!out.includes(c)) out.push(c); };
+  if (/massage/.test(n)) add('massage');
+  if (/facial|cleanup|clean-up|de-?tan|scrub/.test(n)) add('facial');
+  if (/colour|color|dye|highlight/.test(n)) add('colour');
+  if (/styling|blow|wash/.test(n)) add('styling');
+  if (/beard|shave|\btrim\b/.test(n)) add('beard');
+  if (/haircut|\bcut\b|kids|child/.test(n)) add('cut');
+  else if (/\bhair\b/.test(n) && !out.length) add('cut');
+  else if (/\bhair\b/.test(n) && out.includes('beard') && !/styling|colour|color|massage|facial/.test(n)) add('cut');
+  if (!out.length) add('other:' + n.trim().replace(/\s+/g, ' '));
+  return out;
+}
+window.__mudizoServiceComponents = serviceComponents;
+function servicesOverlap(a, b) {
+  const cb = serviceComponents(b);
+  return serviceComponents(a).some(c => cb.includes(c));
+}
+function overlapWithSelection(candidate, picked) {
+  return (picked || []).find(x => x.id !== candidate.id && servicesOverlap(x, candidate)) || null;
+}
 function setSelectedServices(ids) {
-  booking.serviceIds = [...new Set(ids)].slice(0, MAX_SERVICES);
+  const studioForSel = findStudio(booking.studioId);
+  const cleanIds = [];
+  const cleanSvcs = [];
+  [...new Set(ids)].forEach(id => {
+    const svc = studioForSel && studioForSel.services.find(x => x.id === id);
+    if (svc && overlapWithSelection(svc, cleanSvcs)) return;
+    cleanIds.push(id);
+    if (svc) cleanSvcs.push(svc);
+  });
+  booking.serviceIds = cleanIds.slice(0, MAX_SERVICES);
   booking.serviceId = booking.serviceIds[0] || null;
   /* Total time changed -> a picked slot may no longer fit
   (closing time / overlap). Drop it; step 3 recalculates. */
@@ -1728,16 +1768,8 @@ function multiTotalHtml() {
   not picked yet. Nothing is forced — one tap adds, tap again
   in the list removes. */
 function serviceCategory(x) {
-  const n = ` ${String(x.name || '').toLowerCase()} ${String(x.id || '').toLowerCase()} `;
-  if (/combo|royal|\+/.test(n)) return 'combo';
-  if (/massage/.test(n)) return 'massage';
-  if (/facial|cleanup|clean-up/.test(n)) return 'facial';
-  if (/colour|color/.test(n)) return 'colour';
-  if (/beard|trim|shave/.test(n)) return 'beard';
-  if (/kids|kid |child/.test(n)) return 'kids';
-  if (/wash|styling|blow/.test(n)) return 'styling';
-  if (/cut|hair/.test(n)) return 'cut';
-  return 'other';
+  const comps = serviceComponents(x);
+  return comps.length === 1 ? comps[0] : 'combo';
 }
 const SUGGEST_AFTER = {
   cut: ['beard', 'massage', 'styling', 'facial'],
@@ -1760,7 +1792,7 @@ function suggestionServices(s) {
   const out = [];
   wanted.forEach(cat => {
   const hit = s.services.find(x =>
- !pickedIds.has(x.id) && serviceCategory(x) === cat);
+ !pickedIds.has(x.id) && serviceCategory(x) === cat && !overlapWithSelection(x, picked));
   if (hit &&!out.some(x => x.id === hit.id)) out.push(hit);
   });
   return out.slice(0, 3);
@@ -1824,9 +1856,11 @@ function startBooking(studioId, serviceId = null, opts = {}) {
  !slotTaken(s.id, booking.date, opts.time, booking.barberId, dur))? opts.time : null;
   editingCustomer = false;
   lastBooking = null;
-  /* Time tapped on the detail page → straight to verify (service can
-  still be changed with Back). Service chosen → start at Barber. */
-  sheetStep = booking.time? 4 : (serviceId || wantedIds.length)? 2 : 1;
+  /* Always start at Step 1 (services). A time tapped on the detail
+  page or a service Book button only preselects — steps are never
+  skipped, so the customer chooses services, then barber, then
+  sees the chosen time at Step 3 before confirming. */
+  sheetStep = 1;
   openSheet();
 }
 
@@ -1977,18 +2011,21 @@ function stepHtml(s) {
   const suggestions = suggestionServices(s);
   const combos = comboOptions(s);
   return `
-  <p class="multi-hint">Select one or more services — for example, Cut + Trim + Massage in one booking. Total time is calculated, and the next slot starts only after your visit ends.</p>
+  ${booking.time ? `<p class="multi-hint">Selected time: <strong>${esc(fmtDate(booking.date))} · ${esc(fmtTime(booking.time))}</strong> — choose your services first, then barber. You will see this time again before confirming.</p>` : ''}
+  <p class="multi-hint">Select one or more services — for example, Cut + Trim + Massage in one booking. The same service can be selected only once, even inside a combo. Total time is calculated, and the next slot starts only after your visit ends.</p>
   ${combos.length? `<div class="combo-row">${combos.map((c, i) => `
   <button class="combo-chip" data-combo="${i}" type="button">
   <strong>★ ${esc(c.label)}</strong>
   <span>${c.duration} mins · ${inr(c.price)}</span>
   </button>`).join('')}</div>` : ''}
-  <div class="option-list">${s.services.map(x => `
-  <button class="option ${pickedIds.has(x.id)? 'is-selected' : ''}" data-service="${esc(x.id)}" aria-pressed="${pickedIds.has(x.id)}">
-  <span><strong>${esc(x.name)}</strong><p>${x.duration} mins</p></span>
+  <div class="option-list">${s.services.map(x => {
+  const included = !pickedIds.has(x.id) && overlapWithSelection(x, picked);
+  return `
+  <button class="option ${pickedIds.has(x.id)? 'is-selected' : ''} ${included ? 'is-included' : ''}" data-service="${esc(x.id)}" aria-pressed="${pickedIds.has(x.id)}" ${included ? 'aria-disabled="true"' : ''}>
+  <span><strong>${esc(x.name)}</strong><p>${x.duration} mins${included ? ' · Already included in your selection' : ''}</p></span>
   <span class="opt-price">${inr(x.price)}</span>
   <span class="check-mark">✓</span>
-  </button>`).join('')}</div>
+  </button>`; }).join('')}</div>
   ${suggestions.length? `<div class="suggest-box">
   <p class="suggest-title">Would you like to add these too?</p>
   <div class="suggest-row">${suggestions.map(x => `
@@ -2000,7 +2037,8 @@ function stepHtml(s) {
   }
   if (sheetStep === 2) {
   const options = [{ id: 'any', name: 'Any barber', role: 'First available — fastest', rating: null },...s.barbers];
-  return `<div class="option-list">${options.map(b => `
+  return `<p class="multi-hint">Barber preference — subject to availability. If unavailable, another barber will serve you.</p>
+  <div class="option-list">${options.map(b => `
   <button class="option ${booking.barberId === b.id? 'is-selected' : ''}" data-barber="${esc(b.id)}" aria-pressed="${booking.barberId === b.id}">
   <span><strong>${esc(b.name)}</strong><p>${esc(b.role)}${b.exp? ' · ' + esc(b.exp) : ''}</p></span>
   ${b.rating? `<span class="stars">${stars(b.rating)}</span>` : ''}
@@ -2099,6 +2137,7 @@ function stepHtml(s) {
   <div><span>Services</span><strong>${esc(servicesLabel())}</strong></div>
   <div><span>Total time</span><strong>${totalDuration()} mins</strong></div>
   <div><span>Barber</span><strong>${esc(selectedBarberName())}</strong></div>
+  <p class="fine">Barber preference — subject to availability. If unavailable, another barber will serve you.</p>
   <div><span>When</span><strong>${fmtDate(booking.date)} · ${esc(timeRangeLabel(booking.time))}</strong></div>
   ${booking.bookedForMode === 'other' && booking.bookedForName? `<div><span>Booking for</span><strong>${esc(booking.bookedForName)}</strong></div>` : ''}
   </div>
@@ -2249,10 +2288,16 @@ function wireStep(s) {
   btn.addEventListener('click', () => {
   const id = btn.dataset.service;
   const ids = [...booking.serviceIds];
+  const hadTime = booking.time;
   if (ids.includes(id)) {
   if (ids.length === 1) { toast('Please select at least one service'); return; }
   setSelectedServices(ids.filter(x => x!== id));
   } else {
+  const svc = s.services.find(x => x.id === id);
+  if (svc && overlapWithSelection(svc, selectedServices())) {
+  toast('Already included in your selection');
+  return;
+  }
   if (ids.length >= MAX_SERVICES) {
   toast(`Maximum ${MAX_SERVICES} services in one booking`);
   return;
@@ -2260,29 +2305,49 @@ function wireStep(s) {
   setSelectedServices([...ids, id]);
   }
   refreshStep1();
+  if (hadTime && !booking.time)
+  toast('That selected time no longer fits these services — please choose another time at Step 3.');
   }));
   body.querySelectorAll('[data-suggest]').forEach(btn =>
   btn.addEventListener('click', () => {
+  const svc = s.services.find(x => x.id === btn.dataset.suggest);
+  if (svc && overlapWithSelection(svc, selectedServices())) {
+  toast('Already included in your selection');
+  return;
+  }
   if (booking.serviceIds.length >= MAX_SERVICES) {
   toast(`Maximum ${MAX_SERVICES} services in one booking`);
   return;
   }
+  const hadTime = booking.time;
   setSelectedServices([...booking.serviceIds, btn.dataset.suggest]);
   refreshStep1();
+  if (hadTime && !booking.time)
+  toast('That selected time no longer fits these services — please choose another time at Step 3.');
   }));
   body.querySelectorAll('[data-combo]').forEach(btn =>
   btn.addEventListener('click', () => {
   const combo = comboOptions(s)[Number(btn.dataset.combo)];
   if (!combo) return;
+  const hadTime = booking.time;
   setSelectedServices(combo.ids);
   refreshStep1();
+  if (hadTime && !booking.time)
+  toast('That selected time no longer fits these services — please choose another time at Step 3.');
   }));
   }
   if (sheetStep === 2) {
   body.querySelectorAll('[data-barber]').forEach(btn =>
   btn.addEventListener('click', () => {
   booking.barberId = btn.dataset.barber;
+  /* Keep a preselected time when it still fits this barber and the
+  total duration; only clear it when it truly no longer works. */
+  if (booking.time && booking.date &&
+  (!futureSlotTimes(s, booking.date, totalDuration()).includes(booking.time) ||
+  slotTaken(s.id, booking.date, booking.time, booking.barberId, totalDuration()))) {
   booking.time = null;
+  toast('That selected time is not available with this barber — please choose another time.');
+  }
   body.querySelectorAll('[data-barber]').forEach(b => b.classList.toggle('is-selected', b === btn));
   autoAdvance(3);
   }));
