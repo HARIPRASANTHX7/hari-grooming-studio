@@ -2381,3 +2381,9 @@ body.keyboard-open .toast{bottom:calc(18px + env(safe-area-inset-bottom))}
 .walkin-banner .btn{min-height:52px}
 .walkin-login-hint{font-size:.88rem;font-weight:650;color:var(--gold-text) !important}
 @media(prefers-reduced-motion:reduce){.walkin-banner{transition:none !important}}
+
+/* Slot picker: start time only, quiet quality */
+.slot{min-height:48px;font-variant-numeric:tabular-nums}
+.slot.is-sold{text-decoration:none}
+.slot.is-sold .slot-tag{letter-spacing:1.4px}
+.slot-duration-note strong{color:var(--gold-text)}

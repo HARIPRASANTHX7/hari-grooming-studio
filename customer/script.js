@@ -1725,7 +1725,7 @@ function handleSlotJustBooked(s, time) {
   soldNotice = { studioId: s.id, date: booking.date, time };
   booking.time = null;
   cancelAdvance();
-  toast('This slot was just booked. Please choose another time, or join the waiting list (not confirmed).');
+  toast('That slot was just booked — pick another time.');
   if (sheetStep === 4) goStep(3, 'prev');
   else if (sheetStep === 3) refreshSlotGrid(s);
 }
@@ -1733,8 +1733,7 @@ function soldNoticeHtml(s) {
   if (!soldNotice || soldNotice.studioId !== s.id || soldNotice.date !== booking.date) return '';
   return `<div class="sold-notice" role="alert">
   <strong>This slot was just booked</strong>
-  <p>${fmtDate(soldNotice.date)} at ${fmtTime(soldNotice.time)} is now SOLD. Please choose another time.</p>
-  <p class="fine">You may join the waiting list if you wish. It is not a booking and does not guarantee the slot — we will inform you in My Bookings only if someone cancels and you claim it in time.</p>
+  <p>${fmtDate(soldNotice.date)} · ${fmtTime(soldNotice.time)} is SOLD. Pick another time, or join the waiting list.</p>
   <div class="btn-row">
   <button class="btn btn-gold btn-sm" data-sold-waitlist="${soldNotice.time}" type="button">Join waiting list (not confirmed)</button>
   <button class="btn btn-ghost btn-sm" data-sold-dismiss type="button">Choose another time</button>
@@ -2352,9 +2351,8 @@ function stepHtml(s) {
   <strong>${dd}</strong><span>${isHoliday(s, ds)? 'Holiday' : d.toLocaleDateString('en-IN', { month: 'short', timeZone: 'UTC' })}</span>
   </button>`;
   }).join('')}</div>
-  <p class="sheet-subhead">Available slots</p>
-  <p class="slot-duration-note">${esc(servicesLabel())} · total ${totalDuration()} mins${booking.time? ` · ${esc(timeRangeLabel(booking.time))}` : ' — select a start time to see the end time'}</p>
-  <div class="slot-legend"><span><i class="dot free"></i>Available</span><span><i class="dot sel"></i>Selected</span><span><i class="dot taken"></i>Full — tap to join waiting list (not confirmed)</span></div>
+  <p class="sheet-subhead">Pick a time</p>
+  <p class="slot-duration-note" id="slotSummary">${esc(servicesLabel())} · ${totalDuration()} mins${booking.time? ` · <strong>${esc(timeRangeLabel(booking.time))}</strong>` : ''}</p>
   <div class="slot-groups" id="bookingSlots">${slotsHtml(s)}</div>`;
   }
   if (sheetStep === 4) {
@@ -2505,15 +2503,12 @@ function slotsHtml(s) {
   const note = anyFree? ''
   : `<p class="no-slots sold-out-note">Sold out on this date — please pick another day.</p>${nextDayBtnHtml(s)}`;
   const chip = (t) => stateOf(t) === 'free'
- ? `<button class="slot ${booking.time === t? 'is-selected' : ''}" data-time="${t}" aria-label="Book ${esc(timeRangeLabel(t, dur))}">${fmtTime(t)}<small class="slot-end">– ${esc(endTimeLabel(t, dur))}</small></button>`
-  : `<button class="slot is-taken is-sold" data-waitlist-time="${t}" type="button" aria-label="${fmtTime(t)} sold — join waiting list, not confirmed">${fmtTime(t)}<small class="slot-tag">SOLD · WAITLIST</small></button>`;
+ ? `<button class="slot ${booking.time === t? 'is-selected' : ''}" data-time="${t}" aria-label="Book ${esc(timeRangeLabel(t, dur))}">${fmtTime(t)}</button>`
+  : `<button class="slot is-taken is-sold" data-waitlist-time="${t}" type="button" aria-label="${fmtTime(t)} sold — tap to join waiting list, not confirmed">${fmtTime(t)}<small class="slot-tag">SOLD</small></button>`;
   const groups = ['Morning', 'Afternoon', 'Evening']
  .map(g => ({ g, list: times.filter(t => slotGroupOf(t) === g) }))
  .filter(x => x.list.length);
-  const anySold = times.some(t => stateOf(t) === 'sold');
-  const waitNote = anySold
- ? '<p class="fine waitlist-fine">These times are full. You can join the waiting list if you wish — it is not a booking yet, and we will inform you in My Bookings if a slot opens.</p>' : '';
-  return soldNoticeHtml(s) + note + waitNote + groups.map(x => `
+  return soldNoticeHtml(s) + note + groups.map(x => `
   <div class="slot-group">
   <p class="slot-group-title">${x.g}</p>
   <div class="slot-grid">${x.list.map(chip).join('')}</div>
@@ -2533,6 +2528,8 @@ function wireSlotArea(s) {
   }
   booking.time = btn.dataset.time;
   grid.querySelectorAll('[data-time]').forEach(b => b.classList.toggle('is-selected', b === btn));
+  const sum = $('slotSummary');
+  if (sum) sum.innerHTML = `${esc(servicesLabel())} · ${totalDuration()} mins · <strong>${esc(timeRangeLabel(booking.time))}</strong>`;
   $('sheetNext').disabled = false;
   if (!booking.reschedule) autoAdvance(4);
   }));

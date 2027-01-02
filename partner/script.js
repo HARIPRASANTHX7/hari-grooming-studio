@@ -225,6 +225,23 @@ function istDateStr(when) {
   return new Date(when).toLocaleDateString('en-CA', { timeZone: 'Asia/Kolkata' });
   } catch (e) { return localToday(); }
 }
+/* Earnings/counts: a quick walk-in BLOCK is a zero-price slot
+   holder, not a customer or income — never count it. Dedupe by
+   booking id so a row can never be counted twice. */
+function isWalkInBlock(b) {
+  return !!b && b.is_walk_in && !(Number(b.price) > 0) &&
+    (b.customer_name === 'Walk-in block' || b.service_names === 'Walk-in block');
+}
+function countableBookings(rows) {
+  const seen = new Set();
+  return (rows || []).filter(b => {
+    if (!b || isWalkInBlock(b)) return false;
+    if (b.id) { if (seen.has(b.id)) return false; seen.add(b.id); }
+    return true;
+  });
+}
+const bookingValue = (rows) =>
+  countableBookings(rows).reduce((sum, b) => sum + (Number(b.price) || 0), 0);
 function hoursLabel(open, close, weeklyOff) {
   const base = `${fmtTime(open)} – ${fmtTime(close)}`;
   return (weeklyOff? `${base} · ${cap(weeklyOff)} off` : `${base} · All days`).slice(0, 60);
@@ -1974,12 +1991,12 @@ function todayQuickHtml(studio){
 }
 function nextUpHtml(studio, dayLists) {
   const next = [...dayLists.today, ...dayLists.tomorrow][0] || null;
-  const todayAll = myBookings.filter(b => b.studio_id === studio.id && b.booking_date === localToday());
+  const todayAll = countableBookings(myBookings.filter(b => b.studio_id === studio.id && b.booking_date === istDateStr(new Date())));
   const completed = todayAll.filter(b => b.status === 'completed');
-  const earned = completed.reduce((sum, b) => sum + (Number(b.price) || 0), 0);
+  const earned = bookingValue(completed);
   if (!next) return `<div class="panel next-up"><p class="empty-note" style="margin-top:8px">No upcoming booking right now — new bookings will appear here.</p></div>`;
   const chairReadySent = bookingStatusFeed.some(r => r.booking_id === next.id && r.kind === 'chair_ready' && bookingStatusSender(r) === 'partner');
-  const when = next.booking_date === localToday() ? 'Today' : 'Tomorrow';
+  const when = next.booking_date === istDateStr(new Date()) ? 'Today' : 'Tomorrow';
   return `<div class="panel next-up">
   <p class="next-up-label">Next up</p>
   <h3 class="next-up-name">${esc(next.customer_name)} · ${esc(bookingServiceNames(next))}${(() => { const done = myBookings.filter(b => b.studio_id === studio.id && b.status === 'completed' && !b.is_walk_in && String(b.customer_name||'').toLowerCase() === String(next.customer_name||'').toLowerCase()).length; return done >= 1 ? ' <span class="regular-badge">Regular · Visit #' + (done + 1) + '</span>' : ''; })()}</h3>
@@ -2025,21 +2042,19 @@ function renderDashboard() {
   return;
   }
 
-  const today = localToday();
+  const today = istDateStr(new Date());
   body.innerHTML = partnerGroupNavHtml(myStudios[0].id) + myStudios.map(studio => {
   const services = myServices[studio.id] || [];
   const dayLists = partnerDayLists(studio.id).lists;
   /* Upcoming = still in the future (today later + tomorrow +
      after). Past confirmed bookings awaiting Complete/No-show
      are shown separately and must not inflate these stats. */
-  const mine = [...dayLists.today, ...dayLists.tomorrow, ...dayLists.upcoming];
-  const earnings = mine.reduce((sum, b) => sum + (Number(b.price) || 0), 0);
   const live = studio.status === 'approved';
   const st = studioStatus(studio);
-  const todayAll = myBookings.filter(b => b.studio_id === studio.id && b.booking_date === today);
+  const todayAll = countableBookings(myBookings.filter(b => b.studio_id === studio.id && b.booking_date === today));
   const completedToday = todayAll.filter(b => b.status === 'completed');
-  const earnedToday = completedToday.reduce((sum, b) => sum + (Number(b.price) || 0), 0);
-  const upcomingCount = dayLists.today.length + dayLists.tomorrow.length + dayLists.upcoming.length;
+  const earnedToday = bookingValue(completedToday);
+  const upcomingCount = countableBookings([...dayLists.today, ...dayLists.tomorrow, ...dayLists.upcoming]).length;
   const progressHtml = `<div class="panel today-progress" aria-label="Today's progress"><div class="progress-grid">
   <button type="button" data-progress-jump="insights" data-studio="${studio.id}"><strong>${inr(earnedToday)}</strong><span>Earned</span></button>
   <button type="button" data-progress-jump="today" data-studio="${studio.id}"><strong>${todayAll.filter(b => b.status === 'confirmed' || b.status === 'completed').length}</strong><span>Bookings</span></button>
@@ -2142,13 +2157,6 @@ function renderDashboard() {
 
   ${partnerGroup === 'insights' ? `<section class="dash-group" aria-label="Insights">
   ${dashGroupHead('insights', studio.id, 'Insights')}
-  <div class="admin-stats">
-  <div class="admin-stat"><strong>${dayLists.today.length}</strong><span>Today's bookings</span></div>
-  <div class="admin-stat"><strong>${dayLists.tomorrow.length}</strong><span>Tomorrow's bookings</span></div>
-  <div class="admin-stat"><strong>${mine.length}</strong><span>Total upcoming bookings</span></div>
-  <div class="admin-stat"><strong>${inr(earnings)}</strong><span>Earnings estimate (upcoming)</span></div>
-  <div class="admin-stat"><strong>${services.length}</strong><span>Services listed</span></div>
-  </div>
   ${earningsPanelHtml(studio)}
   ${customerListPanelHtml(studio)}
   ${reviewsPanelHtml(studio)}
@@ -2952,12 +2960,12 @@ function calendarPanelHtml(studio) {
     <div class="calendar-head">
       <h3>Appointment calendar</h3>
       <div class="btn-row">
-        <button class="btn btn-ghost btn-sm" data-cal-nav="-1" data-studio="${studio.id}" type="button">← Previous week</button>
+        <button class="btn btn-ghost btn-sm" data-cal-nav="-1" data-studio="${studio.id}" type="button">← Previous</button>
         <button class="btn btn-ghost btn-sm" data-cal-nav="${-offset}" data-studio="${studio.id}" type="button" ${offset === 0 ? 'disabled' : ''}>This week</button>
-        <button class="btn btn-ghost btn-sm" data-cal-nav="1" data-studio="${studio.id}" type="button">Next week →</button>
+        <button class="btn btn-ghost btn-sm" data-cal-nav="1" data-studio="${studio.id}" type="button">Next →</button>
       </div>
     </div>
-    <p class="fine">${fmtDate(days[0])} – ${fmtDate(days[6])} · includes walk-ins · cancelled bookings are hidden</p>
+    <p class="fine calendar-range">${fmtDate(days[0])} – ${fmtDate(days[6])}</p>
     <div class="calendar-grid">
     ${days.map(ds => {
       const dayRows = rows.filter(b => b.booking_date === ds)
@@ -2966,11 +2974,14 @@ function calendarPanelHtml(studio) {
         .toLocaleDateString('en-IN', { weekday: 'short', timeZone: 'UTC' });
       return `<div class="calendar-day${ds === today ? ' is-today' : ''}">
         <strong>${esc(dow)} ${esc(ds.slice(8, 10))}</strong>
-        ${dayRows.length ? dayRows.map(b => `<div class="calendar-item ${esc(b.status)}">
-          <span>${esc(fmtTime(b.slot_time))}</span>
-          <span>${esc(b.customer_name || 'Customer')}${b.is_walk_in ? ' (walk-in)' : ''}</span>
-          <small>${esc(bookingServiceNames(b))} · ${esc(b.status)}</small>
-        </div>`).join('') : '<small class="calendar-empty">No bookings</small>'}
+        ${dayRows.length ? dayRows.map(b => {
+          const svc = bookingServiceNames(b);
+          const name = b.customer_name || 'Customer';
+          const label = isWalkInBlock(b) ? 'Walk-in block'
+            : name + (svc && svc !== name ? ' · ' + svc : '');
+          return `<div class="calendar-item ${esc(b.status)}" title="${esc(b.status.replace('_', '-'))}">
+          <i class="cal-dot" aria-hidden="true"></i><span class="cal-time">${esc(fmtTime(b.slot_time))}</span><span class="cal-label">${esc(label)}</span>
+        </div>`; }).join('') : '<small class="calendar-empty">No bookings</small>'}
       </div>`;
     }).join('')}
     </div>
@@ -3602,40 +3613,37 @@ const datePlusStr = (ds, days) => {
   return d.toISOString().slice(0, 10);
 };
 function earningsPanelHtml(studio) {
+  /* IST dates throughout. Earned = completed only. Upcoming
+     value = confirmed bookings still in the future. Walk-in
+     blocks and duplicate rows never count (countableBookings). */
   const today = istDateStr(new Date());
-  const done = myBookings.filter(b =>
-  b.studio_id === studio.id && b.status === 'completed');
-  const sum = (from) => done.filter(b => b.booking_date >= from &&
-  b.booking_date <= today);
+  const all = countableBookings(myBookings.filter(b => b.studio_id === studio.id));
+  const done = all.filter(b => b.status === 'completed' && b.booking_date <= today);
+  const doneToday = done.filter(b => b.booking_date === today);
   const monthStart = today.slice(0, 8) + '01';
-  const monthDone = done.filter(b => b.booking_date >= monthStart && b.booking_date <= today);
-  const monthAll = myBookings.filter(b => b.studio_id === studio.id &&
-    b.booking_date >= monthStart && b.booking_date <= today &&
+  const doneMonth = done.filter(b => b.booking_date >= monthStart);
+  const lists = partnerDayLists(studio.id).lists;
+  const upcoming = countableBookings([...lists.today, ...lists.tomorrow, ...lists.upcoming]);
+  const todayBookings = all.filter(b => b.booking_date === today &&
     (b.status === 'confirmed' || b.status === 'completed'));
-  const periods = [
-  ['Today', sum(today)],
-  ['Last 7 days', sum(datePlusStr(today, -6))],
-  ['Last 30 days', sum(datePlusStr(today, -29))],
-  ['This month', monthDone]
-  ];
   const days = Array.from({ length: 7 }, (_, i) => {
-  const ds = datePlusStr(today, i - 6);
-  const rows = done.filter(b => b.booking_date === ds);
-  return { ds, total: rows.reduce((s, b) => s + (Number(b.price) || 0), 0) };
+    const ds = datePlusStr(today, i - 6);
+    return { ds, total: bookingValue(done.filter(b => b.booking_date === ds)) };
   });
-  const max = Math.max(1,...days.map(d => d.total));
+  const max = Math.max(1, ...days.map(d => d.total));
+  const card = (value, label, sub) => `<div class="admin-stat earn-card">
+    <strong>${inr(value)}</strong><span>${label}</span><small>${sub}</small></div>`;
   return `<div class="panel earnings-panel">
-  <h3>Earnings (completed bookings, pay at shop)</h3>
-  <div class="admin-stats">
-  ${periods.map(([label, rows]) => `<div class="admin-stat">
-  <strong>${inr(rows.reduce((s, b) => s + (Number(b.price) || 0), 0))}</strong>
-  <span>${label} · ${rows.length} booking${rows.length === 1? '' : 's'}</span>
-  </div>`).join('')}
+  <h3>Earnings</h3>
+  <div class="admin-stats earn-cards">
+  ${card(bookingValue(doneToday), 'Earned today', doneToday.length + ' completed')}
+  ${card(bookingValue(upcoming), 'Upcoming value', upcoming.length + ' booking' + (upcoming.length === 1 ? '' : 's'))}
+  ${card(bookingValue(doneMonth), 'This month', doneMonth.length + ' completed')}
   </div>
-  <p class="fine">This month: ${monthAll.length} booking${monthAll.length === 1 ? '' : 's'} (confirmed + completed), ${monthDone.length} completed.</p>
+  <p class="fine earn-line">Today ${todayBookings.length} booking${todayBookings.length === 1 ? '' : 's'} · ${doneToday.length} completed · ${upcoming.length} upcoming</p>
   <div class="earn-bars" aria-label="Last 7 days earnings">
   ${days.map(d => `<div class="earn-bar-wrap">
-  <span class="earn-bar-val">${d.total? inr(d.total) : ''}</span>
+  <span class="earn-bar-val">${d.total ? inr(d.total) : ''}</span>
   <div class="earn-bar" style="height:${Math.max(4, Math.round(d.total / max * 64))}px"></div>
   <small>${new Date(d.ds + 'T00:00:00Z').toLocaleDateString('en-IN', { weekday: 'short', timeZone: 'UTC' })}</small>
   </div>`).join('')}
@@ -4188,7 +4196,7 @@ function customerListPanelHtml(studio) {
   const repeat = rows.filter(r => r.is_repeat).length;
   return `<div class="panel customers-panel">
   <h3>Your customers</h3>
-  <p style="color:var(--muted);font-size:.9rem">${rows.length} customer${rows.length === 1 ? '' : 's'}${repeat ? ` · ${repeat} repeat` : ''}. Names and visit history only — mobile numbers stay private inside the app.</p>
+  <p style="color:var(--muted);font-size:.9rem">${rows.length} customer${rows.length === 1 ? '' : 's'}${repeat ? ` · ${repeat} repeat` : ''}</p>
   <input type="search" maxlength="60" placeholder="Search customer name" data-customer-search="${studio.id}" value="${esc(customerSearch[studio.id] || '')}" aria-label="Search customers">
   <div data-customer-list="${studio.id}" style="margin-top:10px">${customerListRowsHtml(studio.id)}</div>
   </div>`;

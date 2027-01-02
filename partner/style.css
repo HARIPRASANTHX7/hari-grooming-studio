@@ -1664,3 +1664,21 @@ html[data-theme="dark"] .admin-tab-badge{background:#d4af37;color:#241b02}
 .progress-grid span{font-size:.72rem}
 .alert-row{display:flex;flex-direction:column;gap:2px;padding:10px 0;border-bottom:1px solid var(--line)}
 .alert-row small{color:var(--muted)}
+
+/* Earnings simple + schedule one-line entries */
+.earnings-panel h3{margin:0 0 12px}
+.earn-cards{grid-template-columns:repeat(3,minmax(0,1fr));gap:10px;margin-bottom:10px}
+.earn-card{min-height:92px;padding:14px 12px}
+.earn-card strong{font-size:1.35rem;font-variant-numeric:tabular-nums;white-space:nowrap}
+.earn-card span{font-weight:700}
+.earn-card small{display:block;color:var(--muted);margin-top:2px}
+.earn-line{margin:0 0 6px;font-weight:600}
+@media(max-width:420px){.earn-card{padding:12px 9px;min-height:84px}.earn-card strong{font-size:1.08rem}.earn-card span{font-size:.78rem}.earn-card small{font-size:.72rem}}
+.calendar-range{margin:-2px 0 10px}
+.calendar-item{flex-direction:row;align-items:center;gap:8px;padding:8px 10px;margin-bottom:6px;white-space:nowrap;overflow:hidden}
+.cal-dot{width:8px;height:8px;border-radius:50%;background:var(--gold,#c9971c);flex:none}
+.calendar-item.completed .cal-dot{background:#2e9e62}
+.calendar-item.no_show .cal-dot{background:#c0392b}
+.cal-time{font-weight:800;font-variant-numeric:tabular-nums;flex:none}
+.cal-label{min-width:0;overflow:hidden;text-overflow:ellipsis}
+.calendar-day>strong{margin-bottom:8px}
