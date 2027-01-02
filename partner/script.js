@@ -668,8 +668,8 @@ async function loginWithGoogle() {
   if (btn.disabled) return;
   $('loginErr').textContent = '';
   const status = $('loginStatus');
-  status.hidden = false;
-  status.textContent = 'Opening Google sign-in…';
+  if (status) status.hidden = false;
+  if (status) status.textContent = 'Opening Google sign-in…';
   const done = busy(btn, 'Opening Google…');
   let leaving = false;
   try {
@@ -687,7 +687,7 @@ async function loginWithGoogle() {
   if (error) throw error;
   leaving = true; /* redirecting to Google — stay disabled */
   } catch (e) {
-  status.hidden = true;
+  if (status) status.hidden = true;
   const msg = (e && e.message) || '';
   const message = /login_timeout/.test(msg)
  ? 'No response from the login service — check your internet and try again.'
@@ -715,19 +715,19 @@ async function submitLogin(ev) {
   $('loginEmail').removeAttribute('aria-invalid');
   $('loginErr').textContent = '';
   const status = $('loginStatus');
-  status.hidden = false;
-  status.textContent = 'Sending login link to ' + email + '…';
+  if (status) status.hidden = false;
+  if (status) status.textContent = 'Sending login link to ' + email + '…';
   const done = busy($('sendLinkBtn'), 'Sending link…');
   try {
   await sendLoginLink(email);
-  status.hidden = true;
+  if (status) status.hidden = true;
   loginEmailAddress = email;
   $('loginSentTo').textContent =
   `We sent a login link to ${email}. Click it to sign in.`;
   $('checkErr').textContent = '';
   showLoginStep('check');
   } catch (e) {
-  status.hidden = true;
+  if (status) status.hidden = true;
   const message = /login_timeout/.test((e && e.message) || '')
  ? 'No response from the login service — check your internet and try again.'
   : friendlyAuthError(e, 'send');
@@ -2432,7 +2432,7 @@ function renderAdminBookingsTab() {
   } else {
   $('adminBookings').innerHTML = list.map(adminBookingCard).join('');
   }
-  $('adminBookingsNote').textContent = adminData.bookings.length >= 500
+  if ($('adminBookingsNote')) $('adminBookingsNote').textContent = adminData.bookings.length >= 500
  ? 'Showing the latest 500 bookings. Older bookings are not loaded here.'
   : '';
   $('adminBookings').querySelectorAll('[data-admin-cancel]').forEach(btn =>

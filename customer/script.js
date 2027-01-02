@@ -516,10 +516,11 @@ function mapStudio(row, services, barbers, reviews) {
 async function loadStudios() {
   const note = $('dataNote');
   if (!sb) { showDemoNote(); renderAreaChips(); renderStudios(true); openStudioFromLink(); return; }
-  note.hidden = false;
-  note.textContent = 'Loading live studios…';
+  if (note) { note.hidden = false; note.textContent = 'Loading live studios…'; }
   try {
-  const [studios, services, barbers, reviews] = await Promise.all([
+  const loadTimeout = new Promise((_, reject) =>
+  setTimeout(() => reject(new Error('studios_load_timeout')), 12000));
+  const [studios, services, barbers, reviews] = await Promise.race([Promise.all([
   sb.from('studios')
  .select('id, slug, name, area, city, address, pincode, maps_url, latitude, longitude, image_url, gallery_urls, about, tags, rating, review_count, distance_km, offer_text, open_time, close_time, hours_label, weekly_off, is_open, status, starting_price, created_at, is_demo')
  .eq('status', 'approved')
@@ -547,7 +548,7 @@ async function loadStudios() {
   }
   return r;
   })
-  ]);
+  ]), loadTimeout]);
   const err = studios.error || services.error || barbers.error || reviews.error;
   if (err) throw err;
   if (!studios.data.length) throw new Error('no studios');
@@ -560,7 +561,7 @@ async function loadStudios() {
   STUDIOS = studios.data
  .map(row => mapStudio(row, svcBy[row.id] || [], barBy[row.id] || [], revBy[row.id] || []));
   demoMode = false;
-  note.hidden = true;
+  if (note) note.hidden = true;
   } catch (e) {
   STUDIOS = DEMO_STUDIOS;
   demoMode = true;
@@ -575,8 +576,12 @@ async function loadStudios() {
 }
 function showDemoNote() {
   const note = $('dataNote');
+  if (!note) return;
   note.hidden = false;
-  note.textContent = 'Demo mode — live studios could not be loaded, showing sample studios.';
+  note.innerHTML = 'Live studios could not be loaded — showing sample studios. ' +
+  '<button type="button" class="btn btn-ghost btn-sm" id="dataRetry">Retry</button>';
+  const retry = $('dataRetry');
+  if (retry) retry.addEventListener('click', () => { showStudioSkeletons(); loadStudios(); });
 }
 
 /* ---------- Utils ---------- */
@@ -5220,6 +5225,16 @@ function init() {
   /* Studios + auth in parallel; pending booking restores once
   both are ready (Google redirect lands back here). */
   Promise.all([loadStudios(), initAuth()]).then(restorePendingBooking);
+  /* Watchdog: skeleton must never hang forever (slow network,
+  backend down, or a script error) — fall back to sample
+  studios with a Retry button; live data replaces them if it
+  arrives late. */
+  setTimeout(() => {
+  const grid = $('studioGrid');
+  if (grid && grid.querySelector('.skeleton-card')) {
+  showDemoNote(); renderAreaChips(); renderStudios(true);
+  }
+  }, 15000);
 
   $('authProfileBtn').addEventListener('click', () => showView('profile'));
 
