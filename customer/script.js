@@ -450,6 +450,8 @@ function friendlyVerifyError(error) {
   return 'Booking is blocked for this account due to repeated no-shows.';
   if (msg.includes('daily_booking_limit'))
   return 'Daily booking limit reached (3 per day). Please try tomorrow.';
+  if (msg.includes('incompatible_services'))
+  return 'Kids and adult services cannot be in one booking — please book separately for each person.';
   if (msg.includes('overlapping_services'))
   return 'Already included in your selection — the same service can be selected only once.';
   if (msg.includes('too_many_bookings'))
@@ -1725,13 +1727,34 @@ function servicesOverlap(a, b) {
 function overlapWithSelection(candidate, picked) {
   return (picked || []).find(x => x.id !== candidate.id && servicesOverlap(x, candidate)) || null;
 }
+/* One booking = one person. A kids service cannot sit with
+   adult-only services (beard/shave, colour, facial, adult cut,
+   packages) and vice versa — family members book separately.
+   Massage/styling are neutral and may accompany either. */
+function isKidsService(x) {
+  return /kids|child|junior/.test(String((x && x.name) || '').toLowerCase());
+}
+function isAdultOnlyService(x) {
+  if (!x || isKidsService(x)) return false;
+  const comps = serviceComponents(x);
+  return comps.some(c => ['beard', 'colour', 'facial', 'cut'].includes(c));
+}
+function incompatibleWithSelection(candidate, picked) {
+  const list = (picked || []).filter(x => x.id !== candidate.id);
+  if (isKidsService(candidate) && list.some(isAdultOnlyService))
+    return 'Adult services selected — book kids separately';
+  if (isAdultOnlyService(candidate) && list.some(isKidsService))
+    return 'Not for kids booking — book separately';
+  return null;
+}
+window.__mudizoIncompatible = incompatibleWithSelection;
 function setSelectedServices(ids) {
   const studioForSel = findStudio(booking.studioId);
   const cleanIds = [];
   const cleanSvcs = [];
   [...new Set(ids)].forEach(id => {
     const svc = studioForSel && studioForSel.services.find(x => x.id === id);
-    if (svc && overlapWithSelection(svc, cleanSvcs)) return;
+    if (svc && (overlapWithSelection(svc, cleanSvcs) || incompatibleWithSelection(svc, cleanSvcs))) return;
     cleanIds.push(id);
     if (svc) cleanSvcs.push(svc);
   });
@@ -1772,6 +1795,7 @@ function multiTotalHtml() {
   not picked yet. Nothing is forced — one tap adds, tap again
   in the list removes. */
 function serviceCategory(x) {
+  if (isKidsService(x)) return 'kids';
   const comps = serviceComponents(x);
   return comps.length === 1 ? comps[0] : 'combo';
 }
@@ -1796,7 +1820,7 @@ function suggestionServices(s) {
   const out = [];
   wanted.forEach(cat => {
   const hit = s.services.find(x =>
- !pickedIds.has(x.id) && serviceCategory(x) === cat && !overlapWithSelection(x, picked));
+ !pickedIds.has(x.id) && serviceCategory(x) === cat && !overlapWithSelection(x, picked) && !incompatibleWithSelection(x, picked));
   if (hit &&!out.some(x => x.id === hit.id)) out.push(hit);
   });
   return out.slice(0, 3);
@@ -2016,7 +2040,7 @@ function stepHtml(s) {
   const combos = comboOptions(s);
   return `
   ${booking.time ? `<p class="multi-hint">Selected time: <strong>${esc(fmtDate(booking.date))} · ${esc(fmtTime(booking.time))}</strong> — choose your services first, then barber. You will see this time again before confirming.</p>` : ''}
-  <p class="multi-hint">Select one or more services — for example, Cut + Trim + Massage in one booking. The same service can be selected only once, even inside a combo. Total time is calculated, and the next slot starts only after your visit ends.</p>
+  <p class="multi-hint">Select one or more services — for example, Cut + Trim + Massage in one booking. The same service can be selected only once, even inside a combo. Total time is calculated, and the next slot starts only after your visit ends. One booking is for one person — kids and adult services need separate bookings.</p>
   ${combos.length? `<div class="combo-row">${combos.map((c, i) => `
   <button class="combo-chip" data-combo="${i}" type="button">
   <strong>★ ${esc(c.label)}</strong>
@@ -2024,9 +2048,10 @@ function stepHtml(s) {
   </button>`).join('')}</div>` : ''}
   <div class="option-list">${s.services.map(x => {
   const included = !pickedIds.has(x.id) && overlapWithSelection(x, picked);
+  const incompatible = !pickedIds.has(x.id) && !included ? incompatibleWithSelection(x, picked) : null;
   return `
-  <button class="option ${pickedIds.has(x.id)? 'is-selected' : ''} ${included ? 'is-included' : ''}" data-service="${esc(x.id)}" aria-pressed="${pickedIds.has(x.id)}" ${included ? 'aria-disabled="true"' : ''}>
-  <span><strong>${esc(x.name)}</strong><p>${x.duration} mins${included ? ' · Already included in your selection' : ''}</p></span>
+  <button class="option ${pickedIds.has(x.id)? 'is-selected' : ''} ${included || incompatible ? 'is-included' : ''}" data-service="${esc(x.id)}" aria-pressed="${pickedIds.has(x.id)}" ${included || incompatible ? 'aria-disabled="true"' : ''}>
+  <span><strong>${esc(x.name)}</strong><p>${x.duration} mins${included ? ' · Already included in your selection' : incompatible ? ' · ' + esc(incompatible) : ''}</p></span>
   <span class="opt-price">${inr(x.price)}</span>
   <span class="check-mark">✓</span>
   </button>`; }).join('')}</div>
@@ -2120,13 +2145,16 @@ function stepHtml(s) {
   <div class="sheet-form family-box">
   <p class="family-title">Who is this booking for?</p>
   <div class="family-row" role="radiogroup" aria-label="Booking for">
-  <button type="button" class="family-chip ${booking.bookedForMode!== 'other'? 'is-selected' : ''}" data-booked-for="myself" role="radio" aria-checked="${String(booking.bookedForMode!== 'other')}">Myself</button>
+  <button type="button" class="family-chip ${booking.bookedForMode === 'myself'? 'is-selected' : ''}" data-booked-for="myself" role="radio" aria-checked="${String(booking.bookedForMode === 'myself')}">Myself</button>
+  <button type="button" class="family-chip ${booking.bookedForMode === 'child'? 'is-selected' : ''}" data-booked-for="child" role="radio" aria-checked="${String(booking.bookedForMode === 'child')}">My child</button>
   <button type="button" class="family-chip ${booking.bookedForMode === 'other'? 'is-selected' : ''}" data-booked-for="other" role="radio" aria-checked="${String(booking.bookedForMode === 'other')}">Someone else</button>
   </div>
-  ${booking.bookedForMode === 'other'? `<label>Their name *
-  <input id="bookedForName" type="text" maxlength="60" placeholder="e.g. Appa / Anna / Son name" aria-required="true" aria-describedby="errBookedFor" value="${esc(booking.bookedForName || '')}">
+  ${selectedServices().some(isKidsService) && booking.bookedForMode === 'myself'? '<p class="fine">Kids service selected — please choose My child so the studio knows.</p>' : ''}
+  ${booking.bookedForMode === 'child' && selectedServices().some(isAdultOnlyService)? '<p class="fine">Adult services selected — kids need a separate booking with a kids service.</p>' : ''}
+  ${booking.bookedForMode !== 'myself'? `<label>${booking.bookedForMode === 'child' ? 'Child name *' : 'Their name *'}
+  <input id="bookedForName" type="text" maxlength="60" placeholder="${booking.bookedForMode === 'child' ? 'e.g. Aarav, age 8' : 'e.g. Appa / Anna / Son name'}" aria-required="true" aria-describedby="errBookedFor" value="${esc(booking.bookedForName || '')}">
   <small class="err" id="errBookedFor" role="alert"></small>
-  <small class="fine">Booking stays on your account and mobile — the studio will see both names.</small>
+  <small class="fine">Booking stays on your account and mobile — the studio will see both names. Family members need separate bookings.</small>
   </label>` : ''}
   </div>
   <div class="sheet-form">
@@ -2143,7 +2171,7 @@ function stepHtml(s) {
   <div><span>Barber</span><strong>${esc(selectedBarberName())}</strong></div>
   <p class="fine">Barber preference — subject to availability. If unavailable, another barber will serve you.</p>
   <div><span>When</span><strong>${fmtDate(booking.date)} · ${esc(timeRangeLabel(booking.time))}</strong></div>
-  ${booking.bookedForMode === 'other' && booking.bookedForName? `<div><span>Booking for</span><strong>${esc(booking.bookedForName)}</strong></div>` : ''}
+  ${booking.bookedForMode !== 'myself' && booking.bookedForName? `<div><span>Booking for</span><strong>${esc(booking.bookedForName)}</strong></div>` : ''}
   </div>
   ${payAtShopHtml(totalPrice())}
   <p class="fine" style="text-align:center">Max 2 upcoming bookings per account.</p>`;
@@ -2298,6 +2326,8 @@ function wireStep(s) {
   setSelectedServices(ids.filter(x => x!== id));
   } else {
   const svc = s.services.find(x => x.id === id);
+  const incompat = svc && incompatibleWithSelection(svc, selectedServices());
+  if (incompat) { toast(incompat); return; }
   if (svc && overlapWithSelection(svc, selectedServices())) {
   toast('Already included in your selection');
   return;
@@ -2315,6 +2345,8 @@ function wireStep(s) {
   body.querySelectorAll('[data-suggest]').forEach(btn =>
   btn.addEventListener('click', () => {
   const svc = s.services.find(x => x.id === btn.dataset.suggest);
+  const incompatS = svc && incompatibleWithSelection(svc, selectedServices());
+  if (incompatS) { toast(incompatS); return; }
   if (svc && overlapWithSelection(svc, selectedServices())) {
   toast('Already included in your selection');
   return;
@@ -2480,9 +2512,17 @@ async function confirmBooking() {
 
   const forEl = $('bookedForName');
   if (forEl) booking.bookedForName = forEl.value.trim().slice(0, 60);
-  const bookedFor = booking.bookedForMode === 'other'
+  const bookedFor = booking.bookedForMode !== 'myself'
  ? (booking.bookedForName || '').trim() : '';
-  if (booking.bookedForMode === 'other' &&
+  if (selectedServices().some(isKidsService) && booking.bookedForMode === 'myself') {
+  toast('Kids service selected — please choose My child and enter the child name.');
+  return;
+  }
+  if (booking.bookedForMode === 'child' && selectedServices().some(isAdultOnlyService)) {
+  toast('Adult services cannot be booked for a child — please book kids services separately.');
+  return;
+  }
+  if (booking.bookedForMode !== 'myself' &&
   (bookedFor.length < 2 || hasContactInfo(bookedFor))) {
   if ($('errBookedFor')) $('errBookedFor').textContent =
   'Please enter their name (no phone numbers).';

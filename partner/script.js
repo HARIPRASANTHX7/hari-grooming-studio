@@ -3735,6 +3735,14 @@ function refreshWalkInTotal(studioId) {
   ? `${picked.map(s => s.name).join(' + ')} · ${picked.reduce((n, s) => n + Number(s.duration_min || 0), 0)} mins · Total ${inr(picked.reduce((n, s) => n + Number(s.price || 0), 0))} (pay at shop)`
   : 'Select services to see total.';
 }
+/* One walk-in = one person: kids service cannot combine with
+   adult-only services (beard/shave/colour/facial/adult cut). */
+function walkInIncompatible(names) {
+  const kids = names.some(n => /kids|child|junior/i.test(n));
+  const adult = names.some(n => !/kids|child|junior/i.test(n) &&
+    /beard|shave|trim|colour|color|dye|facial|cleanup|haircut|\bcut\b|royal|package/i.test(n));
+  return kids && adult;
+}
 async function addWalkIn(studioId, btn) {
   const serviceIds = walkInSelected(studioId);
   const walkErr = document.querySelector(`[data-walkin-err="${studioId}"]`);
@@ -3768,6 +3776,8 @@ async function addWalkIn(studioId, btn) {
   } catch (e) {
   const msg = String((e && e.message) || '');
   if (isMissingBackend(e)) toast(MIGRATION_MSG);
+  else if (msg.includes('incompatible_services'))
+  toast('Kids and adult services cannot be in one walk-in — add them separately.');
   else if (msg.includes('slot_full'))
   toast('That barber is busy at this time — pick another barber or start time.');
   else if (msg.includes('contact_info_not_allowed')) toast(CONTACT_MSG);
@@ -3817,7 +3827,9 @@ async function quickBlock(studioId, minutes, btn) {
   } catch (e) {
     const msg = String((e && e.message) || '');
     if (isMissingBackend(e)) toast(MIGRATION_MSG);
-    else if (msg.includes('slot_full')) toast('All barbers are busy right now — nothing to block.');
+    else if (msg.includes('incompatible_services'))
+  toast('Kids and adult services cannot be in one walk-in — add them separately.');
+  else if (msg.includes('slot_full')) toast('All barbers are busy right now — nothing to block.');
     else if (msg.includes('service_not_found')) toast('Add at least one service first, then the walk-in block can work.');
     else if (msg.includes('login_required')) toast('Please login again and try.');
     else if (msg.includes('not_your_studio')) toast('This studio does not belong to your account.');
@@ -3877,6 +3889,14 @@ function bindFeaturePanels(body) {
   btn.addEventListener('click', () => saveReviewReply(btn.dataset.clearReply, btn, true)));
   body.querySelectorAll('[data-walkin-service]').forEach(btn =>
   btn.addEventListener('click', () => {
+  if (!btn.classList.contains('is-active')) {
+  const activeNames = [...body.querySelectorAll(`[data-walkin-service][data-studio="${btn.dataset.studio}"].is-active`)]
+    .map(b => b.textContent);
+  if (walkInIncompatible([...activeNames, btn.textContent])) {
+  toast('Kids and adult services cannot be in one walk-in — add them separately.');
+  return;
+  }
+  }
   btn.classList.toggle('is-active');
   btn.setAttribute('aria-pressed',
   String(btn.classList.contains('is-active')));
