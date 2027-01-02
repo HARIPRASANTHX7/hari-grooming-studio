@@ -49,7 +49,7 @@ const DEFAULT_PHOTO = IMG('1585747860715-2ba37e788b70');
 const imgAt = (url, w) => { try { const u = new URL(url); if (u.hostname !== 'images.unsplash.com') return url; u.searchParams.set('w', w); u.searchParams.set('q', '88'); u.searchParams.set('auto', 'format'); u.searchParams.set('fit', 'crop'); return u.href; } catch (e) { return url; } };
 const imgSrcset = (url, widths) => widths.map(w => `${imgAt(url, w)} ${w}w`).join(', ');
 const MIGRATION_MSG = 'This feature needs the latest update — please ask the Mudizo team to run the upgrade, then try again.';
-const NEW_STUDIO_COLS = ['pincode', 'maps_url', 'latitude', 'longitude', 'weekly_off'];
+const NEW_STUDIO_COLS = ['pincode', 'maps_url', 'latitude', 'longitude', 'weekly_off', 'break_start', 'break_end'];
 const WEEKDAYS = ['monday', 'tuesday', 'wednesday', 'thursday', 'friday', 'saturday', 'sunday'];
 const CANCEL_REASONS = {
   shop_closed: 'Shop closed',
@@ -478,6 +478,15 @@ function validateStudio(v, opts = {}) {
   e.close_time = 'Closing time must be after opening time';
   }
   if (v.weekly_off &&!WEEKDAYS.includes(v.weekly_off)) e.weekly_off = 'Pick a valid day';
+  if ('break_start' in v || 'break_end' in v) {
+  const bs = v.break_start || '', be = v.break_end || '';
+  if ((bs && !be) || (!bs && be)) e.break_start = 'Set both break start and end, or leave both empty';
+  else if (bs && be) {
+  if (be <= bs) e.break_end = 'Break must end after it starts';
+  else if (v.open_time && bs < v.open_time) e.break_start = 'Break cannot start before opening time';
+  else if (v.close_time && be > v.close_time) e.break_end = 'Break cannot end after closing time';
+  }
+  }
   if (v.latitude!== '' && v.latitude!= null) {
   const lat = Number(v.latitude);
   if (!Number.isFinite(lat) || lat < -90 || lat > 90) e.latitude = 'Latitude looks wrong';
@@ -506,7 +515,9 @@ function studioPatch(v) {
   open_time: v.open_time,
   close_time: v.close_time,
   weekly_off: v.weekly_off || null,
-  hours_label: hoursLabel(v.open_time, v.close_time, v.weekly_off)
+  hours_label: hoursLabel(v.open_time, v.close_time, v.weekly_off),
+  ...(('break_start' in v || 'break_end' in v)
+    ? { break_start: v.break_start || null, break_end: v.break_end || null } : {})
   };
 }
 function weeklyOffOptions(selected) {
@@ -1506,7 +1517,10 @@ function editFormHtml(studio) {
   <label>Opening time *<input type="time" ${f('open_time')} value="${esc(timeVal(studio.open_time))}"></label>
   <label>Closing time *<input type="time" ${f('close_time')} value="${esc(timeVal(studio.close_time))}"></label>
   <label>Weekly off day<select ${f('weekly_off')}>${weeklyOffOptions(studio.weekly_off || '')}</select></label>
+  <label>Daily break start (optional)<input type="time" ${f('break_start')} value="${esc(timeVal(studio.break_start))}"></label>
+  <label>Daily break end (optional)<input type="time" ${f('break_end')} value="${esc(timeVal(studio.break_end))}"></label>
   </div>
+  <p class="fine">Break time is hidden from customers — no online booking then. Leave both empty for no break.</p>
   <label>Address *<input type="text" maxlength="200" ${f('address')} value="${esc(studio.address)}"></label>
   <label>About your shop (max 500 letters)<textarea maxlength="500" rows="3" ${f('about')}>${esc(studio.about || '')}</textarea></label>
   <label>Google Maps link (optional)<input type="url" maxlength="500" placeholder="https://maps.app.goo.gl/…" ${f('maps_url')} value="${esc(studio.maps_url || '')}"></label>

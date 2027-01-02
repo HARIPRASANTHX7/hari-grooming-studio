@@ -452,6 +452,8 @@ function friendlyVerifyError(error) {
   return 'Booking is blocked for this account due to repeated no-shows.';
   if (msg.includes('daily_booking_limit'))
   return 'Daily booking limit reached (3 per day). Please try tomorrow.';
+  if (msg.includes('studio_break'))
+  return 'The studio is on a break at that time — please choose another slot.';
   if (msg.includes('incompatible_services'))
   return 'Kids and adult services cannot be in one booking — please book separately for each person.';
   if (msg.includes('overlapping_services'))
@@ -495,6 +497,8 @@ function mapStudio(row, services, barbers, reviews) {
   mapsUrl: validMapsUrl(row.maps_url),
   latitude: validCoord(row.latitude, 90), longitude: validCoord(row.longitude, 180),
   weeklyOff: validWeeklyOff(row.weekly_off) || weeklyOffFromLabel(row.hours_label),
+  breakStart: row.break_start ? String(row.break_start).slice(0, 5) : null,
+  breakEnd: row.break_end ? String(row.break_end).slice(0, 5) : null,
   createdAt: row.created_at || null,
   gallery: [...new Set((Array.isArray(row.gallery_urls)? row.gallery_urls : [])
  .map(u => safeImg(u, null)).filter(Boolean))]
@@ -523,12 +527,12 @@ async function loadStudios() {
   setTimeout(() => reject(new Error('studios_load_timeout')), 12000));
   const [studios, services, barbers, reviews] = await Promise.race([Promise.all([
   sb.from('studios')
- .select('id, slug, name, area, city, address, pincode, maps_url, latitude, longitude, image_url, gallery_urls, about, tags, rating, review_count, distance_km, offer_text, open_time, close_time, hours_label, weekly_off, is_open, status, starting_price, created_at, is_demo')
+ .select('id, slug, name, area, city, address, pincode, maps_url, latitude, longitude, image_url, gallery_urls, about, tags, rating, review_count, distance_km, offer_text, open_time, close_time, hours_label, weekly_off, break_start, break_end, is_open, status, starting_price, created_at, is_demo')
  .eq('status', 'approved')
  .then(async (r) => {
   /* is_demo arrives with demo-studios.sql; retry without it so
   studios still load before the migration runs. */
-  if (r.error && /is_demo|column|schema cache/i.test(String(r.error.message || ''))) {
+  if (r.error && /is_demo|break_|column|schema cache/i.test(String(r.error.message || ''))) {
   return sb.from('studios')
  .select('id, slug, name, area, city, address, pincode, maps_url, latitude, longitude, image_url, gallery_urls, about, tags, rating, review_count, distance_km, offer_text, open_time, close_time, hours_label, weekly_off, is_open, status, starting_price, created_at')
  .eq('status', 'approved');
@@ -688,9 +692,11 @@ function directionsUrl(s) {
 }
 function hoursLine(s) {
   const off = weeklyOffOf(s);
-  const label = s.hoursLabel || '';
-  if (!off || /closed/i.test(label)) return label; /* don't say it twice */
-  return `${label} · ${dayName(off).slice(0, 3)} closed`;
+  let label = s.hoursLabel || '';
+  if (off && !/closed/i.test(label)) label = `${label} · ${dayName(off).slice(0, 3)} closed`;
+  if (s.breakStart && s.breakEnd)
+    label = `${label} · Break ${fmtTime(s.breakStart)}–${fmtTime(s.breakEnd)}`;
+  return label;
 }
 function addressLine(s) {
   const addr = s.address || '';
@@ -1517,10 +1523,16 @@ function isPastSlot(date, time) {
 /* Slots a customer may still pick: future IST time only, and the
   service must finish by closing time. Past times are never
   shown at all (at 8 PM, earlier slots are hidden). */
+function overlapsBreak(studio, time, durationMin = 30) {
+  if (!studio || !studio.breakStart || !studio.breakEnd) return false;
+  const start = toMins(time), end = start + (Number(durationMin) || 30);
+  return start < toMins(studio.breakEnd) && toMins(studio.breakStart) < end;
+}
 function futureSlotTimes(studio, date, durationMin = 30) {
   const dur = Number(durationMin) || 30;
   return studioSlotTimes(studio).filter(t =>
- !isPastSlot(date, t) && toMins(t) + dur <= studio.closeHour * 60);
+ !isPastSlot(date, t) && toMins(t) + dur <= studio.closeHour * 60 &&
+ !overlapsBreak(studio, t, dur));
 }
 const slotGroupOf = (t) => {
   const h = Number(String(t).split(':')[0]);
