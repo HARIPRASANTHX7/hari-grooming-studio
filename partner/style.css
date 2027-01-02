@@ -1611,3 +1611,42 @@ html[data-theme="dark"] .admin-tab-badge{background:#d4af37;color:#241b02}
   border-radius:0;padding:0;margin:0;font-size:.8rem;font-weight:700}
 .walkin-services .filter-chip.is-active .chip-count{color:var(--gold)}
 @media(max-width:420px){.walkin-services{grid-template-columns:1fr 1fr}}
+
+/* Reference adapt: header chrome, walk-in banner, progress, bottom nav */
+.partner-chrome{display:flex;align-items:center;gap:8px;margin-left:auto;flex:none}
+.partner-chrome[hidden]{display:none}
+.accept-toggle{display:inline-flex;align-items:center;gap:8px;min-height:40px;padding:8px 14px;border-radius:999px;border:1.5px solid var(--line-dark);background:#2a261d;color:#f3ecdc;font:inherit;font-weight:800;font-size:.9rem;cursor:pointer}
+.accept-toggle .accept-dot{width:12px;height:12px;border-radius:50%;background:#8d8471;flex:none}
+.accept-toggle.is-on{background:#173527;border-color:#2e7d52;color:#b9f0d0}
+.accept-toggle.is-on .accept-dot{background:#2ecc71}
+.accept-toggle:disabled{opacity:.55;cursor:default}
+.chrome-icon{position:relative;width:40px;height:40px;border-radius:50%;border:1.5px solid var(--line-dark);background:#2a261d;color:#f3ecdc;display:grid;place-items:center;cursor:pointer;flex:none}
+.chrome-icon:hover,.chrome-profile:hover{border-color:var(--gold)}
+.chrome-badge{position:absolute;top:-4px;right:-4px;min-width:18px;height:18px;padding:0 4px;border-radius:999px;background:#d4af37;color:#241b02;font-size:.68rem;font-weight:900;display:grid;place-items:center}
+.chrome-badge[hidden]{display:none}
+.chrome-profile{width:40px;height:40px;border-radius:50%;border:2px solid var(--gold);background:var(--gold-soft);color:var(--gold-text);font:inherit;font-weight:900;font-size:1rem;cursor:pointer;flex:none}
+.walkin-banner{display:flex;align-items:center;gap:14px;width:100%;text-align:left;padding:16px 18px;margin-bottom:14px;border-radius:16px;border:1.5px solid var(--gold);background:linear-gradient(120deg,var(--gold-soft),var(--surface));color:var(--ink);font:inherit;cursor:pointer}
+.walkin-banner strong{display:block;font-size:1.05rem}
+.walkin-banner small{display:block;color:var(--muted);margin-top:2px}
+.walkin-banner-qr{display:grid;place-items:center;width:48px;height:48px;border-radius:12px;background:#fff;color:#14120e;flex:none;border:1px solid var(--line)}
+.walkin-banner-arrow{margin-left:auto;font-size:1.6rem;color:var(--muted)}
+.today-progress h3{margin:0 0 12px}
+.progress-grid{display:grid;grid-template-columns:1fr 1fr;gap:0}
+.progress-grid button{padding:14px 6px;background:transparent;border:0;border-top:1px solid var(--line);color:var(--ink);font:inherit;text-align:left;cursor:pointer;min-height:64px}
+.progress-grid button:nth-child(odd){border-right:1px solid var(--line);padding-right:14px}
+.progress-grid button:nth-child(even){padding-left:16px}
+.progress-grid button:nth-child(-n+2){border-top:0;padding-top:4px}
+.progress-grid strong{display:block;font-size:1.35rem;font-variant-numeric:tabular-nums}
+.progress-grid span{color:var(--muted);font-size:.9rem}
+.dash-groups button{display:flex;flex-direction:column;align-items:center;justify-content:center;gap:3px}
+@media(max-width:760px){
+  .dash-groups{position:fixed;left:0;right:0;bottom:0;top:auto;z-index:60;margin:0;padding:6px 6px calc(6px + env(safe-area-inset-bottom));background:var(--dark);border-top:2px solid var(--gold);gap:2px}
+  .dash-groups button{background:transparent;border:0;border-radius:12px;color:#c4bba6;min-height:56px;font-size:.72rem;padding:6px 0}
+  .dash-groups button.is-active{background:transparent;color:var(--gold);border:0}
+  body.has-chrome{padding-bottom:78px}
+  body.has-chrome .header .brand-stack{display:none}
+  .header-in{gap:8px}
+  .accept-toggle{padding:8px 12px}
+}
+@media(max-width:380px){.partner-chrome{gap:6px}.chrome-icon,.chrome-profile{width:38px;height:38px}.accept-toggle{font-size:.84rem;padding:7px 10px}}
+@media(prefers-reduced-motion:reduce){.walkin-banner,.accept-toggle{transition:none}}
