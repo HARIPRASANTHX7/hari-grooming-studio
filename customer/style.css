@@ -901,6 +901,7 @@ img,svg,video{max-width:100%}
 .family-row{display:flex;gap:.5rem;flex-wrap:wrap;margin-bottom:.5rem}
 .family-chip{border:1px solid var(--border);background:transparent;color:inherit;border-radius:999px;padding:.55rem .9rem;cursor:pointer;min-height:2.75rem}
 .family-chip.is-selected{border-color:#d9a441;background:rgba(217,164,65,.18);font-weight:700}
+.family-chip.is-disabled{opacity:.45;cursor:not-allowed}
 .review-reply{margin:.4rem 0 0;padding:.5rem .7rem;border-left:3px solid #d9a441;background:rgba(217,164,65,.08);border-radius:.4rem;overflow-wrap:anywhere}
 #favFilterBtn.is-active{border-color:#e0457b;color:#ff8fb3;font-weight:700}
 

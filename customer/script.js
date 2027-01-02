@@ -1688,7 +1688,7 @@ function selectedServices() {
   if (!s) return [];
   const ids = (booking.serviceIds && booking.serviceIds.length)
  ? booking.serviceIds : (booking.serviceId? [booking.serviceId] : []);
-  return ids.map(id => s.services.find(x => x.id === id)).filter(Boolean);
+  return ids.map(id => s.services.find(x => String(x.id) === String(id))).filter(Boolean);
 }
 function selectedService() {
   return selectedServices()[0] || null;
@@ -1748,14 +1748,38 @@ function incompatibleWithSelection(candidate, picked) {
   return null;
 }
 window.__mudizoIncompatible = incompatibleWithSelection;
+
+function bookingForConsistency() {
+  const picked = selectedServices();
+  const hasKids = picked.some(isKidsService);
+  const hasAdult = picked.some(isAdultOnlyService);
+  return { hasKids, hasAdult,
+    childDisabled: hasAdult,
+    myselfDisabled: hasKids,
+    inconsistent: (hasAdult && booking.bookedForMode === 'child') ||
+      (hasKids && booking.bookedForMode === 'myself') };
+}
+function normalizeBookedForMode() {
+  const c = bookingForConsistency();
+  if (c.hasAdult && booking.bookedForMode === 'child') {
+    booking.bookedForMode = 'myself'; booking.bookedForName = '';
+    return 'Adult services selected — booking set to Myself. Kids need a separate booking.';
+  }
+  if (c.hasKids && booking.bookedForMode === 'myself') {
+    booking.bookedForMode = 'child';
+    return 'Kids service selected — booking set to My child.';
+  }
+  return null;
+}
+window.__mudizoBookingForConsistency = bookingForConsistency;
 function setSelectedServices(ids) {
   const studioForSel = findStudio(booking.studioId);
   const cleanIds = [];
   const cleanSvcs = [];
   [...new Set(ids)].forEach(id => {
-    const svc = studioForSel && studioForSel.services.find(x => x.id === id);
+    const svc = studioForSel && studioForSel.services.find(x => String(x.id) === String(id));
     if (svc && (overlapWithSelection(svc, cleanSvcs) || incompatibleWithSelection(svc, cleanSvcs))) return;
-    cleanIds.push(id);
+    cleanIds.push(svc ? svc.id : id);
     if (svc) cleanSvcs.push(svc);
   });
   booking.serviceIds = cleanIds.slice(0, MAX_SERVICES);
@@ -1998,6 +2022,7 @@ function autoAdvance(step) {
 
 function renderSheet(direction = 'next') {
   const s = findStudio(booking.studioId);
+  if (sheetStep === 4) normalizeBookedForMode();
   if (!s) return;
   const svcSel = selectedService();
 
@@ -2029,7 +2054,7 @@ function renderSheet(direction = 'next') {
  ? (!currentUser? 'Login to confirm' : 'Confirm booking ✓') : 'Next →';
   next.disabled = (sheetStep === 1 &&!picked.length) ||
   (sheetStep === 3 && (!booking.time || isPastSlot(booking.date, booking.time) || isClosedDay(s, booking.date))) ||
-  (sheetStep === 4 && (!!blockedUntil() || (currentUser &&!emailVerified())));
+  (sheetStep === 4 && (!!blockedUntil() || (currentUser &&!emailVerified()) || bookingForConsistency().inconsistent || !picked.length));
 }
 
 function stepHtml(s) {
@@ -2145,12 +2170,12 @@ function stepHtml(s) {
   <div class="sheet-form family-box">
   <p class="family-title">Who is this booking for?</p>
   <div class="family-row" role="radiogroup" aria-label="Booking for">
-  <button type="button" class="family-chip ${booking.bookedForMode === 'myself'? 'is-selected' : ''}" data-booked-for="myself" role="radio" aria-checked="${String(booking.bookedForMode === 'myself')}">Myself</button>
-  <button type="button" class="family-chip ${booking.bookedForMode === 'child'? 'is-selected' : ''}" data-booked-for="child" role="radio" aria-checked="${String(booking.bookedForMode === 'child')}">My child</button>
+  <button type="button" class="family-chip ${booking.bookedForMode === 'myself'? 'is-selected' : ''} ${selectedServices().some(isKidsService) ? 'is-disabled' : ''}" data-booked-for="myself" role="radio" aria-checked="${String(booking.bookedForMode === 'myself')}" ${selectedServices().some(isKidsService) ? 'aria-disabled="true"' : ''}>Myself</button>
+  <button type="button" class="family-chip ${booking.bookedForMode === 'child'? 'is-selected' : ''} ${selectedServices().some(isAdultOnlyService) ? 'is-disabled' : ''}" data-booked-for="child" role="radio" aria-checked="${String(booking.bookedForMode === 'child')}" ${selectedServices().some(isAdultOnlyService) ? 'aria-disabled="true"' : ''}>My child</button>
   <button type="button" class="family-chip ${booking.bookedForMode === 'other'? 'is-selected' : ''}" data-booked-for="other" role="radio" aria-checked="${String(booking.bookedForMode === 'other')}">Someone else</button>
   </div>
   ${selectedServices().some(isKidsService) && booking.bookedForMode === 'myself'? '<p class="fine">Kids service selected — please choose My child so the studio knows.</p>' : ''}
-  ${booking.bookedForMode === 'child' && selectedServices().some(isAdultOnlyService)? '<p class="fine">Adult services selected — kids need a separate booking with a kids service.</p>' : ''}
+  ${selectedServices().some(isAdultOnlyService)? '<p class="fine">Adult services selected — My child is not available for this booking. Kids need a separate booking with a kids service (use Back to change services).</p>' : ''}
   ${booking.bookedForMode !== 'myself'? `<label>${booking.bookedForMode === 'child' ? 'Child name *' : 'Their name *'}
   <input id="bookedForName" type="text" maxlength="60" placeholder="${booking.bookedForMode === 'child' ? 'e.g. Aarav, age 8' : 'e.g. Appa / Anna / Son name'}" aria-required="true" aria-describedby="errBookedFor" value="${esc(booking.bookedForName || '')}">
   <small class="err" id="errBookedFor" role="alert"></small>
@@ -2318,18 +2343,24 @@ function wireStep(s) {
   };
   body.querySelectorAll('[data-service]').forEach(btn =>
   btn.addEventListener('click', () => {
-  const id = btn.dataset.service;
+  const svc0 = s.services.find(x => String(x.id) === String(btn.dataset.service));
+  const id = svc0 ? svc0.id : btn.dataset.service;
   const ids = [...booking.serviceIds];
   const hadTime = booking.time;
-  if (ids.includes(id)) {
-  if (ids.length === 1) { toast('Please select at least one service'); return; }
-  setSelectedServices(ids.filter(x => x!== id));
+  if (ids.some(x => String(x) === String(id))) {
+  setSelectedServices(ids.filter(x => String(x) !== String(id)));
   } else {
-  const svc = s.services.find(x => x.id === id);
+  const svc = svc0;
   const incompat = svc && incompatibleWithSelection(svc, selectedServices());
   if (incompat) { toast(incompat); return; }
   if (svc && overlapWithSelection(svc, selectedServices())) {
-  toast('Already included in your selection');
+  /* Switch variant: tapping an already-included service (e.g.
+     Premium Haircut while Classic is picked) swaps it in,
+     instead of trapping the customer on the first choice. */
+  const kept = selectedServices().filter(x => !servicesOverlap(x, svc)).map(x => x.id);
+  setSelectedServices([...kept, id]);
+  refreshStep1();
+  toast('Changed to ' + svc.name);
   return;
   }
   if (ids.length >= MAX_SERVICES) {
@@ -2404,6 +2435,14 @@ function wireStep(s) {
   if (g) g.addEventListener('click', loginWithGoogle);
   body.querySelectorAll('[data-booked-for]').forEach(btn =>
   btn.addEventListener('click', () => {
+  if (btn.dataset.bookedFor === 'child' && selectedServices().some(isAdultOnlyService)) {
+    toast('Adult services selected — kids need a separate booking. Use Back to change services.');
+    return;
+  }
+  if (btn.dataset.bookedFor === 'myself' && selectedServices().some(isKidsService)) {
+    toast('Kids service selected — please choose My child.');
+    return;
+  }
   booking.bookedForMode = btn.dataset.bookedFor;
   if (booking.bookedForMode === 'myself') booking.bookedForName = '';
   renderSheet('next');
@@ -2514,14 +2553,9 @@ async function confirmBooking() {
   if (forEl) booking.bookedForName = forEl.value.trim().slice(0, 60);
   const bookedFor = booking.bookedForMode !== 'myself'
  ? (booking.bookedForName || '').trim() : '';
-  if (selectedServices().some(isKidsService) && booking.bookedForMode === 'myself') {
-  toast('Kids service selected — please choose My child and enter the child name.');
-  return;
-  }
-  if (booking.bookedForMode === 'child' && selectedServices().some(isAdultOnlyService)) {
-  toast('Adult services cannot be booked for a child — please book kids services separately.');
-  return;
-  }
+  const modeMsg = normalizeBookedForMode();
+  if (modeMsg) { renderSheet('next'); toast(modeMsg); return; }
+  if (!selectedServices().length) { toast('Please select at least one service'); goStep(1, 'prev'); return; }
   if (booking.bookedForMode !== 'myself' &&
   (bookedFor.length < 2 || hasContactInfo(bookedFor))) {
   if ($('errBookedFor')) $('errBookedFor').textContent =
