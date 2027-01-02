@@ -459,6 +459,16 @@ function friendlyVerifyError(error) {
   return 'Kids and adult services cannot be in one booking — please book separately for each person.';
   if (msg.includes('overlapping_services'))
   return 'Already included in your selection — the same service can be selected only once.';
+  if (msg.includes('barber_offline') || msg.includes('barber_not_found'))
+  return 'That barber is not taking online bookings right now — please choose Any barber or another barber.';
+  if (msg.includes('date_too_far'))
+  return 'Bookings open only for the next 30 days — please choose a nearer date.';
+  if (msg.includes('invalid_slot'))
+  return 'Please choose a slot time from the list.';
+  if (/jwt|token.*expired|session.*expired/i.test(msg))
+  return 'Your login session expired — please login again and confirm.';
+  if (/failed to fetch|network|timeout|timed out/i.test(msg))
+  return 'Connection problem — check your internet and tap Confirm again. No booking was made.';
   if (msg.includes('too_many_bookings'))
   return 'You already have 2 upcoming bookings. Finish or cancel one first.';
   if (msg.includes('mobile_required') || msg.includes('mobile_mismatch'))
@@ -2714,12 +2724,24 @@ async function confirmBooking() {
   } else if (msg.includes('contact_info_not_allowed')) {
   if ($('errNote')) $('errNote').textContent = CONTACT_MSG;
   toast(CONTACT_MSG);
-  } else if (/login_required|mobile_|email_not_verified|booking_blocked|too_many|daily_booking/.test(msg)) {
+  } else if (msg.includes('overlapping_services') || msg.includes('incompatible_services')) {
+  toast(friendlyVerifyError(error));
+  goStep(1, 'prev');
+  } else if (msg.includes('studio_break')) {
+  toast(friendlyVerifyError(error));
+  booking.time = null;
+  goStep(3, 'prev');
+  } else if (msg.includes('barber_offline') || msg.includes('barber_not_found')) {
+  toast(friendlyVerifyError(error));
+  booking.barberId = 'any';
+  goStep(2, 'prev');
+  } else if (/login_required|mobile_|email_not_verified|booking_blocked|too_many|daily_booking|date_too_far|invalid_slot|invalid_name|jwt|token|session|failed to fetch|network|timeout/i.test(msg)) {
   toast(friendlyVerifyError(error));
   await loadProfile();
   renderSheet('next');
   } else {
-  toast('Booking failed — please try again.');
+  console.error('Booking error', error);
+  toast('Booking failed — please try again. If it repeats, send feedback from Account.');
   }
   return;
   }
