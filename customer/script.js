@@ -968,9 +968,9 @@ function navReplaceUrl(url) {
   } catch (e) { /* ignore */ }
 }
 
-const VIEWS = ['home', 'studio', 'bookings', 'profile', 'about'];
+const VIEWS = ['home', 'studio', 'bookings', 'profile', 'about', 'updates', 'feedback'];
 let currentView = 'home';
-const viewScroll = { home: 0, studio: 0, bookings: 0, profile: 0, about: 0 };
+const viewScroll = { home: 0, studio: 0, bookings: 0, profile: 0, about: 0, updates: 0, feedback: 0 };
 function showViewInternal(name, restoreScroll) {
   viewScroll[currentView] = window.scrollY;
   currentView = name;
@@ -981,6 +981,8 @@ function showViewInternal(name, restoreScroll) {
   if (name === 'home') renderRepeatPrompt();
   if (name === 'bookings') renderMyBookings();
   if (name === 'profile') renderProfilePage();
+  if (name === 'updates') renderNotificationSection();
+  if (name === 'feedback') renderFeedbackSection();
   refreshBadges();
   if (typeof renderBookingMiniBar === 'function') renderBookingMiniBar();
 }
@@ -2726,74 +2728,28 @@ async function confirmBooking() {
 
 /* ---------- My bookings (account + legacy device list) ---------- */
 function renderAccountCard() {
-  const wrap = $('accountCard');
+  /* My Bookings shows bookings only. Account details, logout,
+     reminders and mobile change live in Account / Settings.
+     Here: a login prompt for guests, and the booking-block
+     warning (booking-related) when it applies. */
+  const wrap = $('bookingsLogin');
   if (!wrap) return;
   const sub = $('bookingsSub');
   if (!currentUser) {
-  if (sub) sub.textContent = 'Login with Google to see your bookings on any device.';
-  wrap.innerHTML = `<div class="account-card">
-  <div><strong>Login to book &amp; see bookings</strong>
-  <p>Small Google verification stops fake bookings with random numbers.</p></div>
-  <button class="btn btn-google" id="accountGoogleLogin" type="button"><span class="google-g" aria-hidden="true">G</span> Continue with Google</button>
-  </div>`;
-  const btn = $('accountGoogleLogin');
-  if (btn) btn.addEventListener('click', loginWithGoogle);
-  return;
+    if (sub) sub.textContent = 'Login with Google to see your bookings on any device.';
+    wrap.innerHTML = `<div class="account-card">
+    <div><strong>Login to see your bookings</strong></div>
+    <button class="btn btn-google" id="accountGoogleLogin" type="button"><span class="google-g" aria-hidden="true">G</span> Continue with Google</button>
+    </div>`;
+    const btn = $('accountGoogleLogin');
+    if (btn) btn.addEventListener('click', loginWithGoogle);
+    return;
   }
-  if (sub) sub.textContent = 'Your appointments, saved to your account.';
+  if (sub) sub.textContent = 'Upcoming and past appointments.';
   const blocked = blockedUntil();
-  const nextChange = mobileChangeDate();
-  const canChange = canChangeMobile();
-  wrap.innerHTML = `<div class="account-card">
-  <div class="account-head">
-  <span class="auth-avatar large" aria-hidden="true">${esc((profileName().trim()[0] || '✓').toUpperCase())}</span>
-  <div><strong>✓ ${esc(profileName())}</strong>
-  <p>${esc(currentUser.email || '')}${emailVerified()? ' · verified' : ' · email not verified'}</p>
-  <p>${profileMobile()? '+91 ' + esc(profileMobile()) + ' · linked mobile' : 'Mobile number not saved yet — it will be asked at booking.'}</p></div>
-  <button class="btn btn-ghost btn-sm" id="accountLogout" type="button">Logout</button>
-  </div>
-  <div class="reminder-box">
-  <strong>Booking reminders</strong>
-  <p>${reminderStatusText()}</p>
-  <button class="btn btn-ghost btn-sm" id="reminderToggle" type="button">${remindersEnabled()? 'Turn off reminders' : 'Turn on reminders'}</button>
-  <p class="fine">Reminders before your slot, while the app is open.</p>
-  </div>
-  ${blocked? `<p class="account-warn">Booking blocked until ${esc(blocked.toLocaleDateString('en-IN', { day: 'numeric', month: 'short', year: 'numeric' }))} due to repeated no-shows.</p>` : ''}
-  ${profileMobile()? `<div class="mobile-change">
-  <label>Change mobile number
-  <input id="newMobile" type="tel" inputmode="numeric" maxlength="10" placeholder="New 10-digit mobile" aria-describedby="changeMobileErr" ${canChange? '' : 'disabled'}>
-  </label>
-  <button class="btn btn-ghost btn-sm" id="changeMobileBtn" type="button" ${canChange? '' : 'disabled'}>Change</button>
-  <p class="fine">${canChange
- ? 'Mobile can be changed once in 30 days.'
-  : 'Next change allowed on ' + esc(nextChange? nextChange.toLocaleDateString('en-IN', { day: 'numeric', month: 'short', year: 'numeric' }) : '') + '.'}</p>
-  <small class="err" id="changeMobileErr" role="alert"></small>
-  </div>` : ''}
-  </div>`;
-  const out = $('accountLogout');
-  if (out) out.addEventListener('click', logoutCustomer);
-  const remBtn = $('reminderToggle');
-  if (remBtn) remBtn.addEventListener('click', toggleReminders);
-  const changeBtn = $('changeMobileBtn');
-  if (changeBtn) changeBtn.addEventListener('click', async () => {
-  const input = $('newMobile');
-  const mobile = input.value.trim();
-  const err = $('changeMobileErr');
-  if (!/^[6-9]\d{9}$/.test(mobile)) { err.textContent = 'Enter a valid 10-digit mobile number'; input.setAttribute('aria-invalid', 'true'); input.focus(); return; }
-  if (mobile === profileMobile()) { err.textContent = 'This is already your saved number.'; input.setAttribute('aria-invalid', 'true'); input.focus(); return; }
-  if (!window.confirm('Change your linked mobile to +91 ' + mobile + '? Next change only after 30 days.')) return;
-  changeBtn.disabled = true;
-  changeBtn.textContent = 'Changing…';
-  try {
-  await saveProfileMobile(mobile, profileName());
-  toast('Mobile number updated');
-  renderMyBookings();
-  } catch (e) {
-  err.textContent = friendlyVerifyError(e);
-  changeBtn.disabled = false;
-  changeBtn.textContent = 'Change';
-  }
-  });
+  wrap.innerHTML = blocked
+    ? `<p class="account-warn">Booking blocked until ${esc(blocked.toLocaleDateString('en-IN', { day: 'numeric', month: 'short', year: 'numeric' }))} due to repeated no-shows.</p>`
+    : '';
 }
 
 
@@ -2812,8 +2768,8 @@ function renderProfilePage() {
     wrap.innerHTML = `<div class="profile-hero"><span class="auth-avatar large">${esc((name.trim()[0]||'M').toUpperCase())}</span><div><h2>${esc(name)}</h2><p>${esc(currentUser.email||'')}${emailVerified()?' · verified':''}</p><button class="profile-edit-link" id="profileEditToggle" type="button">Edit profile ›</button></div></div>
     <form class="profile-edit" id="profileEditForm" hidden>
       <label>Name<input id="profileNameInput" type="text" maxlength="60" autocomplete="name" aria-required="true" aria-describedby="profileEditErr" value="${esc(name)}"></label>
-      <label>Mobile<input id="profileMobileInput" type="tel" inputmode="numeric" maxlength="10" autocomplete="tel" aria-required="true" aria-describedby="profileEditErr" value="${esc(profileMobile()||'')}" placeholder="10-digit mobile"></label>
-      <p class="fine">Change once in 30 days.</p>
+      <label>Mobile<input id="profileMobileInput" type="tel" inputmode="numeric" maxlength="10" autocomplete="tel" aria-required="true" aria-describedby="profileEditErr" value="${esc(profileMobile()||'')}" placeholder="10-digit mobile" ${profileMobile() && !canChangeMobile() ? 'disabled' : ''}></label>
+      <p class="fine">${profileMobile() && !canChangeMobile() && mobileChangeDate() ? 'Next mobile change allowed on ' + esc(mobileChangeDate().toLocaleDateString('en-IN',{day:'numeric',month:'short',year:'numeric'})) + '.' : 'Mobile can be changed once in 30 days.'}</p>
       <small class="err" id="profileEditErr" role="alert"></small>
       <button class="btn btn-gold" type="submit">Save profile</button>
     </form>
@@ -2828,7 +2784,6 @@ function renderProfilePage() {
     <div class="profile-section"><h3>More</h3>
     ${row('✎','Send feedback','Tell us what you think','feedback')}
     ${row('i','About Mudizo','Your style, your way','about')}
-    ${row('⚙','Settings','Language, theme, reminders and more','settings')}
     ${row('⏻','Log out','','logout')}</div>`;
   }
   const login=$('profileLogin'); if(login) login.addEventListener('click',loginWithGoogle);
@@ -3140,13 +3095,12 @@ async function submitFeedback() {
   }
 }
 
-/* Footer / header / menu entry: jump to My Bookings with the
-  feedback form already open. */
+/* Account / Assistant entry: Feedback has its own page. */
 function openFeedback(prefill) {
   const wasOpen = feedbackFormOpen;
   feedbackFormOpen = true;
   if (prefill) feedbackPrefill = prefill;
-  if (currentView !== 'bookings') showView('bookings');
+  if (currentView !== 'feedback') showView('feedback');
   if (!navRestoring && !wasOpen && !navHas('feedback')) {
     navPush('feedback', () => { feedbackFormOpen = false; renderFeedbackSection(); });
   }
@@ -3973,15 +3927,12 @@ function bookingCardHtml(e) {
 
 function renderMyBookings() {
   renderAccountCard();
-  renderNotificationSection();
   renderWaitlistSection();
   if (currentUser && myWaitlistLoadedFor !== currentUser.id) {
   loadMyWaitlist().then(() => renderWaitlistSection());
   }
-  renderReminderBanners();
-  renderFeedbackSection();
   if (currentUser && myFeedbackLoadedFor!== currentUser.id) {
-  loadMyFeedback().then(() => renderFeedbackSection());
+  loadMyFeedback().then(() => { renderNotificationSection(); refreshBadges(); });
   }
   if (currentUser && accountBookingsLoadedFor!== currentUser.id) {
   loadAccountBookings().then(() => {
@@ -4740,13 +4691,9 @@ async function openUpdates() {
       loadBookingStatusFeed(true).catch(() => {})
     ]);
   }
-  showView('bookings');
+  showView('updates');
   renderNotificationSection();
   refreshBadges();
-  setTimeout(() => {
-    const el = $('notificationSection');
-    if (el) el.scrollIntoView({ behavior: reducedMotion() ? 'auto' : 'smooth', block: 'start' });
-  }, 60);
 }
 
 /* ---------- Reschedule booking ----------
@@ -4973,9 +4920,9 @@ const saveReminderPrefs = (p) => writeLS(REMINDER_KEY, p);
 const remindersEnabled = () => reminderPrefs().enabled;
 function reminderStatusText() {
   if (!('Notification' in window))
-  return 'Notifications are not supported on this browser — the in-app reminder banner below will still show.';
+  return 'Notifications are not supported on this browser — in-app Updates will still show.';
   if (Notification.permission === 'denied')
-  return 'Notifications are blocked in browser settings — allow them for Mudizo to get reminders. The in-app banner still shows.';
+  return 'Notifications are blocked in browser settings — allow them for Mudizo to get reminders. In-app Updates still show.';
   return remindersEnabled()
  ? 'Reminders are ON for your upcoming bookings.'
   : 'Turn on to get a reminder before your haircut.';
@@ -4986,7 +4933,7 @@ async function toggleReminders() {
   prefs.enabled = false;
   saveReminderPrefs(prefs);
   toast('Reminders turned off');
-  renderMyBookings();
+  if (currentView === 'profile') renderProfilePage();
   return;
   }
   if ('Notification' in window && Notification.permission === 'default') {
@@ -4995,7 +4942,7 @@ async function toggleReminders() {
   prefs.enabled = true;
   saveReminderPrefs(prefs);
   toast('Reminders on — we will remind you before your slot.');
-  renderMyBookings();
+  if (currentView === 'profile') renderProfilePage();
   checkReminders();
 }
 function upcomingSoonBookings(withinMins = 120) {
@@ -5014,18 +4961,10 @@ function upcomingSoonBookings(withinMins = 120) {
   }).sort((a, b) => a.minsLeft - b.minsLeft);
 }
 function renderReminderBanners() {
-  const soon = upcomingSoonBookings(120);
-  const html = soon.length? `<div class="reminder-banner">
-  <strong>Your haircut is soon:</strong>
-  ${soon.map(b => `${esc(b.studioName || 'Studio')} at ${fmtTime(b.time)} (in ${b.minsLeft} mins)`).join(' · ')}
-  <button class="btn btn-gold btn-sm" data-reminder-bookings type="button">My bookings</button>
-  </div>` : '';
+  /* Removed: the bottom booking bar and Updates already show
+     the upcoming booking — no duplicate banner. */
   ['reminderBanner', 'reminderBannerBookings'].forEach(id => {
-  const el = $(id);
-  if (!el) return;
-  el.innerHTML = html;
-  el.querySelectorAll('[data-reminder-bookings]').forEach(btn =>
-  btn.addEventListener('click', () => showView('bookings')));
+    const el = $(id); if (el) el.innerHTML = '';
   });
 }
 function checkReminders() {

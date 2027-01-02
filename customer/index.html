@@ -254,12 +254,9 @@ html.splash-off .splash{display:none !important}
   <div class="container page narrow">
   <h2 class="page-title">My bookings</h2>
   <p class="page-sub" id="bookingsSub">Login with Google to see your bookings on any device.</p>
-  <div id="reminderBannerBookings"></div>
-  <div id="accountCard"></div>
-  <div id="notificationSection"></div>
+  <div id="bookingsLogin"></div>
   <div id="waitlistSection"></div>
   <div id="myBookings"></div>
-  <div id="feedbackSection"></div>
   </div>
 </section>
 
@@ -338,7 +335,7 @@ html.splash-off .splash{display:none !important}
       <ul class="trust-checklist">
         <li>Studios apply, Mudizo reviews, then the studio goes live with a Verified badge.</li>
         <li>Repeated no-shows are limited, so chairs stay fair for everyone.</li>
-        <li>Something wrong? Use “Report this studio” on the studio page, or send feedback from My Bookings — the team reads every report.</li>
+        <li>Something wrong? Use “Report this studio” on the studio page, or send feedback from your Account — the team reads every report.</li>
         <li>Booking notes and completion messages stay in the app, so nobody needs to share personal numbers.</li>
       </ul>
     </article>
@@ -347,10 +344,28 @@ html.splash-off .splash{display:none !important}
   <div class="about-cta">
     <div>
       <h3>Questions about your booking or privacy?</h3>
-      <p>Tap Help in the app for the Mudizo Assistant, send feedback from My Bookings, or email us at <a href="mailto:hariprasanthx7@gmail.com">hariprasanthx7@gmail.com</a>.</p>
+      <p>Tap Help in the app for the Mudizo Assistant, send feedback from your Account, or email us at <a href="mailto:hariprasanthx7@gmail.com">hariprasanthx7@gmail.com</a>.</p>
     </div>
     <button class="btn btn-gold" type="button" data-nav="home">Find a studio near you</button>
   </div>
+  </div>
+</section>
+
+<!-- ============ UPDATES (own page, from Account) ============ -->
+<section class="view" id="view-updates">
+  <div class="container page narrow">
+  <button class="back-link" data-nav="profile">← Account</button>
+  <h2 class="page-title">Updates</h2>
+  <div id="notificationSection"></div>
+  </div>
+</section>
+
+<!-- ============ FEEDBACK (own page, from Account) ============ -->
+<section class="view" id="view-feedback">
+  <div class="container page narrow">
+  <button class="back-link" data-nav="profile">← Account</button>
+  <h2 class="page-title">Feedback</h2>
+  <div id="feedbackSection"></div>
   </div>
 </section>
 
@@ -371,8 +386,6 @@ html.splash-off .splash{display:none !important}
   </div>
   <div>
   <h4>Explore</h4>
-  <button data-nav="home">All studios</button>
-  <button data-nav="about">About Mudizo</button>
   <button type="button" id="howItWorksBtnFooter">How Mudizo works</button>
   </div>
   <div class="footer-connect-col">
