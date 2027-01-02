@@ -1716,3 +1716,7 @@ html[data-theme="dark"] .admin-tab-badge{background:#d4af37;color:#241b02}
 .webview-dismiss{position:absolute;top:8px;right:8px;width:32px;height:32px;border:0;background:transparent;font-size:1rem;cursor:pointer;color:inherit}
 #loginForm .webview-banner{width:100%;margin:0 0 16px}
 @media (max-width:480px){.webview-banner{padding:12px 40px 12px 12px}.webview-actions{width:100%}.webview-actions .btn{flex:1}}
+
+/* Waitlist slot-opened prompt — privacy-safe, no customer identity */
+.waitlist-alert{border:1px solid var(--gold,#c9a227);background:var(--gold-soft,rgba(201,162,39,.12))}
+.waitlist-alert p{margin:4px 0 0}

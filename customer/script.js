@@ -2850,7 +2850,15 @@ function sheetNextAction() {
   if (sheetStep === 4) { if (booking.reschedule) confirmReschedule(); else confirmBooking(); }
 }
 
+let __confirmInFlight = false;
 async function confirmBooking() {
+  if (__confirmInFlight) return;
+  if (!navigator.onLine) { toast('You are offline — reconnect to confirm your booking.'); return; }
+  __confirmInFlight = true;
+  try { return await confirmBookingInner(); }
+  finally { __confirmInFlight = false; }
+}
+async function confirmBookingInner() {
   if (booking.reschedule) { confirmReschedule(); return; }
   const s = findStudio(booking.studioId);
   if (!s) return;
@@ -5248,6 +5256,13 @@ function startReschedule(code) {
   toast('Pick a new date and time. Same services, same booking ID.');
 }
 async function confirmReschedule() {
+  if (__confirmInFlight) return;
+  if (!navigator.onLine) { toast('You are offline — reconnect to reschedule.'); return; }
+  __confirmInFlight = true;
+  try { return await confirmRescheduleInner(); }
+  finally { __confirmInFlight = false; }
+}
+async function confirmRescheduleInner() {
   const s = findStudio(booking.studioId);
   const r = booking.reschedule;
   if (!s || !r) return;

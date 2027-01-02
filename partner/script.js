@@ -127,7 +127,8 @@ let newBookingBadge = 0;
 let bookingStatusFeed = []; // booking_status_feed rows (customer + partner updates)
 let bookingStatusFeedMissing = false; // RPC not live yet — cards still work
 let lastDelayResult = {}; // studio_id -> {text} last "delay next slot" result
-let pushAlertsEnabled = false; // push subscription saved on this device
+let pushAlertsEnabled = false;
+let waitlistAlerts = []; // slot-opened prompts, no customer identity // push subscription saved on this device
 let adminReportDate = null; // IST date string
 let adminReport = null; // admin_daily_report jsonb
 let adminTopStudios = null; // admin_top_studios rows
@@ -1133,6 +1134,8 @@ async function loadMyData() {
   sb.rpc('partner_my_reviews')
   ]);
   myHolidays = (!hol.error && hol.data)? hol.data : [];
+  const wl = await sb.rpc('partner_waitlist_alerts');
+  waitlistAlerts = (!wl.error && wl.data) ? wl.data : [];
   myReviews = (!rev.error && rev.data)? rev.data : [];
   myCustomers = {};
   await Promise.all(studios.map(async (st) => {
@@ -1607,6 +1610,7 @@ function showCustomerStatusPopup(fresh) {
 async function sendBookingStatus(bookingId, kind, btn) {
   const __k = 'status:' + bookingId + ':' + kind;
   if (__inFlight.has(__k)) return;
+  if (!navigator.onLine) { toast('You are offline — reconnect to update this booking.'); return; }
   __inFlight.add(__k);
   try { return await sendBookingStatusInner(bookingId, kind, btn); }
   finally { __inFlight.delete(__k); }
@@ -2125,6 +2129,14 @@ function todayQuickHtml(studio){
  ${barbers.length?`<div class="quick-chairs"><strong>Online chair</strong>${barbers.map(b=>{const on=b.online_enabled!==false;return `<div class="quick-chair"><span>${esc(b.name)} · ${on?'On':'Off'}</span><button class="switch" data-barber-online="${b.id}" data-studio="${studio.id}" role="switch" aria-checked="${String(on)}" aria-label="Online chair for ${esc(b.name)}" type="button"></button></div>`}).join('')}</div>`:''}
  </div>`;
 }
+function waitlistAlertHtml(studio) {
+  const rows = waitlistAlerts.filter(a => a.studio_id === studio.id);
+  if (!rows.length) return '';
+  return rows.map(a => {
+    const mins = Math.max(0, Math.round((new Date(a.claim_deadline) - Date.now()) / 60000));
+    return `<div class="panel waitlist-alert" role="status"><strong>Slot opened — ${esc(fmtTime(String(a.slot_time).slice(0,5)))}</strong><p>A waiting customer has been notified in the app${a.service_names ? ' for ' + esc(a.service_names) : ''}. They have ${mins} min to claim it — no action needed from you.</p></div>`;
+  }).join('');
+}
 function nextUpHtml(studio, dayLists) {
   const next = [...dayLists.today, ...dayLists.tomorrow][0] || null;
   const todayAll = countableBookings(myBookings.filter(b => b.studio_id === studio.id && b.booking_date === istDateStr(new Date())));
@@ -2203,6 +2215,7 @@ function renderDashboard() {
   return `
   ${partnerGroup === 'today' ? `<section class="dash-group" aria-label="Today">
   ${dashGroupHead('today', studio.id, 'Today')}
+  ${waitlistAlertHtml(studio)}
   ${nextUpHtml(studio, dayLists)}
   ${progressHtml}
   ${walkinBannerHtml}
@@ -4279,7 +4292,15 @@ function walkInIncompatible(names) {
     /beard|shave|trim|colour|color|dye|facial|cleanup|haircut|\bcut\b|royal|package/i.test(n));
   return kids && adult;
 }
+const __walkInInFlight = new Set();
 async function addWalkIn(studioId, btn) {
+  if (__walkInInFlight.has(studioId)) return;
+  if (!navigator.onLine) { toast('You are offline — reconnect to add the walk-in.'); return; }
+  __walkInInFlight.add(studioId);
+  try { return await addWalkInInner(studioId, btn); }
+  finally { __walkInInFlight.delete(studioId); }
+}
+async function addWalkInInner(studioId, btn) {
   const serviceIds = walkInSelected(studioId);
   const walkErr = document.querySelector(`[data-walkin-err="${studioId}"]`);
   if (walkErr) walkErr.textContent = '';
