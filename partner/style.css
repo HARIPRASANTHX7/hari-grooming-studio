@@ -1720,3 +1720,7 @@ html[data-theme="dark"] .admin-tab-badge{background:#d4af37;color:#241b02}
 /* Waitlist slot-opened prompt — privacy-safe, no customer identity */
 .waitlist-alert{border:1px solid var(--gold,#c9a227);background:var(--gold-soft,rgba(201,162,39,.12))}
 .waitlist-alert p{margin:4px 0 0}
+/* iOS safe area: notch header + home-indicator sheets */
+.header{padding-top:env(safe-area-inset-top)}
+.sheet,.modal-sheet{max-height:92dvh;padding-bottom:env(safe-area-inset-bottom)}
+.toast{bottom:calc(26px + env(safe-area-inset-bottom))}
